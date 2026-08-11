@@ -1,0 +1,225 @@
+import json
+import os
+from datetime import UTC, datetime
+from decimal import Decimal
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+
+from django.conf import settings
+
+from .base import (
+    BaseShippingProviderAdapter,
+    ShipmentCancellationResult,
+    ShipmentCreationResult,
+    ShipmentTrackingResult,
+    ShippingProviderError,
+    ShippingRateResult,
+)
+
+
+def post_json(url, payload, headers, timeout):
+    request = Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=timeout) as response:  # noqa: S310
+            body = response.read().decode("utf-8")
+    except HTTPError as error:
+        raise ShippingProviderError(f"http_{error.code}") from error
+    except (TimeoutError, URLError) as error:
+        raise ShippingProviderError("network_error") from error
+    try:
+        return json.loads(body) if body else {}
+    except json.JSONDecodeError as error:
+        raise ShippingProviderError("invalid_response") from error
+
+
+class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
+    def __init__(self, transport=post_json):
+        self.transport = transport
+
+    def _endpoint(self, provider, key):
+        endpoint = str(provider.configuration.get(key, ""))
+        parsed = urlparse(endpoint)
+        local = settings.DEBUG and parsed.hostname in {"localhost", "127.0.0.1"}
+        if parsed.scheme != "https" and not local:
+            raise ShippingProviderError("invalid_endpoint")
+        return endpoint
+
+    def _headers(self, provider):
+        credential = os.getenv(provider.credential_env_var, "")
+        if provider.credential_env_var and not credential:
+            raise ShippingProviderError("missing_credentials")
+        headers = {"Content-Type": "application/json"}
+        if credential:
+            name = provider.configuration.get("auth_header", "Authorization")
+            scheme = provider.configuration.get("auth_scheme", "Bearer")
+            headers[name] = f"{scheme} {credential}".strip()
+        return headers
+
+    def _call(self, provider, endpoint_key, payload):
+        timeout = min(
+            int(provider.configuration.get("timeout_seconds", 10)),
+            30,
+        )
+        return self.transport(
+            self._endpoint(provider, endpoint_key),
+            payload,
+            self._headers(provider),
+            timeout,
+        )
+
+    def _datetime(self, value):
+        if not value:
+            return None
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
+
+    def check_health(self, provider):
+        endpoint = provider.configuration.get("health_endpoint")
+        if not endpoint:
+            return True
+        response = self._call(provider, "health_endpoint", {})
+        return bool(response.get("healthy", True))
+
+    def get_rate(self, provider, request):
+        response = self._call(
+            provider,
+            "rate_endpoint",
+            {
+                "origin_postal_code": request.warehouse.postal_code,
+                "destination": request.destination,
+                "weight": str(request.weight),
+                "length": str(request.length) if request.length else None,
+                "width": str(request.width) if request.width else None,
+                "height": str(request.height) if request.height else None,
+                "declared_value": str(request.declared_value),
+                "cod": request.cod,
+                "reverse": request.reverse,
+            },
+        )
+        serviceable_field = provider.configuration.get(
+            "serviceable_field",
+            "serviceable",
+        )
+        if not bool(response.get(serviceable_field)):
+            return ShippingRateResult(
+                serviceable=False,
+                error_code=str(response.get("error_code", "not_serviceable")),
+            )
+        try:
+            rate = Decimal(
+                str(response[provider.configuration.get("rate_field", "rate")])
+            )
+        except (KeyError, TypeError, ValueError) as error:
+            raise ShippingProviderError("invalid_rate_response") from error
+        return ShippingRateResult(
+            serviceable=True,
+            rate=rate,
+            currency=str(response.get("currency", "INR")).upper(),
+            estimated_days=response.get("estimated_days"),
+            supports_cod=bool(response.get("supports_cod", provider.supports_cod)),
+        )
+
+    def create_shipment(self, provider, request):
+        response = self._call(
+            provider,
+            "shipment_create_endpoint",
+            {
+                "idempotency_key": request.internal_shipment_id,
+                "seller_order_number": request.seller_order.seller_order_number,
+                "origin": request.origin
+                or {
+                    "address_line_1": request.warehouse.address_line_1,
+                    "address_line_2": request.warehouse.address_line_2,
+                    "city": request.warehouse.city,
+                    "state": request.warehouse.state,
+                    "postal_code": request.warehouse.postal_code,
+                    "country_code": request.warehouse.country_code,
+                },
+                "destination": request.destination,
+                "items": list(request.items),
+                "declared_value": str(request.declared_value),
+                "cod": request.cod,
+                "reverse": request.reverse,
+            },
+        )
+        try:
+            provider_shipment_id = str(
+                response[
+                    provider.configuration.get(
+                        "shipment_id_field",
+                        "shipment_id",
+                    )
+                ]
+            )
+            tracking_number = str(
+                response[
+                    provider.configuration.get(
+                        "tracking_number_field",
+                        "tracking_number",
+                    )
+                ]
+            )
+        except (KeyError, TypeError, ValueError) as error:
+            raise ShippingProviderError("invalid_shipment_response") from error
+        estimated = response.get("estimated_delivery_at")
+        return ShipmentCreationResult(
+            provider_shipment_id=provider_shipment_id,
+            tracking_number=tracking_number,
+            status=str(response.get("status", "created")),
+            label_url=str(response.get("label_url", "")),
+            label_format=str(response.get("label_format", "pdf")),
+            estimated_delivery_at=(self._datetime(estimated)),
+        )
+
+    def cancel_shipment(self, provider, shipment):
+        response = self._call(
+            provider,
+            "shipment_cancel_endpoint",
+            {
+                "shipment_id": shipment.provider_shipment_id,
+                "tracking_number": shipment.tracking_number,
+            },
+        )
+        return ShipmentCancellationResult(
+            status=str(response.get("status", "cancelled")),
+        )
+
+    def track_shipment(self, provider, shipment):
+        response = self._call(
+            provider,
+            "tracking_endpoint",
+            {
+                "shipment_id": shipment.provider_shipment_id,
+                "tracking_number": shipment.tracking_number,
+            },
+        )
+        occurred = response.get("occurred_at")
+        return ShipmentTrackingResult(
+            status=str(response.get("status", shipment.status)),
+            occurred_at=(self._datetime(occurred) or datetime.now().astimezone()),
+            provider_event_id=str(response.get("event_id", "")),
+            location=str(response.get("location", "")),
+            description=str(response.get("description", "")),
+        )
+
+
+class DelhiveryShippingAdapter(ConfiguredHTTPShippingAdapter):
+    pass
+
+
+class ShiprocketShippingAdapter(ConfiguredHTTPShippingAdapter):
+    pass
+
+
+class DTDCShippingAdapter(ConfiguredHTTPShippingAdapter):
+    pass
+
+
+class XpressBeesShippingAdapter(ConfiguredHTTPShippingAdapter):
+    pass

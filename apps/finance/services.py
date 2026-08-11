@@ -1,0 +1,300 @@
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.db import IntegrityError, transaction
+from django.db.models import Q, Sum
+from django.utils import timezone
+
+from apps.orders.models import OrderStatus, SellerOrder
+from apps.returns.models import ReturnRequest
+
+from .models import (
+    CommissionRule,
+    SellerLedgerEntry,
+    Settlement,
+    SettlementHistory,
+    SettlementLine,
+)
+
+MONEY = Decimal("0.01")
+
+
+class FinanceError(Exception):
+    pass
+
+
+class FinanceConflict(FinanceError):
+    pass
+
+
+def _active_rules(at):
+    return CommissionRule.objects.filter(
+        is_active=True,
+        effective_from__lte=at,
+    ).filter(Q(effective_until__isnull=True) | Q(effective_until__gt=at))
+
+
+def _rule_for(*, seller, category, at):
+    rules = _active_rules(at)
+    return (
+        rules.filter(scope=CommissionRule.Scope.SELLER, seller=seller).first()
+        or rules.filter(scope=CommissionRule.Scope.CATEGORY, category=category).first()
+        or rules.filter(scope=CommissionRule.Scope.GLOBAL).first()
+    )
+
+
+def record_sale(*, seller_order):
+    key = f"sale:{seller_order.id}"
+    existing = SellerLedgerEntry.objects.filter(idempotency_key=key).first()
+    if existing:
+        return existing, False
+    if seller_order.status not in {
+        OrderStatus.DELIVERED,
+        OrderStatus.PARTIALLY_REFUNDED,
+        OrderStatus.REFUNDED,
+    }:
+        raise FinanceConflict("Only delivered seller orders generate earnings.")
+    commission = Decimal("0.00")
+    commission_base = Decimal("0.00")
+    rule_snapshot = []
+    for item in seller_order.items.select_related("product__category"):
+        base = item.subtotal - item.promotion_discount - item.coupon_discount
+        rule = _rule_for(
+            seller=seller_order.seller,
+            category=item.product.category if item.product_id else None,
+            at=seller_order.created_at,
+        )
+        rate = rule.rate if rule else Decimal("0.00")
+        item_commission = (base * rate / Decimal("100")).quantize(
+            MONEY, rounding=ROUND_HALF_UP
+        )
+        commission_base += base
+        commission += item_commission
+        rule_snapshot.append(
+            {
+                "order_item": str(item.id),
+                "rule": str(rule.id) if rule else None,
+                "rate": str(rate),
+                "base": str(base),
+                "commission": str(item_commission),
+            }
+        )
+    gross = seller_order.grand_total
+    net = gross - commission
+    effective_rate = (
+        (commission * Decimal("100") / commission_base).quantize(
+            MONEY, rounding=ROUND_HALF_UP
+        )
+        if commission_base
+        else Decimal("0.00")
+    )
+    try:
+        entry = SellerLedgerEntry.objects.create(
+            seller=seller_order.seller,
+            seller_order=seller_order,
+            entry_type=SellerLedgerEntry.EntryType.SALE,
+            idempotency_key=key,
+            currency=seller_order.order.currency,
+            gross_amount=gross,
+            tax_amount=seller_order.tax_total,
+            commission_amount=commission,
+            net_amount=net,
+            commission_rate=effective_rate,
+            description=f"Sale {seller_order.seller_order_number}",
+            metadata={"rules": rule_snapshot},
+            occurred_at=seller_order.updated_at,
+        )
+    except IntegrityError:
+        return SellerLedgerEntry.objects.get(idempotency_key=key), False
+    return entry, True
+
+
+def record_return_refund(*, return_request):
+    key = f"return-refund:{return_request.id}"
+    existing = SellerLedgerEntry.objects.filter(idempotency_key=key).first()
+    if existing:
+        return existing, False
+    if (
+        return_request.status != ReturnRequest.Status.COMPLETED
+        or not return_request.refund_id
+    ):
+        raise FinanceConflict("Only completed refunded returns affect earnings.")
+    sale, _ = record_sale(seller_order=return_request.seller_order)
+    refund_total = return_request.items.aggregate(total=Sum("refund_amount"))["total"]
+    tax_total = Decimal("0.00")
+    for returned in return_request.items.select_related("order_item"):
+        item = returned.order_item
+        tax_total += (item.tax_amount * returned.quantity / item.quantity).quantize(
+            MONEY, rounding=ROUND_HALF_UP
+        )
+    commission_reversal = (
+        sale.commission_amount * refund_total / sale.gross_amount
+    ).quantize(MONEY, rounding=ROUND_HALF_UP)
+    net_reversal = refund_total - commission_reversal
+    try:
+        entry = SellerLedgerEntry.objects.create(
+            seller=return_request.seller_order.seller,
+            seller_order=return_request.seller_order,
+            return_request=return_request,
+            entry_type=SellerLedgerEntry.EntryType.REFUND,
+            idempotency_key=key,
+            currency=return_request.refund.currency,
+            gross_amount=-refund_total,
+            tax_amount=-tax_total,
+            commission_amount=-commission_reversal,
+            net_amount=-net_reversal,
+            commission_rate=sale.commission_rate,
+            description=f"Return refund {return_request.id}",
+            metadata={"refund": str(return_request.refund_id)},
+            occurred_at=return_request.completed_at,
+        )
+    except IntegrityError:
+        return SellerLedgerEntry.objects.get(idempotency_key=key), False
+    return entry, True
+
+
+def reconcile_finance():
+    created = 0
+    eligible_statuses = (
+        OrderStatus.DELIVERED,
+        OrderStatus.PARTIALLY_REFUNDED,
+        OrderStatus.REFUNDED,
+    )
+    for seller_order in SellerOrder.objects.filter(
+        status__in=eligible_statuses
+    ).select_related("seller", "order"):
+        _, was_created = record_sale(seller_order=seller_order)
+        created += int(was_created)
+    for request in ReturnRequest.objects.filter(
+        status=ReturnRequest.Status.COMPLETED,
+        refund__isnull=False,
+    ).select_related("seller_order__seller", "refund"):
+        _, was_created = record_return_refund(return_request=request)
+        created += int(was_created)
+    return created
+
+
+def create_adjustment(
+    *, seller, amount, entry_type, description, idempotency_key, actor
+):
+    amount = Decimal(amount).quantize(MONEY)
+    if entry_type == SellerLedgerEntry.EntryType.PENALTY:
+        amount = -abs(amount)
+    elif entry_type != SellerLedgerEntry.EntryType.ADJUSTMENT:
+        raise FinanceConflict("Use adjustment or penalty entry type.")
+    if amount == 0:
+        raise FinanceConflict("A finance adjustment cannot be zero.")
+    try:
+        return SellerLedgerEntry.objects.create(
+            seller=seller,
+            entry_type=entry_type,
+            idempotency_key=idempotency_key,
+            currency="INR",
+            net_amount=amount,
+            description=description,
+            actor=actor,
+            occurred_at=timezone.now(),
+        ), True
+    except IntegrityError:
+        existing = SellerLedgerEntry.objects.get(idempotency_key=idempotency_key)
+        if existing.seller_id != seller.id:
+            raise FinanceConflict(
+                "The idempotency key belongs to another seller."
+            ) from None
+        return existing, False
+
+
+def create_settlement(*, seller, period_start, period_end, idempotency_key, actor):
+    existing = Settlement.objects.filter(idempotency_key=idempotency_key).first()
+    if existing:
+        if existing.seller_id != seller.id:
+            raise FinanceConflict("The settlement key belongs to another seller.")
+        return existing, False
+    if period_end < period_start:
+        raise FinanceConflict("Settlement period is invalid.")
+    with transaction.atomic():
+        entries = list(
+            SellerLedgerEntry.objects.select_for_update()
+            .filter(
+                seller=seller,
+                occurred_at__gte=period_start,
+                occurred_at__lte=period_end,
+                settlement_line__isnull=True,
+            )
+            .order_by("occurred_at")
+        )
+        amount = sum((entry.net_amount for entry in entries), Decimal("0.00"))
+        if amount <= 0:
+            raise FinanceConflict("No positive unsettled balance exists.")
+        settlement = Settlement.objects.create(
+            seller=seller,
+            idempotency_key=idempotency_key,
+            currency=entries[0].currency,
+            amount=amount,
+            period_start=period_start,
+            period_end=period_end,
+            created_by=actor,
+        )
+        SettlementLine.objects.bulk_create(
+            [
+                SettlementLine(
+                    settlement=settlement,
+                    ledger_entry=entry,
+                    amount=entry.net_amount,
+                )
+                for entry in entries
+            ]
+        )
+        SettlementHistory.objects.create(
+            settlement=settlement,
+            status=settlement.status,
+            actor=actor,
+            note="Settlement drafted from unallocated ledger entries.",
+        )
+        return settlement, True
+
+
+def transition_settlement(
+    *, settlement, status, actor, payout_reference="", failure_code="", note=""
+):
+    with transaction.atomic():
+        locked = Settlement.objects.select_for_update().get(pk=settlement.pk)
+        allowed = {
+            Settlement.Status.DRAFT: {Settlement.Status.APPROVED},
+            Settlement.Status.APPROVED: {
+                Settlement.Status.PAID,
+                Settlement.Status.FAILED,
+            },
+        }
+        if status not in allowed.get(locked.status, set()):
+            raise FinanceConflict("The settlement transition is not allowed.")
+        if status == Settlement.Status.PAID and not payout_reference:
+            raise FinanceConflict("Paid settlements require a payout reference.")
+        if status == Settlement.Status.FAILED and not failure_code:
+            raise FinanceConflict("Failed settlements require a safe failure code.")
+        locked.status = status
+        locked.payout_reference = payout_reference
+        locked.failure_code = failure_code
+        if status == Settlement.Status.APPROVED:
+            locked.approved_at = timezone.now()
+        if status == Settlement.Status.PAID:
+            locked.paid_at = timezone.now()
+        locked.save()
+        SettlementHistory.objects.create(
+            settlement=locked, status=status, actor=actor, note=note
+        )
+        return locked
+
+
+def seller_report(*, seller, start=None, end=None):
+    entries = SellerLedgerEntry.objects.filter(seller=seller)
+    if start:
+        entries = entries.filter(occurred_at__gte=start)
+    if end:
+        entries = entries.filter(occurred_at__lte=end)
+    totals = entries.aggregate(
+        gross=Sum("gross_amount"),
+        tax=Sum("tax_amount"),
+        commission=Sum("commission_amount"),
+        net=Sum("net_amount"),
+    )
+    return {key: value or Decimal("0.00") for key, value in totals.items()}, entries

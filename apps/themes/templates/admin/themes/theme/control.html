@@ -1,0 +1,166 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .theme-toolbar, .theme-operations { display: grid; gap: 1rem; margin: 1rem 0 1.5rem; padding: 1rem; border: 1px solid var(--hairline-color); border-radius: .5rem; background: var(--darkened-bg); }
+    .theme-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .theme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 1rem; }
+    .theme-card { overflow: hidden; border: 1px solid var(--hairline-color); border-radius: .6rem; background: var(--body-bg); box-shadow: 0 .25rem 1rem rgb(0 0 0 / .08); }
+    .theme-card > header, .theme-card > footer, .theme-meta, .theme-actions { padding: 1rem; }
+    .theme-card > header { display: flex; justify-content: space-between; gap: .8rem; align-items: start; }
+    .theme-card h2, .theme-card p { margin: 0; }
+    .theme-badges { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .55rem; }
+    .theme-badge { padding: .2rem .45rem; border-radius: 99px; color: var(--body-fg); background: var(--selected-row); font-size: .72rem; }
+    .theme-preview-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .45rem; padding: 0 1rem; align-items: end; }
+    .theme-device { min-width: 0; overflow: hidden; border: 2px solid #596171; border-radius: .4rem; background: var(--preview-bg); color: var(--preview-text); }
+    .theme-device.tablet { width: 82%; justify-self: center; }
+    .theme-device.mobile { width: 55%; justify-self: center; }
+    .theme-device-bar { height: .45rem; background: var(--preview-brand); }
+    .theme-device-body { min-height: 5rem; display: grid; gap: .35rem; padding: .45rem; }
+    .theme-device-body i, .theme-device-body b { display: block; border-radius: .2rem; background: var(--preview-surface); }
+    .theme-device-body span { font-size: .65rem; font-weight: 700; }
+    .theme-device-body i { width: 70%; height: .55rem; }
+    .theme-device-body b { height: 2.7rem; border: 1px solid var(--preview-border); }
+    .theme-modes { display: grid; grid-template-columns: 1fr 1fr; }
+    .theme-mode { padding: .6rem; color: var(--preview-text); background: var(--preview-bg); }
+    .theme-mode strong { display: block; color: var(--preview-brand); }
+    .theme-meta ul { margin-bottom: 0; padding-left: 1.2rem; }
+    .theme-actions { display: grid; gap: .55rem; border-top: 1px solid var(--hairline-color); }
+    .theme-actions form, .theme-inline { display: flex; flex-wrap: wrap; gap: .4rem; align-items: end; }
+    .theme-actions label, .theme-operations label { display: grid; gap: .2rem; min-width: 8rem; }
+    .theme-actions input, .theme-actions select, .theme-operations input, .theme-operations select, .theme-operations textarea { max-width: 100%; }
+    .theme-operations { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .theme-operations textarea { width: 100%; min-height: 10rem; }
+    .resolved-preview { margin-bottom: 1rem; padding: 1rem; border-left: .4rem solid var(--preview-brand); color: var(--preview-text); background: var(--preview-bg); }
+    @media (max-width: 900px) { .theme-toolbar, .theme-operations { grid-template-columns: 1fr; }.theme-preview-grid { grid-template-columns: 1fr; }.theme-device, .theme-device.tablet, .theme-device.mobile { width: 100%; } }
+  </style>
+{% endblock %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+    &rsaquo; <a href="{% url 'admin:app_list' app_label='themes' %}">Themes</a>
+    &rsaquo; Theme control
+  </div>
+{% endblock %}
+
+{% block content %}
+  <p>Preview and operate the shared semantic theme registry. Published payloads and publication history remain immutable.</p>
+
+  {% if preview_payload %}
+    <section class="resolved-preview" style="--preview-brand: {{ preview_payload.tokens.colors.brand }}; --preview-bg: {{ preview_payload.tokens.colors.background }}; --preview-text: {{ preview_payload.tokens.colors.text }};">
+      <strong>Private preview: {{ preview_payload.theme.name }} v{{ preview_payload.version.number }}</strong>
+      <span> · {{ preview_payload.mode }} · {{ preview_payload.theme.performance_level }} performance · {{ preview_payload.theme.motion_profile }} motion</span>
+    </section>
+  {% endif %}
+
+  <section class="theme-toolbar">
+    <div><strong>{{ cards|length }}</strong><br>registered themes</div>
+    <div><strong>{{ assignments|length }}</strong><br>active or scheduled scopes</div>
+    <div><strong>Page → campaign → seller → application → global</strong><br>resolver precedence</div>
+  </section>
+
+  <div class="theme-grid">
+    {% for card in cards %}
+      <article class="theme-card">
+        <header>
+          <div>
+            <h2>{{ card.theme.name }}</h2>
+            <p>{{ card.theme.description }}</p>
+            <div class="theme-badges">
+              <span class="theme-badge">{{ card.theme.get_accessibility_status_display }}</span>
+              <span class="theme-badge">{{ card.theme.get_performance_level_display }}</span>
+              <span class="theme-badge">{{ card.theme.get_motion_profile_display }}</span>
+              <span class="theme-badge">v{{ card.version.number }} · {{ card.version.get_state_display }}</span>
+            </div>
+          </div>
+          <a href="{% url 'admin:themes_theme_change' card.theme.pk %}">Edit metadata</a>
+        </header>
+
+        <div class="theme-preview-grid" style="--preview-brand: {{ card.light.brand }}; --preview-bg: {{ card.light.background }}; --preview-surface: {{ card.light.surface }}; --preview-text: {{ card.light.text }}; --preview-border: {{ card.light.border }};">
+          <div class="theme-device desktop"><div class="theme-device-bar"></div><div class="theme-device-body"><span>Desktop</span><i></i><b></b></div></div>
+          <div class="theme-device tablet"><div class="theme-device-bar"></div><div class="theme-device-body"><span>Tablet</span><i></i><b></b></div></div>
+          <div class="theme-device mobile"><div class="theme-device-bar"></div><div class="theme-device-body"><span>Mobile</span><i></i><b></b></div></div>
+        </div>
+        <div class="theme-modes">
+          <div class="theme-mode" style="--preview-brand: {{ card.light.brand }}; --preview-bg: {{ card.light.background }}; --preview-text: {{ card.light.text }};"><strong>Light</strong>{{ card.light.background }}</div>
+          <div class="theme-mode" style="--preview-brand: {{ card.dark.brand }}; --preview-bg: {{ card.dark.background }}; --preview-text: {{ card.dark.text }};"><strong>Dark</strong>{{ card.dark.background }}</div>
+        </div>
+
+        <div class="theme-meta">
+          <strong>Active scope</strong>
+          <ul>
+            {% for assignment in card.assignments %}
+              <li>{{ assignment.get_scope_display }}{% if assignment.target_id %}: {{ assignment.target_id }}{% endif %} · {{ assignment.get_state_display }} · {{ assignment.starts_at }}</li>
+            {% empty %}
+              <li>No direct assignment{% if card.theme.slug == "minimalism" %}; eligible built-in fallback{% endif %}.</li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <footer class="theme-actions">
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="preview">
+            <input type="hidden" name="version" value="{{ card.version.pk }}">
+            <label>Preview mode<select name="mode"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+            <button type="submit">Live preview</button>
+          </form>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="publish">
+            <input type="hidden" name="version" value="{{ card.version.pk }}">
+            <label>Scope<select name="scope">{% for value, label in scopes %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+            <label>Target<input name="target_id" maxlength="120" placeholder="seller/campaign/page ID"></label>
+            <label>Schedule at<input type="datetime-local" name="effective_at"></label>
+            <button type="submit" name="timing" value="now">Publish</button>
+            <button type="submit" name="timing" value="schedule">Schedule</button>
+          </form>
+          <div class="theme-inline">
+            <a href="{% url 'admin:themes_themeversion_change' card.version.pk %}">Version</a>
+            <a href="{% url 'admin:themes_themetokenoverride_add' %}?version={{ card.version.pk }}">Token editor</a>
+            {% if card.version.state == "draft" %}
+              <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset"><input type="hidden" name="version" value="{{ card.version.pk }}"><button type="submit">Reset defaults</button></form>
+            {% endif %}
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="theme" value="{{ card.theme.pk }}"><input type="hidden" name="enabled" value="{% if card.theme.is_enabled %}false{% else %}true{% endif %}"><button type="submit">{% if card.theme.is_enabled %}Disable{% else %}Enable{% endif %}</button></form>
+          </div>
+        </footer>
+      </article>
+    {% endfor %}
+  </div>
+
+  <section class="theme-operations">
+    <form method="post">
+      {% csrf_token %}
+      <h2>Duplicate and customise</h2>
+      <input type="hidden" name="action" value="duplicate">
+      <label>Source<select name="theme">{% for card in cards %}<option value="{{ card.theme.pk }}">{{ card.theme.name }}</option>{% endfor %}</select></label>
+      <label>Name<input name="name" required maxlength="120"></label>
+      <label>Slug<input name="slug" required maxlength="64"></label>
+      <button type="submit">Create draft</button>
+    </form>
+    <form method="post">
+      {% csrf_token %}
+      <h2>Rollback scope</h2>
+      <input type="hidden" name="action" value="rollback">
+      <label>Assignment<select name="assignment">{% for assignment in assignments %}<option value="{{ assignment.pk }}">{{ assignment.get_scope_display }}{% if assignment.target_id %}: {{ assignment.target_id }}{% endif %} · {{ assignment.version }}</option>{% endfor %}</select></label>
+      <button type="submit">Restore previous version</button>
+    </form>
+    <form method="post">
+      {% csrf_token %}
+      <h2>Export configuration</h2>
+      <input type="hidden" name="action" value="export">
+      <label>Theme<select name="theme">{% for card in cards %}<option value="{{ card.theme.pk }}">{{ card.theme.name }}</option>{% endfor %}</select></label>
+      <button type="submit">Download JSON</button>
+    </form>
+    <form method="post">
+      {% csrf_token %}
+      <h2>Import configuration</h2>
+      <input type="hidden" name="action" value="import">
+      <label>Theme JSON<textarea name="configuration" required></textarea></label>
+      <button type="submit">Import review draft</button>
+    </form>
+  </section>
+{% endblock %}

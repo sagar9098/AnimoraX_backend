@@ -1,0 +1,331 @@
+from datetime import timedelta
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from apps.carts.models import Cart
+from apps.carts.services.cart import CartError, validate_variant
+from apps.carts.services.pricing import CouponInvalid, calculate_cart_total
+from apps.checkout.models import CheckoutQuote
+from apps.checkout.services.quote import _json_pricing
+from apps.inventory.models import Inventory
+from apps.inventory.services.stock import (
+    InventoryError,
+    consume_reservation,
+    reserve_inventory_for_checkout,
+)
+from apps.promotions.models import CouponUsage
+
+from ..models import (
+    Order,
+    OrderItem,
+    OrderStatus,
+    OrderStatusHistory,
+    SellerOrder,
+)
+
+
+class OrderCreationError(Exception):
+    pass
+
+
+class CheckoutQuoteConflict(OrderCreationError):
+    pass
+
+
+class OrderIdempotencyConflict(OrderCreationError):
+    pass
+
+
+def _current_pricing_matches(quote, pricing):
+    return quote.pricing_snapshot == _json_pricing(pricing)
+
+
+def _product_snapshot(product):
+    return_policy = product.category.return_policy
+    return {
+        "id": str(product.id),
+        "name": product.name,
+        "slug": product.slug,
+        "seller_id": str(product.seller_id),
+        "category_id": str(product.category_id),
+        "brand_id": str(product.brand_id) if product.brand_id else None,
+        "base_unit_id": str(product.base_unit_id),
+        "return_policy": (
+            {
+                "id": str(return_policy.id),
+                "code": return_policy.code,
+                "name": return_policy.name,
+                "return_window_days": return_policy.return_window_days,
+                "refund_allowed": return_policy.refund_allowed,
+                "replacement_allowed": return_policy.replacement_allowed,
+            }
+            if return_policy
+            else None
+        ),
+    }
+
+
+def _variant_snapshot(variant):
+    return {
+        "id": str(variant.id),
+        "sku": variant.sku,
+        "barcode": variant.barcode,
+        "title": variant.title,
+        "mrp": str(variant.mrp),
+        "selling_price": str(variant.selling_price),
+        "requires_shipping": variant.requires_shipping,
+        "weight": str(variant.weight) if variant.weight is not None else None,
+        "length": str(variant.length) if variant.length is not None else None,
+        "width": str(variant.width) if variant.width is not None else None,
+        "height": str(variant.height) if variant.height is not None else None,
+        "attributes": [
+            {
+                "code": assignment.attribute.code,
+                "value": assignment.attribute_value.value,
+                "label": (
+                    assignment.attribute_value.label or assignment.attribute_value.value
+                ),
+            }
+            for assignment in variant.attribute_assignments.select_related(
+                "attribute",
+                "attribute_value",
+            )
+        ],
+    }
+
+
+def create_order_from_quote(*, user, quote_id, idempotency_key):
+    existing = Order.objects.filter(idempotency_key=idempotency_key).first()
+    if existing:
+        if existing.user_id != user.id:
+            raise OrderIdempotencyConflict(
+                "The idempotency key belongs to another customer."
+            )
+        return existing, False
+    try:
+        with transaction.atomic():
+            try:
+                quote = (
+                    CheckoutQuote.objects.select_for_update()
+                    .select_related("cart__coupon", "address", "user")
+                    .prefetch_related(
+                        "seller_quotes__seller",
+                        "seller_quotes__warehouse",
+                        "seller_quotes__shipping_quote__provider",
+                    )
+                    .get(pk=quote_id)
+                )
+            except CheckoutQuote.DoesNotExist as error:
+                raise CheckoutQuoteConflict(
+                    "The checkout quote does not exist."
+                ) from error
+            if quote.user_id != user.id:
+                raise CheckoutQuoteConflict(
+                    "The checkout quote belongs to another customer."
+                )
+            if (
+                quote.status != CheckoutQuote.Status.ACTIVE
+                or quote.expires_at <= timezone.now()
+            ):
+                raise CheckoutQuoteConflict(
+                    "The checkout quote is expired or already consumed."
+                )
+            if any(
+                seller_quote.shipping_quote
+                and seller_quote.shipping_quote.expires_at <= timezone.now()
+                for seller_quote in quote.seller_quotes.all()
+            ):
+                raise CheckoutQuoteConflict("A selected shipping quote expired.")
+            try:
+                cart = Cart.objects.select_for_update().get(
+                    pk=quote.cart_id,
+                    user=user,
+                    status=Cart.Status.ACTIVE,
+                )
+            except Cart.DoesNotExist as error:
+                raise CheckoutQuoteConflict(
+                    "The quoted cart is no longer active."
+                ) from error
+            items = list(
+                cart.items.filter(saved_for_later=False).select_related(
+                    "variant__product__seller",
+                    "variant__product__category__tax_category",
+                    "variant__product__category__return_policy",
+                    "variant__product__base_unit",
+                )
+            )
+            if not items:
+                raise CheckoutQuoteConflict("The active cart is empty.")
+            try:
+                for item in items:
+                    validate_variant(item.variant, item.quantity, check_stock=True)
+            except CartError as error:
+                raise CheckoutQuoteConflict(str(error)) from error
+            try:
+                pricing = calculate_cart_total(cart)
+            except CouponInvalid as error:
+                raise CheckoutQuoteConflict(str(error)) from error
+            if not _current_pricing_matches(quote, pricing):
+                raise CheckoutQuoteConflict(
+                    "Cart price changed; create a new checkout quote."
+                )
+            pricing_lines = {line["item"].id: line for line in pricing["lines"]}
+            order = Order.objects.create(
+                user=user,
+                checkout_quote=quote,
+                idempotency_key=idempotency_key,
+                currency=quote.currency,
+                subtotal=quote.subtotal,
+                discount_total=quote.discount_total,
+                tax_total=quote.tax_total,
+                shipping_total=quote.shipping_total,
+                grand_total=quote.grand_total,
+                payment_method=quote.payment_method,
+                address_snapshot=quote.address_snapshot,
+                coupon_snapshot=(
+                    {
+                        "id": str(cart.coupon_id),
+                        "code": cart.coupon.code,
+                    }
+                    if cart.coupon_id
+                    else {}
+                ),
+                pricing_snapshot=quote.pricing_snapshot,
+            )
+            seller_orders = {}
+            for index, seller_quote in enumerate(quote.seller_quotes.all(), 1):
+                shipping_quote = seller_quote.shipping_quote
+                provider_snapshot = {}
+                if shipping_quote:
+                    provider_snapshot = {
+                        "id": str(shipping_quote.provider_id),
+                        "code": shipping_quote.provider.code,
+                        "name": shipping_quote.provider.name,
+                        "rate": str(shipping_quote.rate),
+                        "currency": shipping_quote.currency,
+                        "estimated_days": shipping_quote.estimated_days,
+                        "selection_reason": shipping_quote.selection_reason,
+                    }
+                seller_orders[seller_quote.seller_id] = SellerOrder.objects.create(
+                    seller_order_number=f"{order.order_number}-S{index}",
+                    order=order,
+                    seller=seller_quote.seller,
+                    warehouse=seller_quote.warehouse,
+                    shipping_quote=shipping_quote,
+                    shipping_provider_snapshot=provider_snapshot,
+                    merchandise_subtotal=seller_quote.merchandise_subtotal,
+                    discount_total=seller_quote.discount_total,
+                    tax_total=seller_quote.tax_total,
+                    shipping_total=seller_quote.shipping_total,
+                    grand_total=seller_quote.grand_total,
+                )
+            reservation_expiry = timezone.now() + timedelta(
+                minutes=getattr(
+                    settings,
+                    "ORDER_RESERVATION_EXPIRY_MINUTES",
+                    30,
+                )
+            )
+            reservations = []
+            for item in items:
+                product = item.variant.product
+                seller_order = seller_orders[product.seller_id]
+                line = pricing_lines[item.id]
+                tax_category = product.category.tax_category
+                order_item = OrderItem.objects.create(
+                    seller_order=seller_order,
+                    product=product,
+                    variant=item.variant,
+                    product_snapshot=_product_snapshot(product),
+                    variant_snapshot=_variant_snapshot(item.variant),
+                    quantity=item.quantity,
+                    unit_price=line["unit_price"],
+                    subtotal=line["subtotal"],
+                    promotion_discount=line["promotion_discount"],
+                    coupon_discount=line["coupon_discount"],
+                    tax_rate=(tax_category.rate if tax_category else Decimal("0.00")),
+                    tax_amount=line["tax"],
+                    total=line["total"],
+                )
+                try:
+                    inventory = Inventory.objects.select_related(
+                        "warehouse",
+                        "variant__product",
+                    ).get(
+                        warehouse=seller_order.warehouse,
+                        variant=item.variant,
+                    )
+                except Inventory.DoesNotExist as error:
+                    raise CheckoutQuoteConflict(
+                        f"Selected warehouse no longer stocks {item.variant.sku}."
+                    ) from error
+                try:
+                    reservation = reserve_inventory_for_checkout(
+                        inventory=inventory,
+                        quantity=item.quantity,
+                        customer=user,
+                        idempotency_key=(f"order-{order.id}-{item.variant_id}"),
+                        reference_id=str(order_item.id),
+                        expires_at=reservation_expiry,
+                    )
+                except InventoryError as error:
+                    raise CheckoutQuoteConflict(str(error)) from error
+                order_item.inventory_reservation = reservation
+                order_item.save(update_fields=("inventory_reservation",))
+                reservations.append((reservation, seller_order.seller))
+            OrderStatusHistory.objects.create(
+                order=order,
+                status=order.status,
+                actor=user,
+                note="Order created from checkout quote.",
+            )
+            for seller_order in seller_orders.values():
+                OrderStatusHistory.objects.create(
+                    order=order,
+                    seller_order=seller_order,
+                    status=seller_order.status,
+                    actor=user,
+                    note="Seller order created.",
+                )
+            if order.payment_method == "cod":
+                for reservation, seller in reservations:
+                    consume_reservation(reservation=reservation, actor=seller)
+                order.status = OrderStatus.CONFIRMED
+                order.save(update_fields=("status", "updated_at"))
+                OrderStatusHistory.objects.create(
+                    order=order,
+                    status=order.status,
+                    actor=user,
+                    note="Cash-on-delivery order confirmed and stock consumed.",
+                )
+                for seller_order in seller_orders.values():
+                    seller_order.status = OrderStatus.CONFIRMED
+                    seller_order.save(update_fields=("status", "updated_at"))
+                    OrderStatusHistory.objects.create(
+                        order=order,
+                        seller_order=seller_order,
+                        status=seller_order.status,
+                        actor=user,
+                        note="Cash-on-delivery seller order confirmed.",
+                    )
+            if cart.coupon_id:
+                CouponUsage.objects.create(
+                    coupon=cart.coupon,
+                    user=user,
+                    order_reference=order.order_number,
+                    discount_amount=quote.pricing_snapshot["coupon_discount"],
+                )
+            quote.status = CheckoutQuote.Status.CONSUMED
+            quote.consumed_at = timezone.now()
+            quote.save(update_fields=("status", "consumed_at"))
+            cart.status = Cart.Status.CONVERTED
+            cart.save(update_fields=("status", "updated_at"))
+            return order, True
+    except IntegrityError:
+        existing = Order.objects.filter(idempotency_key=idempotency_key).first()
+        if existing and existing.user_id == user.id:
+            return existing, False
+        raise

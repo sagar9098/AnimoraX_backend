@@ -1,0 +1,186 @@
+import uuid
+
+from django.conf import settings
+from django.core.cache import cache
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import connection
+from django.http import FileResponse, HttpResponseRedirect
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.parsers import MultiPartParser
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
+
+from .media import (
+    MediaOperationError,
+    accept_local_upload,
+    can_access_media,
+    complete_remote_upload,
+    create_media_asset,
+    issue_upload_target,
+    local_asset_path,
+    remote_download_url,
+)
+from .models import MediaAsset
+from .serializers import (
+    HealthCheckResponseSerializer,
+    MediaAssetSerializer,
+    MediaIntentCreateSerializer,
+    ReadinessResponseSerializer,
+)
+
+
+class HealthCheckView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    serializer_class = HealthCheckResponseSerializer
+
+    def get(self, request):
+        return Response(
+            {
+                "status": "ok",
+                "data": {
+                    "service": "animorax-api",
+                },
+            }
+        )
+
+
+class ReadinessCheckView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    serializer_class = ReadinessResponseSerializer
+
+    def get(self, request):
+        checks = {"database": "ok", "cache": "ok"}
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+                cursor.fetchone()
+        except Exception:
+            checks["database"] = "unavailable"
+        cache_key = f"readiness:{uuid.uuid4().hex}"
+        try:
+            cache.set(cache_key, "ok", timeout=10)
+            if cache.get(cache_key) != "ok":
+                checks["cache"] = "unavailable"
+            cache.delete(cache_key)
+        except Exception:
+            checks["cache"] = "unavailable"
+        ready = all(value == "ok" for value in checks.values())
+        return Response(
+            {
+                "status": "ok" if ready else "unavailable",
+                "data": {"service": "animorax-api", **checks},
+            },
+            status=200 if ready else 503,
+        )
+
+
+def _raise_media_error(error):
+    if isinstance(error, MediaOperationError):
+        if error.unavailable:
+            exception = APIException(error.message)
+            exception.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+            raise exception from error
+        raise ValidationError(error.message) from error
+    details = getattr(error, "message_dict", None) or error.messages
+    raise ValidationError(details) from error
+
+
+class MediaIntentView(APIView):
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "media_intent"
+
+    def post(self, request):
+        serializer = MediaIntentCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            asset = create_media_asset(owner=request.user, **serializer.validated_data)
+            target = issue_upload_target(asset)
+        except (MediaOperationError, DjangoValidationError) as error:
+            _raise_media_error(error)
+        return Response(
+            {
+                "status": "success",
+                "data": {**MediaAssetSerializer(asset).data, **target},
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MediaAssetDetailView(APIView):
+    def get(self, request, asset_id):
+        asset = get_object_or_404(MediaAsset, pk=asset_id, owner=request.user)
+        return Response({"status": "success", "data": MediaAssetSerializer(asset).data})
+
+
+class MediaContentView(APIView):
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+    parser_classes = (MultiPartParser,)
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "media_upload"
+
+    def post(self, request, asset_id):
+        if settings.MEDIA_STORAGE_BACKEND != "local":
+            raise ValidationError("Direct application uploads are disabled.")
+        get_object_or_404(MediaAsset, pk=asset_id)
+        token = request.query_params.get("token", "")
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise ValidationError({"file": "An uploaded file is required."})
+        try:
+            asset = accept_local_upload(
+                asset_id=asset_id,
+                token=token,
+                upload=upload,
+            )
+        except (MediaOperationError, DjangoValidationError) as error:
+            _raise_media_error(error)
+        return Response({"status": "success", "data": MediaAssetSerializer(asset).data})
+
+
+class MediaCompleteView(APIView):
+    def post(self, request, asset_id):
+        if settings.MEDIA_STORAGE_BACKEND != "custom_http":
+            raise ValidationError("Remote completion is not enabled.")
+        asset = get_object_or_404(MediaAsset, pk=asset_id, owner=request.user)
+        try:
+            asset = complete_remote_upload(asset)
+        except (MediaOperationError, DjangoValidationError) as error:
+            _raise_media_error(error)
+        return Response({"status": "success", "data": MediaAssetSerializer(asset).data})
+
+
+class MediaDownloadView(APIView):
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    def get(self, request, asset_id):
+        asset = get_object_or_404(
+            MediaAsset,
+            pk=asset_id,
+            status=MediaAsset.Status.CLEAN,
+        )
+        if not can_access_media(request.user, asset):
+            raise PermissionDenied("You cannot access this media asset.")
+        if settings.MEDIA_STORAGE_BACKEND == "local":
+            path = local_asset_path(asset)
+            if not path.is_file():
+                exception = APIException("The media file is unavailable.")
+                exception.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+                raise exception
+            return FileResponse(
+                path.open("rb"),
+                content_type=asset.content_type,
+                as_attachment=False,
+                filename=asset.original_name,
+            )
+        try:
+            return HttpResponseRedirect(remote_download_url(asset))
+        except MediaOperationError as error:
+            _raise_media_error(error)

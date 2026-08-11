@@ -1,0 +1,4 @@
+-r base.txt
+
+gunicorn>=23,<24
+django-redis>=5.4,<6

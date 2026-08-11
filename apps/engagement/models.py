@@ -1,0 +1,332 @@
+import uuid
+
+from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.db.models import Q
+
+
+class ModerationStatus(models.TextChoices):
+    PENDING = "pending", "Pending"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
+
+
+MODERATION_STATUS_CHOICES = ModerationStatus.choices
+
+
+class ProductReview(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="product_reviews",
+    )
+    product = models.ForeignKey(
+        "products.Product", on_delete=models.PROTECT, related_name="customer_reviews"
+    )
+    order_item = models.OneToOneField(
+        "orders.OrderItem", on_delete=models.PROTECT, related_name="product_review"
+    )
+    rating = models.PositiveSmallIntegerField(
+        validators=(MinValueValidator(1), MaxValueValidator(5))
+    )
+    title = models.CharField(max_length=160, blank=True)
+    body = models.TextField()
+    status = models.CharField(
+        max_length=16,
+        choices=ModerationStatus.choices,
+        default=ModerationStatus.PENDING,
+    )
+    moderation_note = models.TextField(blank=True)
+    moderated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="moderated_product_reviews",
+        null=True,
+        blank=True,
+    )
+    moderated_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [
+            models.Index(
+                fields=("product", "status", "created_at"),
+                name="review_product_status_idx",
+            )
+        ]
+
+
+class SellerReview(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="seller_reviews",
+    )
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="received_seller_reviews",
+    )
+    seller_order = models.OneToOneField(
+        "orders.SellerOrder", on_delete=models.PROTECT, related_name="seller_review"
+    )
+    rating = models.PositiveSmallIntegerField(
+        validators=(MinValueValidator(1), MaxValueValidator(5))
+    )
+    body = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=16,
+        choices=ModerationStatus.choices,
+        default=ModerationStatus.PENDING,
+    )
+    moderation_note = models.TextField(blank=True)
+    moderated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="moderated_seller_reviews",
+        null=True,
+        blank=True,
+    )
+    moderated_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+
+class ReviewMedia(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    product_review = models.ForeignKey(
+        ProductReview, on_delete=models.PROTECT, related_name="media"
+    )
+    asset = models.OneToOneField(
+        "common.MediaAsset",
+        on_delete=models.PROTECT,
+        related_name="review_media",
+        null=True,
+        blank=True,
+    )
+    url = models.URLField(max_length=500, blank=True)
+    media_type = models.CharField(max_length=16, default="image")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class NotificationTemplate(models.Model):
+    class Channel(models.TextChoices):
+        IN_APP = "in_app", "In app"
+        EMAIL = "email", "Email"
+        SMS = "sms", "SMS"
+        PUSH = "push", "Push"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.SlugField(max_length=80)
+    channel = models.CharField(max_length=16, choices=Channel.choices)
+    subject_template = models.CharField(max_length=255, blank=True)
+    body_template = models.TextField()
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("code", "channel"), name="notification_template_code_channel"
+            )
+        ]
+
+
+class Notification(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PROCESSING = "processing", "Processing"
+        SENT = "sent", "Sent"
+        FAILED = "failed", "Failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="notifications",
+    )
+    template = models.ForeignKey(
+        NotificationTemplate,
+        on_delete=models.PROTECT,
+        related_name="notifications",
+    )
+    channel = models.CharField(
+        max_length=16, choices=NotificationTemplate.Channel.choices
+    )
+    context = models.JSONField(default=dict)
+    subject = models.CharField(max_length=255, blank=True)
+    body = models.TextField()
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING
+    )
+    provider_reference = models.CharField(max_length=128, blank=True)
+    safe_error_code = models.CharField(max_length=64, blank=True)
+    processing_started_at = models.DateTimeField(null=True, blank=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [
+            models.Index(
+                fields=("user", "read_at", "created_at"),
+                name="notification_user_read_idx",
+            )
+        ]
+
+
+NOTIFICATION_STATUS_CHOICES = Notification.Status.choices
+
+
+class NotificationAttempt(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    notification = models.ForeignKey(
+        Notification, on_delete=models.PROTECT, related_name="attempts"
+    )
+    status = models.CharField(max_length=16, choices=Notification.Status.choices)
+    provider_reference = models.CharField(max_length=128, blank=True)
+    safe_error_code = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at",)
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise TypeError("Notification attempts are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise TypeError("Notification attempts are immutable.")
+
+
+class SupportTicket(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        IN_PROGRESS = "in_progress", "In progress"
+        WAITING_CUSTOMER = "waiting_customer", "Waiting for customer"
+        RESOLVED = "resolved", "Resolved"
+        CLOSED = "closed", "Closed"
+
+    class Priority(models.TextChoices):
+        LOW = "low", "Low"
+        NORMAL = "normal", "Normal"
+        HIGH = "high", "High"
+        URGENT = "urgent", "Urgent"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="support_tickets",
+    )
+    order = models.ForeignKey(
+        "orders.Order",
+        on_delete=models.PROTECT,
+        related_name="support_tickets",
+        null=True,
+        blank=True,
+    )
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="assigned_support_tickets",
+        null=True,
+        blank=True,
+    )
+    subject = models.CharField(max_length=180)
+    status = models.CharField(
+        max_length=24, choices=Status.choices, default=Status.OPEN
+    )
+    priority = models.CharField(
+        max_length=16, choices=Priority.choices, default=Priority.NORMAL
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-updated_at",)
+        indexes = [
+            models.Index(
+                fields=("status", "priority", "updated_at"),
+                name="support_status_priority_idx",
+            )
+        ]
+
+
+SUPPORT_TICKET_STATUS_CHOICES = SupportTicket.Status.choices
+
+
+class SupportMessage(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ticket = models.ForeignKey(
+        SupportTicket, on_delete=models.PROTECT, related_name="messages"
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="support_messages",
+    )
+    body = models.TextField()
+    attachment_asset = models.OneToOneField(
+        "common.MediaAsset",
+        on_delete=models.PROTECT,
+        related_name="support_message",
+        null=True,
+        blank=True,
+    )
+    attachment_url = models.URLField(max_length=500, blank=True)
+    is_internal = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at",)
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    ~Q(body="")
+                    | ~Q(attachment_url="")
+                    | Q(attachment_asset__isnull=False)
+                ),
+                name="support_message_has_content",
+            )
+        ]
+
+
+class SupportTicketHistory(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ticket = models.ForeignKey(
+        SupportTicket, on_delete=models.PROTECT, related_name="status_history"
+    )
+    status = models.CharField(max_length=24, choices=SupportTicket.Status.choices)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="support_ticket_events",
+        null=True,
+        blank=True,
+    )
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at",)
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise TypeError("Support ticket history is immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise TypeError("Support ticket history is immutable.")

@@ -1,0 +1,608 @@
+from datetime import timedelta
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from apps.inventory.models import InventoryReservation
+from apps.inventory.services.stock import (
+    InventoryError,
+    consume_reservation,
+    release_order_reservation,
+    reserve_inventory_for_checkout,
+)
+from apps.orders.models import (
+    Order,
+    OrderStatus,
+    OrderStatusHistory,
+    SellerOrder,
+)
+
+from ..models import Payment, PaymentProvider, PaymentTransaction, Refund
+from ..providers.base import PaymentProviderError, PaymentVerificationResult
+from ..providers.registry import registry
+
+
+class PaymentError(Exception):
+    pass
+
+
+class PaymentConflict(PaymentError):
+    pass
+
+
+class PaymentOwnershipError(PaymentError):
+    pass
+
+
+class PaymentGatewayUnavailable(PaymentError):
+    pass
+
+
+def _transaction_once(payment, transaction_type, idempotency_key, **values):
+    return PaymentTransaction.objects.get_or_create(
+        idempotency_key=idempotency_key,
+        defaults={
+            "payment": payment,
+            "transaction_type": transaction_type,
+            **values,
+        },
+    )[0]
+
+
+def _set_order_status(order, status, note, actor=None):
+    if order.status != status:
+        order.status = status
+        order.save(update_fields=("status", "updated_at"))
+        OrderStatusHistory.objects.create(
+            order=order,
+            status=status,
+            actor=actor,
+            note=note,
+        )
+    for seller_order in SellerOrder.objects.select_for_update().filter(order=order):
+        if seller_order.status == status:
+            continue
+        seller_order.status = status
+        seller_order.save(update_fields=("status", "updated_at"))
+        OrderStatusHistory.objects.create(
+            order=order,
+            seller_order=seller_order,
+            status=status,
+            actor=actor,
+            note=note,
+        )
+
+
+def _order_items(order):
+    return list(
+        order.seller_orders.select_related("seller").prefetch_related(
+            "items__inventory_reservation__inventory__warehouse",
+            "items__inventory_reservation__inventory__variant",
+        )
+    )
+
+
+def _release_active_reservations(order):
+    for seller_order in _order_items(order):
+        for item in seller_order.items.all():
+            reservation = item.inventory_reservation
+            if reservation and reservation.status == InventoryReservation.Status.ACTIVE:
+                release_order_reservation(reservation=reservation)
+
+
+def _consume_active_reservations(order):
+    for seller_order in _order_items(order):
+        for item in seller_order.items.all():
+            reservation = item.inventory_reservation
+            if not reservation:
+                raise PaymentConflict("An order item has no inventory reservation.")
+            if reservation.status == InventoryReservation.Status.CONSUMED:
+                continue
+            if reservation.status != InventoryReservation.Status.ACTIVE:
+                raise PaymentConflict(
+                    "Inventory is no longer reserved for this payment."
+                )
+            consume_reservation(
+                reservation=reservation,
+                actor=seller_order.seller,
+            )
+
+
+def _default_provider():
+    provider = PaymentProvider.objects.filter(
+        is_active=True,
+        is_default=True,
+    ).first()
+    if not provider:
+        raise PaymentGatewayUnavailable("No active default payment provider.")
+    return provider
+
+
+def _adapter(provider):
+    try:
+        return registry.get(provider.adapter_code)
+    except LookupError as error:
+        raise PaymentGatewayUnavailable("Payment provider is unavailable.") from error
+
+
+def _mark_failed(payment_id, error_code, source_key):
+    with transaction.atomic():
+        payment = (
+            Payment.objects.select_for_update()
+            .select_related("order")
+            .get(pk=payment_id)
+        )
+        if payment.status in {
+            Payment.Status.CAPTURED,
+            Payment.Status.PARTIALLY_REFUNDED,
+            Payment.Status.REFUNDED,
+        }:
+            return payment
+        if payment.status != Payment.Status.FAILED:
+            payment.status = Payment.Status.FAILED
+            payment.failure_code = error_code
+            payment.failed_at = timezone.now()
+            payment.save(
+                update_fields=(
+                    "status",
+                    "failure_code",
+                    "failed_at",
+                    "updated_at",
+                )
+            )
+            _release_active_reservations(payment.order)
+            _set_order_status(
+                payment.order,
+                OrderStatus.PAYMENT_FAILED,
+                "Payment failed; active inventory reservations were released.",
+            )
+        _transaction_once(
+            payment,
+            PaymentTransaction.Type.FAILURE,
+            f"failure-{payment.id}-{source_key}",
+            status=PaymentTransaction.Status.FAILED,
+            error_code=error_code,
+        )
+        return payment
+
+
+def _initialize_provider_order(payment_id, transaction_type, source_key):
+    payment = Payment.objects.select_related("provider", "order").get(pk=payment_id)
+    try:
+        result = _adapter(payment.provider).create_order(payment.provider, payment)
+        if (
+            result.amount != payment.amount
+            or result.currency.upper() != payment.currency.upper()
+            or not result.provider_order_id
+        ):
+            raise PaymentProviderError("provider_amount_mismatch")
+    except PaymentProviderError as error:
+        _mark_failed(payment.id, error.code, source_key)
+        raise PaymentGatewayUnavailable(
+            "The payment provider could not initialize payment."
+        ) from error
+    except Exception as error:
+        _mark_failed(payment.id, "provider_unavailable", source_key)
+        raise PaymentGatewayUnavailable(
+            "The payment provider could not initialize payment."
+        ) from error
+
+    with transaction.atomic():
+        locked = Payment.objects.select_for_update().get(pk=payment.id)
+        if locked.status == Payment.Status.CREATED and locked.provider_order_id:
+            return locked, False
+        if locked.status != Payment.Status.INITIALIZING:
+            raise PaymentConflict("Payment is no longer awaiting initialization.")
+        locked.provider_order_id = result.provider_order_id
+        locked.status = Payment.Status.CREATED
+        locked.failure_code = ""
+        locked.failed_at = None
+        locked.save(
+            update_fields=(
+                "provider_order_id",
+                "status",
+                "failure_code",
+                "failed_at",
+                "updated_at",
+            )
+        )
+        _transaction_once(
+            locked,
+            transaction_type,
+            f"{transaction_type}-{locked.id}-{source_key}",
+            status=PaymentTransaction.Status.SUCCESS,
+            provider_reference=result.provider_order_id,
+            amount=result.amount,
+            currency=result.currency,
+            snapshot={"provider_status": result.status},
+        )
+        return locked, True
+
+
+def create_payment(*, user, order_id, idempotency_key):
+    existing = Payment.objects.filter(idempotency_key=idempotency_key).first()
+    if existing:
+        if existing.order.user_id != user.id:
+            raise PaymentOwnershipError(
+                "The idempotency key belongs to another customer."
+            )
+        if existing.order_id != order_id:
+            raise PaymentConflict("The idempotency key was used for another order.")
+        return existing, False
+    try:
+        with transaction.atomic():
+            try:
+                order = Order.objects.select_for_update().get(pk=order_id, user=user)
+            except Order.DoesNotExist as error:
+                raise PaymentOwnershipError(
+                    "Use an order owned by this customer."
+                ) from error
+            if order.payment_method != "online":
+                raise PaymentConflict("Online payment is not enabled for this order.")
+            if order.status != OrderStatus.PAYMENT_PENDING:
+                raise PaymentConflict("The order is not awaiting payment.")
+            existing_for_order = Payment.objects.filter(order=order).first()
+            if existing_for_order:
+                return existing_for_order, False
+            payment = Payment.objects.create(
+                order=order,
+                provider=_default_provider(),
+                idempotency_key=idempotency_key,
+                amount=order.grand_total,
+                currency=order.currency,
+            )
+    except IntegrityError:
+        existing = Payment.objects.filter(order_id=order_id).first()
+        if existing and existing.order.user_id == user.id:
+            return existing, False
+        raise
+    return _initialize_provider_order(
+        payment.id,
+        PaymentTransaction.Type.CREATE,
+        idempotency_key,
+    )
+
+
+def _capture_verified(payment_id, result, source_key):
+    with transaction.atomic():
+        payment = (
+            Payment.objects.select_for_update()
+            .select_related("order")
+            .get(pk=payment_id)
+        )
+        if payment.status in {
+            Payment.Status.CAPTURED,
+            Payment.Status.PARTIALLY_REFUNDED,
+            Payment.Status.REFUNDED,
+        }:
+            return payment, False
+        if payment.status not in {
+            Payment.Status.CREATED,
+            Payment.Status.AUTHORIZED,
+        }:
+            raise PaymentConflict("Payment is not awaiting verification.")
+        if (
+            result.status != "captured"
+            or result.provider_order_id != payment.provider_order_id
+            or result.amount != payment.amount
+            or result.currency.upper() != payment.currency.upper()
+        ):
+            raise PaymentConflict("Provider payment details do not match the order.")
+        _consume_active_reservations(payment.order)
+        payment.status = Payment.Status.CAPTURED
+        payment.provider_payment_id = result.provider_payment_id
+        payment.failure_code = ""
+        payment.paid_at = timezone.now()
+        payment.save(
+            update_fields=(
+                "status",
+                "provider_payment_id",
+                "failure_code",
+                "paid_at",
+                "updated_at",
+            )
+        )
+        _set_order_status(
+            payment.order,
+            OrderStatus.CONFIRMED,
+            "Payment verified server-side and inventory reservations consumed.",
+        )
+        _transaction_once(
+            payment,
+            PaymentTransaction.Type.VERIFY,
+            f"verify-{payment.id}-{source_key}",
+            status=PaymentTransaction.Status.SUCCESS,
+            provider_reference=result.provider_payment_id,
+            amount=result.amount,
+            currency=result.currency,
+            snapshot={"provider_status": result.status},
+        )
+        return payment, True
+
+
+def verify_payment(*, user, payment_id, provider_payment_id, signature):
+    try:
+        payment = Payment.objects.select_related("provider", "order").get(
+            pk=payment_id,
+            order__user=user,
+        )
+    except Payment.DoesNotExist as error:
+        raise PaymentOwnershipError("Use a payment owned by this customer.") from error
+    if payment.status in {
+        Payment.Status.CAPTURED,
+        Payment.Status.PARTIALLY_REFUNDED,
+        Payment.Status.REFUNDED,
+    }:
+        return payment, False
+    try:
+        result = _adapter(payment.provider).verify_payment(
+            payment.provider,
+            payment,
+            provider_payment_id,
+            signature,
+        )
+    except PaymentProviderError as error:
+        if error.code == "invalid_signature":
+            raise PaymentConflict("Payment signature verification failed.") from error
+        raise PaymentGatewayUnavailable(
+            "The payment provider could not verify payment."
+        ) from error
+    except Exception as error:
+        raise PaymentGatewayUnavailable(
+            "The payment provider could not verify payment."
+        ) from error
+    return _capture_verified(payment.id, result, provider_payment_id)
+
+
+def fail_payment(*, payment_id, error_code, source_key):
+    return _mark_failed(payment_id, error_code, source_key)
+
+
+def retry_payment(*, user, payment_id, idempotency_key):
+    with transaction.atomic():
+        try:
+            payment = (
+                Payment.objects.select_for_update()
+                .select_related("order")
+                .get(pk=payment_id, order__user=user)
+            )
+        except Payment.DoesNotExist as error:
+            raise PaymentOwnershipError(
+                "Use a payment owned by this customer."
+            ) from error
+        retry_key = f"retry-{payment.id}-{idempotency_key}"
+        if PaymentTransaction.objects.filter(idempotency_key=retry_key).exists():
+            return payment, False
+        if payment.status != Payment.Status.FAILED:
+            raise PaymentConflict("Only a failed payment can be retried.")
+        expiry = timezone.now() + timedelta(
+            minutes=getattr(settings, "ORDER_RESERVATION_EXPIRY_MINUTES", 30)
+        )
+        for seller_order in _order_items(payment.order):
+            for item in seller_order.items.all():
+                previous = item.inventory_reservation
+                if previous and previous.status == InventoryReservation.Status.ACTIVE:
+                    continue
+                if not previous:
+                    raise PaymentConflict("Order item inventory reference is missing.")
+                try:
+                    reservation = reserve_inventory_for_checkout(
+                        inventory=previous.inventory,
+                        quantity=item.quantity,
+                        customer=user,
+                        idempotency_key=(
+                            f"payment-retry-{payment.id}-"
+                            f"{payment.attempt_count + 1}-{item.id}"
+                        ),
+                        reference_id=str(item.id),
+                        expires_at=expiry,
+                    )
+                except InventoryError as error:
+                    raise PaymentConflict(
+                        "Stock is unavailable for payment retry."
+                    ) from error
+                item.inventory_reservation = reservation
+                item.save(update_fields=("inventory_reservation",))
+        payment.status = Payment.Status.INITIALIZING
+        payment.attempt_count += 1
+        payment.provider_order_id = ""
+        payment.provider_payment_id = ""
+        payment.failure_code = ""
+        payment.failed_at = None
+        payment.save(
+            update_fields=(
+                "status",
+                "attempt_count",
+                "provider_order_id",
+                "provider_payment_id",
+                "failure_code",
+                "failed_at",
+                "updated_at",
+            )
+        )
+        _set_order_status(
+            payment.order,
+            OrderStatus.PAYMENT_PENDING,
+            "Payment retry started and inventory was reserved again.",
+            actor=user,
+        )
+        _transaction_once(
+            payment,
+            PaymentTransaction.Type.RETRY,
+            retry_key,
+            status=PaymentTransaction.Status.PENDING,
+        )
+    initialized, _ = _initialize_provider_order(
+        payment.id,
+        PaymentTransaction.Type.CREATE,
+        f"retry-{idempotency_key}",
+    )
+    return initialized, True
+
+
+def create_refund(*, payment_id, amount, reason, idempotency_key, actor):
+    existing = Refund.objects.filter(idempotency_key=idempotency_key).first()
+    if existing:
+        if existing.payment_id != payment_id:
+            raise PaymentConflict("The idempotency key was used for another payment.")
+        return existing, False
+    with transaction.atomic():
+        payment = (
+            Payment.objects.select_for_update()
+            .select_related("provider", "order")
+            .get(pk=payment_id)
+        )
+        existing = Refund.objects.filter(idempotency_key=idempotency_key).first()
+        if existing:
+            return existing, False
+        if payment.status not in {
+            Payment.Status.CAPTURED,
+            Payment.Status.PARTIALLY_REFUNDED,
+        }:
+            raise PaymentConflict("Only a captured payment can be refunded.")
+        amount = Decimal(amount).quantize(Decimal("0.01"))
+        committed_refunds = Refund.objects.filter(
+            payment=payment,
+            status__in=(Refund.Status.PENDING, Refund.Status.PROCESSED),
+        ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        available = payment.amount - committed_refunds
+        if amount <= 0 or amount > available:
+            raise PaymentConflict("Refund amount exceeds the refundable balance.")
+        refund = Refund.objects.create(
+            payment=payment,
+            idempotency_key=idempotency_key,
+            amount=amount,
+            currency=payment.currency,
+            reason=reason,
+        )
+    try:
+        result = _adapter(payment.provider).create_refund(
+            payment.provider,
+            payment,
+            refund,
+        )
+    except PaymentProviderError as error:
+        refund.status = Refund.Status.FAILED
+        refund.failure_code = error.code
+        refund.save(update_fields=("status", "failure_code", "updated_at"))
+        _transaction_once(
+            payment,
+            PaymentTransaction.Type.REFUND,
+            f"refund-failed-{refund.id}",
+            status=PaymentTransaction.Status.FAILED,
+            amount=refund.amount,
+            currency=refund.currency,
+            error_code=error.code,
+        )
+        raise PaymentGatewayUnavailable("The provider rejected the refund.") from error
+    except Exception as error:
+        refund.status = Refund.Status.FAILED
+        refund.failure_code = "provider_unavailable"
+        refund.save(update_fields=("status", "failure_code", "updated_at"))
+        _transaction_once(
+            payment,
+            PaymentTransaction.Type.REFUND,
+            f"refund-failed-{refund.id}",
+            status=PaymentTransaction.Status.FAILED,
+            amount=refund.amount,
+            currency=refund.currency,
+            error_code="provider_unavailable",
+        )
+        raise PaymentGatewayUnavailable("The provider rejected the refund.") from error
+    if (
+        result.amount != refund.amount
+        or result.currency.upper() != refund.currency.upper()
+    ):
+        refund.status = Refund.Status.FAILED
+        refund.failure_code = "invalid_provider_response"
+        refund.save(update_fields=("status", "failure_code", "updated_at"))
+        raise PaymentGatewayUnavailable("The provider returned an invalid refund.")
+    refund.provider_refund_id = result.provider_refund_id
+    refund.save(update_fields=("provider_refund_id", "updated_at"))
+    if result.status == "processed":
+        return complete_refund(
+            refund_id=refund.id,
+            source_key=result.provider_refund_id,
+            actor=actor,
+        )[0], True
+    _transaction_once(
+        payment,
+        PaymentTransaction.Type.REFUND,
+        f"refund-pending-{refund.id}",
+        status=PaymentTransaction.Status.PENDING,
+        provider_reference=result.provider_refund_id,
+        amount=refund.amount,
+        currency=refund.currency,
+    )
+    return refund, True
+
+
+def complete_refund(*, refund_id, source_key, actor=None):
+    with transaction.atomic():
+        refund = (
+            Refund.objects.select_for_update()
+            .select_related("payment__order")
+            .get(pk=refund_id)
+        )
+        if refund.status == Refund.Status.PROCESSED:
+            return refund, False
+        if refund.status == Refund.Status.FAILED:
+            raise PaymentConflict("A failed refund cannot be completed.")
+        payment = Payment.objects.select_for_update().get(pk=refund.payment_id)
+        payment.refunded_amount += refund.amount
+        if payment.refunded_amount == payment.amount:
+            payment.status = Payment.Status.REFUNDED
+            order_status = OrderStatus.REFUNDED
+        else:
+            payment.status = Payment.Status.PARTIALLY_REFUNDED
+            order_status = OrderStatus.PARTIALLY_REFUNDED
+        payment.save(update_fields=("refunded_amount", "status", "updated_at"))
+        refund.status = Refund.Status.PROCESSED
+        refund.processed_at = timezone.now()
+        refund.failure_code = ""
+        refund.save(
+            update_fields=(
+                "status",
+                "processed_at",
+                "failure_code",
+                "updated_at",
+            )
+        )
+        _set_order_status(
+            payment.order,
+            order_status,
+            "Provider-confirmed refund processed.",
+            actor=actor,
+        )
+        _transaction_once(
+            payment,
+            PaymentTransaction.Type.REFUND,
+            f"refund-processed-{refund.id}-{source_key}",
+            status=PaymentTransaction.Status.SUCCESS,
+            provider_reference=refund.provider_refund_id,
+            amount=refund.amount,
+            currency=refund.currency,
+        )
+        return refund, True
+
+
+def capture_from_webhook(
+    *,
+    payment,
+    provider_payment_id,
+    amount,
+    currency,
+    status,
+    event_id,
+):
+    result = PaymentVerificationResult(
+        provider_order_id=payment.provider_order_id,
+        provider_payment_id=provider_payment_id,
+        amount=amount,
+        currency=currency,
+        status=status,
+    )
+    return _capture_verified(payment.id, result, f"webhook-{event_id}")

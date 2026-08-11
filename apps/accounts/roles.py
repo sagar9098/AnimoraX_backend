@@ -1,0 +1,13 @@
+CUSTOMER_ROLE = "customer"
+SELLER_ROLE = "seller"
+ADMIN_ROLE = "admin"
+SUPPORT_AGENT_ROLE = "support_agent"
+DELIVERY_PARTNER_ROLE = "delivery_partner"
+
+DEFAULT_ROLE_NAMES = (
+    CUSTOMER_ROLE,
+    SELLER_ROLE,
+    ADMIN_ROLE,
+    SUPPORT_AGENT_ROLE,
+    DELIVERY_PARTNER_ROLE,
+)

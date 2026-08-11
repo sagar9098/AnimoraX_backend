@@ -1,0 +1,236 @@
+from collections import defaultdict
+from datetime import timedelta
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from apps.carts.models import Cart
+from apps.carts.services.cart import CartError, validate_variant
+from apps.carts.services.pricing import CouponInvalid, calculate_cart_total, money
+from apps.inventory.models import Inventory, Warehouse
+from apps.shipping.services.provider_selector import (
+    NoShippingProviderAvailable,
+    select_shipping_quote,
+)
+
+from ..models import CheckoutQuote, CheckoutSellerQuote
+
+
+class CheckoutError(Exception):
+    pass
+
+
+class CheckoutOwnershipError(CheckoutError):
+    pass
+
+
+class CheckoutUnavailable(CheckoutError):
+    pass
+
+
+def _warehouse_for_items(seller, items):
+    warehouses = Warehouse.objects.filter(
+        seller=seller,
+        is_active=True,
+    ).order_by("-is_default", "name")
+    for warehouse in warehouses:
+        balances = {
+            balance.variant_id: balance
+            for balance in Inventory.objects.filter(
+                warehouse=warehouse,
+                variant_id__in=[item.variant_id for item in items],
+            )
+        }
+        if len(balances) != len(items):
+            continue
+        if all(
+            balances[item.variant_id].allow_backorder
+            or balances[item.variant_id].available_quantity >= item.quantity
+            for item in items
+        ):
+            return warehouse
+    raise CheckoutUnavailable(
+        f"No single active warehouse can fulfil seller {seller.id}."
+    )
+
+
+def _json_pricing(pricing):
+    return {
+        "currency": pricing["currency"],
+        "subtotal": str(pricing["subtotal"]),
+        "item_discount": str(pricing["item_discount"]),
+        "coupon_discount": str(pricing["coupon_discount"]),
+        "total_discount": str(pricing["total_discount"]),
+        "tax": str(pricing["tax"]),
+        "grand_total": str(pricing["grand_total"]),
+        "lines": [
+            {
+                "item_id": str(line["item"].id),
+                "variant_id": str(line["item"].variant_id),
+                "quantity": str(line["item"].quantity),
+                "unit_price": str(line["unit_price"]),
+                "subtotal": str(line["subtotal"]),
+                "promotion_discount": str(line["promotion_discount"]),
+                "coupon_discount": str(line["coupon_discount"]),
+                "tax": str(line["tax"]),
+                "total": str(line["total"]),
+                "applied_promotions": [
+                    {
+                        **promotion,
+                        "amount": str(promotion["amount"]),
+                    }
+                    for promotion in line["applied_promotions"]
+                ],
+            }
+            for line in pricing["lines"]
+        ],
+    }
+
+
+def _shipping_dimensions(items):
+    weight = Decimal("0.000")
+    lengths = []
+    widths = []
+    heights = []
+    requires_shipping = False
+    for item in items:
+        variant = item.variant
+        if not variant.requires_shipping:
+            continue
+        requires_shipping = True
+        if variant.weight is None or variant.weight <= 0:
+            raise CheckoutUnavailable(
+                f"Variant {variant.sku} requires a positive shipping weight."
+            )
+        weight += variant.weight * item.quantity
+        if variant.length:
+            lengths.append(variant.length)
+        if variant.width:
+            widths.append(variant.width)
+        if variant.height:
+            heights.append(variant.height)
+    return {
+        "requires_shipping": requires_shipping,
+        "weight": weight,
+        "length": max(lengths) if lengths else None,
+        "width": max(widths) if widths else None,
+        "height": max(heights) if heights else None,
+    }
+
+
+def create_checkout_quote(
+    *,
+    user,
+    cart,
+    address,
+    payment_method,
+):
+    if cart.user_id != user.id or cart.status != Cart.Status.ACTIVE:
+        raise CheckoutOwnershipError("Use your active customer cart.")
+    if address.user_id != user.id:
+        raise CheckoutOwnershipError("Use an address owned by this customer.")
+    items = list(
+        cart.items.filter(saved_for_later=False).select_related(
+            "variant__product__seller",
+            "variant__product__base_unit",
+            "variant__product__category__tax_category",
+        )
+    )
+    if not items:
+        raise CheckoutUnavailable("The active cart is empty.")
+    try:
+        for item in items:
+            validate_variant(item.variant, item.quantity, check_stock=True)
+    except CartError as error:
+        raise CheckoutUnavailable(str(error)) from error
+    try:
+        pricing = calculate_cart_total(cart)
+    except CouponInvalid as error:
+        raise CheckoutUnavailable(str(error)) from error
+    pricing_snapshot = _json_pricing(pricing)
+    line_by_item = {line["item"].id: line for line in pricing["lines"]}
+    items_by_seller = defaultdict(list)
+    for item in items:
+        items_by_seller[item.variant.product.seller].append(item)
+
+    seller_data = []
+    shipping_total = Decimal("0.00")
+    for seller, seller_items in items_by_seller.items():
+        warehouse = _warehouse_for_items(seller, seller_items)
+        dimensions = _shipping_dimensions(seller_items)
+        seller_lines = [line_by_item[item.id] for item in seller_items]
+        merchandise = money(sum(line["subtotal"] for line in seller_lines))
+        discounts = money(
+            sum(
+                line["promotion_discount"] + line["coupon_discount"]
+                for line in seller_lines
+            )
+        )
+        tax = money(sum(line["tax"] for line in seller_lines))
+        shipping_quote = None
+        shipping_amount = Decimal("0.00")
+        if dimensions["requires_shipping"]:
+            try:
+                shipping_quote = select_shipping_quote(
+                    warehouse=warehouse,
+                    destination=address.snapshot(),
+                    weight=dimensions["weight"],
+                    length=dimensions["length"],
+                    width=dimensions["width"],
+                    height=dimensions["height"],
+                    declared_value=merchandise - discounts,
+                    cod=payment_method == "cod",
+                )
+            except NoShippingProviderAvailable as error:
+                raise CheckoutUnavailable(
+                    f"No shipping option is available for seller {seller.id}."
+                ) from error
+            shipping_amount = money(shipping_quote.rate)
+        shipping_total += shipping_amount
+        seller_data.append(
+            {
+                "seller": seller,
+                "warehouse": warehouse,
+                "shipping_quote": shipping_quote,
+                "merchandise_subtotal": merchandise,
+                "discount_total": discounts,
+                "tax_total": tax,
+                "shipping_total": shipping_amount,
+                "grand_total": money(merchandise - discounts + tax + shipping_amount),
+            }
+        )
+
+    shipping_total = money(shipping_total)
+    with transaction.atomic():
+        quote = CheckoutQuote.objects.create(
+            user=user,
+            cart=cart,
+            address=address,
+            address_snapshot=address.snapshot(),
+            pricing_snapshot=pricing_snapshot,
+            currency=pricing["currency"],
+            subtotal=pricing["subtotal"],
+            discount_total=pricing["total_discount"],
+            tax_total=pricing["tax"],
+            shipping_total=shipping_total,
+            grand_total=money(pricing["grand_total"] + shipping_total),
+            payment_method=payment_method,
+            expires_at=timezone.now()
+            + timedelta(
+                minutes=getattr(
+                    settings,
+                    "CHECKOUT_QUOTE_TTL_MINUTES",
+                    10,
+                )
+            ),
+        )
+        CheckoutSellerQuote.objects.bulk_create(
+            [CheckoutSellerQuote(checkout_quote=quote, **data) for data in seller_data]
+        )
+    return CheckoutQuote.objects.prefetch_related(
+        "seller_quotes__seller",
+        "seller_quotes__warehouse",
+        "seller_quotes__shipping_quote__provider",
+    ).get(pk=quote.pk)

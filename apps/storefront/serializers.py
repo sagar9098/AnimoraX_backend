@@ -1,0 +1,256 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import DecimalField, F, Sum
+from django.db.models.functions import Coalesce
+from drf_spectacular.utils import extend_schema_field
+from rest_framework import serializers
+
+from apps.catalogue.models import Brand, Category
+from apps.products.models import Product, ProductVariant
+
+from .models import HomepageSection, RecentlyViewed, WishlistItem
+
+
+class ProductCardSerializer(serializers.ModelSerializer):
+    primary_image_url = serializers.SerializerMethodField()
+    minimum_price = serializers.SerializerMethodField()
+    available_quantity = serializers.SerializerMethodField()
+    is_in_stock = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Product
+        fields = (
+            "id",
+            "name",
+            "slug",
+            "short_description",
+            "category",
+            "brand",
+            "primary_image_url",
+            "minimum_price",
+            "available_quantity",
+            "is_in_stock",
+        )
+
+    @extend_schema_field(serializers.URLField(allow_null=True))
+    def get_primary_image_url(self, product):
+        image = next(
+            (image for image in product.images.all() if image.is_primary),
+            None,
+        )
+        return image.image_url if image else None
+
+    @extend_schema_field(
+        serializers.DecimalField(
+            max_digits=12,
+            decimal_places=2,
+            allow_null=True,
+        )
+    )
+    def get_minimum_price(self, product):
+        prices = [
+            variant.selling_price
+            for variant in product.variants.all()
+            if variant.is_active
+        ]
+        return min(prices) if prices else None
+
+    @extend_schema_field(serializers.DecimalField(max_digits=15, decimal_places=3))
+    def get_available_quantity(self, product):
+        result = product.variants.filter(
+            is_active=True,
+            inventory_balances__warehouse__is_active=True,
+        ).aggregate(
+            quantity=Coalesce(
+                Sum(
+                    F("inventory_balances__on_hand_quantity")
+                    - F("inventory_balances__reserved_quantity")
+                ),
+                0,
+                output_field=DecimalField(max_digits=15, decimal_places=3),
+            )
+        )
+        return result["quantity"]
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_is_in_stock(self, product):
+        return (
+            self.get_available_quantity(product) > 0
+            or product.variants.filter(
+                is_active=True,
+                inventory_balances__warehouse__is_active=True,
+                inventory_balances__allow_backorder=True,
+            ).exists()
+        )
+
+
+class HomepageSectionSerializer(serializers.ModelSerializer):
+    resolved_items = serializers.SerializerMethodField()
+
+    class Meta:
+        model = HomepageSection
+        fields = (
+            "id",
+            "section_type",
+            "title",
+            "subtitle",
+            "layout",
+            "content_source",
+            "configuration",
+            "resolved_items",
+            "item_limit",
+            "sort_order",
+            "audience",
+            "platform",
+        )
+
+    @extend_schema_field(serializers.ListField(child=serializers.DictField()))
+    def get_resolved_items(self, section):
+        source = section.content_source or {}
+        if section.section_type == HomepageSection.Type.CATEGORY_GRID:
+            categories = Category.objects.filter(is_active=True)
+            slugs = source.get("slugs")
+            if isinstance(slugs, list) and slugs:
+                categories = categories.filter(slug__in=slugs)
+            return list(
+                categories.order_by("sort_order", "name").values(
+                    "id", "name", "slug", "description", "image_url"
+                )[: section.item_limit]
+            )
+        if section.section_type == HomepageSection.Type.TOP_BRANDS:
+            brands = Brand.objects.filter(is_active=True)
+            slugs = source.get("slugs")
+            if isinstance(slugs, list) and slugs:
+                brands = brands.filter(slug__in=slugs)
+            return list(
+                brands.order_by("sort_order", "name").values(
+                    "id", "name", "slug", "description", "logo_url"
+                )[: section.item_limit]
+            )
+        product_sections = {
+            HomepageSection.Type.PRODUCT_CAROUSEL,
+            HomepageSection.Type.PRODUCT_GRID,
+            HomepageSection.Type.FLASH_SALE,
+            HomepageSection.Type.BEST_SELLERS,
+            HomepageSection.Type.NEW_ARRIVALS,
+            HomepageSection.Type.RECOMMENDED,
+            HomepageSection.Type.RECENTLY_VIEWED,
+        }
+        if section.section_type not in product_sections:
+            items = section.configuration.get("items", [])
+            return items[: section.item_limit] if isinstance(items, list) else []
+
+        products = Product.objects.filter(status=Product.Status.APPROVED)
+        category_slug = source.get("category_slug")
+        brand_slug = source.get("brand_slug")
+        product_ids = source.get("product_ids")
+        if isinstance(category_slug, str) and category_slug:
+            products = products.filter(category__slug=category_slug)
+        if isinstance(brand_slug, str) and brand_slug:
+            products = products.filter(brand__slug=brand_slug)
+        if isinstance(product_ids, list) and product_ids:
+            products = products.filter(id__in=product_ids)
+        ordering = source.get("ordering", "-created_at")
+        if ordering not in {"name", "-name", "created_at", "-created_at"}:
+            ordering = "-created_at"
+        products = (
+            products.select_related("category", "brand")
+            .prefetch_related("images", "variants")
+            .order_by(ordering)[: section.item_limit]
+        )
+        return ProductCardSerializer(products, many=True).data
+
+
+class AdminHomepageSectionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = HomepageSection
+        fields = (
+            "id",
+            "section_type",
+            "title",
+            "subtitle",
+            "layout",
+            "content_source",
+            "configuration",
+            "item_limit",
+            "sort_order",
+            "starts_at",
+            "ends_at",
+            "audience",
+            "platform",
+            "is_active",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate(self, attributes):
+        starts_at = attributes.get(
+            "starts_at", self.instance.starts_at if self.instance else None
+        )
+        ends_at = attributes.get(
+            "ends_at", self.instance.ends_at if self.instance else None
+        )
+        if starts_at and ends_at and ends_at < starts_at:
+            raise serializers.ValidationError(
+                {"ends_at": "The end time cannot be before the start time."}
+            )
+        return attributes
+
+
+class WishlistItemSerializer(serializers.ModelSerializer):
+    product = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.filter(status=Product.Status.APPROVED)
+    )
+    preferred_variant = serializers.PrimaryKeyRelatedField(
+        queryset=ProductVariant.objects.filter(
+            is_active=True,
+            product__status=Product.Status.APPROVED,
+        ),
+        required=False,
+        allow_null=True,
+    )
+    product_detail = ProductCardSerializer(source="product", read_only=True)
+
+    class Meta:
+        model = WishlistItem
+        fields = (
+            "id",
+            "product",
+            "preferred_variant",
+            "product_detail",
+            "created_at",
+        )
+        read_only_fields = ("id", "created_at")
+
+    def validate(self, attributes):
+        candidate = WishlistItem(
+            wishlist=getattr(self.instance, "wishlist", None),
+            product=attributes.get(
+                "product",
+                self.instance.product if self.instance else None,
+            ),
+            preferred_variant=attributes.get(
+                "preferred_variant",
+                self.instance.preferred_variant if self.instance else None,
+            ),
+        )
+        try:
+            candidate.full_clean(
+                exclude=("wishlist",),
+                validate_constraints=False,
+            )
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.message_dict) from error
+        return attributes
+
+
+class RecentlyViewedSerializer(serializers.ModelSerializer):
+    product = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.filter(status=Product.Status.APPROVED)
+    )
+    product_detail = ProductCardSerializer(source="product", read_only=True)
+
+    class Meta:
+        model = RecentlyViewed
+        fields = ("id", "product", "product_detail", "viewed_at")
+        read_only_fields = ("id", "viewed_at")
