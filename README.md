@@ -2,7 +2,7 @@
 
 Production-ready Django REST API for the AnimoraX multi-vendor marketplace.
 
-**Current release:** `1.0.0`  
+**Current release:** `1.1.0`
 **API version:** `v1`  
 **Companion website:** [sagar9098/AnimoraX_website](https://github.com/sagar9098/AnimoraX_website)
 
@@ -12,7 +12,8 @@ Production-ready Django REST API for the AnimoraX multi-vendor marketplace.
 - OTP registration, password reset, JWT rotation, logout, and token revocation
 - Catalogue, dynamic attributes, products, variants, inventory, and warehouses
 - Guest/customer carts, coupons, checkout quotes, multi-seller orders, and stock reservations
-- Payment, refund, shipping, tracking, reverse-pickup, and webhook workflows
+- Razorpay, Stripe, PayPal, PhonePe, COD, refund, shipping, tracking,
+  reverse-pickup, and webhook workflows
 - Returns, reviews, notifications, support tickets, seller finance, and settlements
 - Purpose-bound private uploads with signed targets, malware scanning, atomic claims, and authorized downloads
 - Homepage composition and a ten-theme scheduling/versioning engine
@@ -29,7 +30,7 @@ Production-ready Django REST API for the AnimoraX multi-vendor marketplace.
 | PostgreSQL | 16+ recommended; PostgreSQL 17 used by Compose |
 | Redis | 7+ |
 | Gunicorn | 23.x |
-| API/product release | 1.0.0 |
+| API/product release | 1.1.0 |
 
 Runtime dependencies are pinned to compatible ranges in
 `requirements/base.txt`; development and production additions live in
@@ -128,6 +129,7 @@ The complete, commented reference is `.env.example`. Important groups are:
 | Private media | `MEDIA_STORAGE_*`, `MEDIA_SCANNER_*`, `MAX_UPLOAD_SIZE` |
 | Licensing | `LICENSE_SERVER_ROLE`, Ed25519 keys, Envato author settings |
 | Notifications | SMTP values, `NOTIFICATION_SMS_*`, `NOTIFICATION_PUSH_*` |
+| Payments | Razorpay, Stripe, PayPal, and PhonePe credential variables |
 | Security | HTTPS, HSTS, throttle, cookie, and trusted-origin values |
 
 Production fails closed unless private media uses the `custom_http` storage
@@ -189,8 +191,9 @@ python manage.py makemigrations --check --dry-run
 python -m pytest -q -W error
 ```
 
-Release 1.0.0 verification: **202 backend tests passed** with warnings treated
-as errors, Ruff passed, and migration drift was absent.
+Release 1.0.0 baseline verification: **202 backend tests passed** with warnings
+treated as errors, Ruff passed, and migration drift was absent. Release 1.1.0
+adds the multi-gateway contract and selection regressions documented below.
 
 The GitHub Actions workflow repeats formatting, lint, Django checks, migration
 drift detection, the warning-strict test suite, and Docker image compilation.
@@ -219,6 +222,60 @@ python manage.py cleanup_media_assets
 - Retain request-ID-correlated logs and alert on readiness, HTTP 5xx, payment,
   shipping, scanner, and notification failures.
 - Take and verify a backup before migrations or upgrades.
+
+## Payment gateways and coupons
+
+AnimoraX uses one payment model, provider registry, webhook endpoint, refund
+service, and audit trail. Razorpay, Stripe, PayPal, and PhonePe are adapters
+inside that existing system; no gateway stores credentials in the database.
+
+Create providers through Django Admin or
+`/api/v1/admin/payments/providers/`. The credential fields contain
+environment-variable **names**, never secret values.
+
+| Adapter | Coverage | Credential mapping | Checkout |
+| --- | --- | --- | --- |
+| `razorpay` | India and Razorpay-enabled markets | key ID, key secret, webhook secret | Embedded Razorpay Checkout |
+| `stripe` | International; account-enabled countries/currencies/methods | secret key, webhook signing secret | Stripe-hosted Checkout |
+| `paypal` | International PayPal-supported markets/currencies | client ID, client secret, webhook ID | PayPal-hosted approval |
+| `phonepe` | India; INR, UPI/cards/wallet/net banking | client ID, client secret, SHA webhook username/password reference | PhonePe-hosted checkout |
+
+Safe configuration example:
+
+```json
+{
+  "base_url": "https://api.stripe.com/v1",
+  "return_url": "https://app.example.com/account/orders/{order_id}?payment={payment_id}",
+  "cancel_url": "https://app.example.com/account/orders/{order_id}?payment={payment_id}",
+  "supported_countries": ["US", "GB", "CA", "AU"],
+  "supported_currencies": ["USD", "GBP", "CAD", "AUD"],
+  "timeout_seconds": 10
+}
+```
+
+Use the provider's sandbox URL during acceptance. PhonePe additionally needs
+`auth_url` and `client_version`; configure its dashboard webhook in SHA
+username/password mode. PayPal's `webhook_secret_env_var` points to its
+dashboard webhook ID. Empty country/currency arrays mean the merchant accepts
+the provider/account defaults; PhonePe defaults strictly to `IN` and `INR`.
+The backend rechecks country and currency before creating the payment.
+
+Customers select an eligible active gateway through the existing
+`POST /api/v1/payments/` request's optional `provider` code. All adapters
+verify the provider order, payment reference, exact amount, and currency on the
+server. Raw signed webhooks are deduplicated through the existing webhook event
+model. Refunds retain the existing idempotency and refundable-balance rules.
+
+Coupons already exist and were not recreated. Admin-managed coupons support:
+
+- fixed or percentage discounts and an optional maximum discount;
+- activation schedules, minimum order value, total usage limits, and per-user limits;
+- case-insensitive codes, cart apply/remove, guest-to-customer cart merge;
+- backend-owned allocation across order lines, tax/quote recalculation,
+  immutable order snapshots, and redemption records.
+
+Apply or remove a code at `/api/v1/cart/coupon/`; manage coupons in Django
+Admin. The client never supplies trusted prices or discount totals.
 
 ## Website integration
 

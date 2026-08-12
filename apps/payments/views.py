@@ -101,6 +101,7 @@ class PaymentViewSet(
                 user=request.user,
                 order_id=serializer.validated_data["order"],
                 idempotency_key=serializer.validated_data["idempotency_key"],
+                provider_code=serializer.validated_data.get("provider"),
             )
         except PaymentError as error:
             self._raise_payment_error(error)
@@ -158,31 +159,69 @@ class PaymentConfigurationView(APIView):
     serializer_class = PublicPaymentConfigurationSerializer
 
     def get(self, request):
-        provider = PaymentProvider.objects.filter(
-            is_active=True,
-            is_default=True,
-        ).first()
-        if not provider:
-            data = {"enabled": False, "provider": None}
-        else:
+        def public_provider(provider):
             public_key = ""
             if (
                 provider.adapter_code == PaymentProvider.Adapter.RAZORPAY
                 and provider.key_id_env_var
             ):
                 public_key = os.environ.get(provider.key_id_env_var, "")
-            data = {
-                "enabled": (
-                    provider.adapter_code != PaymentProvider.Adapter.RAZORPAY
-                    or bool(public_key)
-                ),
-                "provider": {
-                    "code": provider.code,
-                    "name": provider.name,
-                    "adapter_code": provider.adapter_code,
-                    "public_key": public_key,
-                },
+            required = [
+                provider.key_secret_env_var,
+                provider.webhook_secret_env_var,
+            ]
+            if provider.adapter_code in {
+                PaymentProvider.Adapter.RAZORPAY,
+                PaymentProvider.Adapter.PAYPAL,
+                PaymentProvider.Adapter.PHONEPE,
+            }:
+                required.append(provider.key_id_env_var)
+            configured = all(name and os.environ.get(name) for name in required)
+            if provider.adapter_code == PaymentProvider.Adapter.RAZORPAY:
+                configured = configured and bool(public_key)
+            if provider.adapter_code in {
+                PaymentProvider.Adapter.STRIPE,
+                PaymentProvider.Adapter.PAYPAL,
+                PaymentProvider.Adapter.PHONEPE,
+            }:
+                configured = configured and bool(
+                    provider.configuration.get("return_url")
+                )
+            countries = [
+                str(value).upper()
+                for value in provider.configuration.get("supported_countries", ())
+            ]
+            currencies = [
+                str(value).upper()
+                for value in provider.configuration.get("supported_currencies", ())
+            ]
+            if provider.adapter_code == PaymentProvider.Adapter.PHONEPE:
+                countries = countries or ["IN"]
+                currencies = currencies or ["INR"]
+            return {
+                "code": provider.code,
+                "name": provider.name,
+                "adapter_code": provider.adapter_code,
+                "public_key": public_key,
+                "supported_countries": countries,
+                "supported_currencies": currencies,
+                "is_default": provider.is_default,
+                "enabled": configured,
             }
+
+        providers = [
+            public_provider(provider)
+            for provider in PaymentProvider.objects.filter(is_active=True)
+        ]
+        default_provider = next(
+            (provider for provider in providers if provider["is_default"]),
+            None,
+        )
+        data = {
+            "enabled": any(provider["enabled"] for provider in providers),
+            "provider": default_provider,
+            "providers": providers,
+        }
         return Response({"status": "success", "data": data})
 
 
@@ -203,12 +242,26 @@ class PaymentWebhookView(APIView):
         },
     )
     def post(self, request, provider_code):
+        signature = (
+            request.headers.get("X-Razorpay-Signature")
+            or request.headers.get("Stripe-Signature")
+            or request.headers.get("Phonepe-Checksum-Signature")
+            or request.headers.get("PayPal-Transmission-Sig")
+            or request.headers.get("Authorization")
+            or ""
+        )
+        event_id = (
+            request.headers.get("X-Razorpay-Event-Id")
+            or request.headers.get("PayPal-Transmission-Id")
+            or ""
+        )
         try:
             event, created = process_webhook(
                 provider_code=provider_code,
                 raw_body=request.body,
-                signature=request.headers.get("X-Razorpay-Signature", ""),
-                event_id=request.headers.get("X-Razorpay-Event-Id", ""),
+                signature=signature,
+                event_id=event_id,
+                headers=dict(request.headers),
             )
         except WebhookSignatureError as error:
             raise PermissionDenied(str(error)) from error

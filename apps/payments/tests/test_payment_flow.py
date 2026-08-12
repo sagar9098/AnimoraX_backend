@@ -80,6 +80,63 @@ def create_payment(payment_setup, key="phase9-payment"):
     return response
 
 
+def test_customer_can_select_an_eligible_active_provider(payment_setup):
+    alternate = PaymentProvider.objects.create(
+        name="Alternate manual gateway",
+        code="alternate-manual",
+        adapter_code=PaymentProvider.Adapter.MANUAL,
+        key_secret_env_var="TEST_PAYMENT_SECRET",
+        webhook_secret_env_var="TEST_PAYMENT_WEBHOOK_SECRET",
+        configuration={
+            "supported_countries": ["IN"],
+            "supported_currencies": ["INR"],
+        },
+    )
+
+    response = payment_setup["client"].post(
+        "/api/v1/payments/",
+        {
+            "order": str(payment_setup["order"].id),
+            "idempotency_key": "selected-provider-payment",
+            "provider": alternate.code,
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201, response.json()
+    assert response.json()["data"]["provider_code"] == alternate.code
+
+
+def test_country_ineligible_provider_is_rejected_before_payment_creation(
+    payment_setup,
+):
+    stripe = PaymentProvider.objects.create(
+        name="US-only Stripe",
+        code="stripe-us",
+        adapter_code=PaymentProvider.Adapter.STRIPE,
+        key_secret_env_var="TEST_PAYMENT_SECRET",
+        webhook_secret_env_var="TEST_PAYMENT_WEBHOOK_SECRET",
+        configuration={
+            "return_url": "https://shop.example.test/orders/{order_id}",
+            "supported_countries": ["US"],
+            "supported_currencies": ["USD"],
+        },
+    )
+
+    response = payment_setup["client"].post(
+        "/api/v1/payments/",
+        {
+            "order": str(payment_setup["order"].id),
+            "idempotency_key": "country-ineligible-payment",
+            "provider": stripe.code,
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert Payment.objects.count() == 0
+
+
 def payment_signature(payment, provider_payment_id):
     message = f"{payment.provider_order_id}|{provider_payment_id}".encode()
     return hmac.new(

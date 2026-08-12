@@ -84,6 +84,7 @@ class PaymentSerializer(serializers.ModelSerializer):
             "currency",
             "provider_order_id",
             "provider_payment_id",
+            "checkout_url",
             "attempt_count",
             "failure_code",
             "paid_at",
@@ -97,11 +98,18 @@ class PaymentSerializer(serializers.ModelSerializer):
 class PaymentCreateSerializer(serializers.Serializer):
     order = serializers.UUIDField()
     idempotency_key = serializers.CharField(max_length=128)
+    provider = serializers.SlugField(max_length=64, required=False)
 
 
 class PaymentVerifySerializer(serializers.Serializer):
     provider_payment_id = serializers.CharField(max_length=128)
-    signature = serializers.CharField(max_length=256, trim_whitespace=True)
+    signature = serializers.CharField(
+        max_length=512,
+        trim_whitespace=True,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
 
 
 class PaymentRetrySerializer(serializers.Serializer):
@@ -113,11 +121,16 @@ class PublicPaymentProviderSerializer(serializers.Serializer):
     name = serializers.CharField()
     adapter_code = serializers.CharField()
     public_key = serializers.CharField(allow_blank=True)
+    supported_countries = serializers.ListField(child=serializers.CharField())
+    supported_currencies = serializers.ListField(child=serializers.CharField())
+    is_default = serializers.BooleanField()
+    enabled = serializers.BooleanField()
 
 
 class PublicPaymentConfigurationSerializer(serializers.Serializer):
     enabled = serializers.BooleanField()
     provider = PublicPaymentProviderSerializer(allow_null=True)
+    providers = PublicPaymentProviderSerializer(many=True)
 
 
 class RefundCreateSerializer(serializers.Serializer):
@@ -158,7 +171,11 @@ class PaymentProviderSerializer(serializers.ModelSerializer):
             self.instance.adapter_code if self.instance else None,
         )
         required = ["webhook_secret_env_var", "key_secret_env_var"]
-        if adapter == PaymentProvider.Adapter.RAZORPAY:
+        if adapter in {
+            PaymentProvider.Adapter.RAZORPAY,
+            PaymentProvider.Adapter.PAYPAL,
+            PaymentProvider.Adapter.PHONEPE,
+        }:
             required.append("key_id_env_var")
         for field_name in required:
             value = attrs.get(
@@ -187,9 +204,23 @@ class PaymentProviderSerializer(serializers.ModelSerializer):
                     )
                 }
             )
-        base_url = configuration.get("base_url")
-        if base_url and urlparse(base_url).scheme != "https":
-            raise serializers.ValidationError(
-                {"configuration": "Payment provider base_url must use HTTPS."}
-            )
+        for url_name in ("base_url", "auth_url", "return_url", "cancel_url"):
+            value = configuration.get(url_name)
+            parsed = urlparse(value) if value else None
+            if value and not (
+                parsed.scheme == "https"
+                or (
+                    url_name != "base_url"
+                    and parsed.scheme == "http"
+                    and parsed.hostname in {"localhost", "127.0.0.1"}
+                )
+            ):
+                raise serializers.ValidationError(
+                    {
+                        "configuration": (
+                            f"Payment provider {url_name} must use HTTPS "
+                            "(localhost HTTP is allowed for return URLs)."
+                        )
+                    }
+                )
         return attrs

@@ -341,7 +341,7 @@ LOGGING = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "AnimoraX API",
     "DESCRIPTION": "API for the AnimoraX multi-vendor marketplace.",
-    "VERSION": "1.0.0",
+    "VERSION": "1.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "ENUM_NAME_OVERRIDES": {
         "ProductStatusEnum": "apps.products.models.PRODUCT_STATUS_CHOICES",

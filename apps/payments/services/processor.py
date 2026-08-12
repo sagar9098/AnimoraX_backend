@@ -111,13 +111,36 @@ def _consume_active_reservations(order):
             )
 
 
-def _default_provider():
-    provider = PaymentProvider.objects.filter(
-        is_active=True,
-        is_default=True,
-    ).first()
+def _provider_supports_order(provider, order):
+    countries = {
+        str(value).upper()
+        for value in provider.configuration.get("supported_countries", ())
+    }
+    currencies = {
+        str(value).upper()
+        for value in provider.configuration.get("supported_currencies", ())
+    }
+    if provider.adapter_code == PaymentProvider.Adapter.PHONEPE:
+        countries = countries or {"IN"}
+        currencies = currencies or {"INR"}
+    country = str(order.address_snapshot.get("country_code", "")).upper()
+    return (not countries or country in countries) and (
+        not currencies or order.currency.upper() in currencies
+    )
+
+
+def _payment_provider(order, provider_code=None):
+    providers = PaymentProvider.objects.filter(is_active=True)
+    if provider_code:
+        provider = providers.filter(code=provider_code).first()
+    else:
+        provider = providers.filter(is_default=True).first()
     if not provider:
-        raise PaymentGatewayUnavailable("No active default payment provider.")
+        raise PaymentGatewayUnavailable("The selected payment provider is unavailable.")
+    if not _provider_supports_order(provider, order):
+        raise PaymentConflict(
+            "The selected payment provider does not support this country or currency."
+        )
     return provider
 
 
@@ -197,12 +220,14 @@ def _initialize_provider_order(payment_id, transaction_type, source_key):
         if locked.status != Payment.Status.INITIALIZING:
             raise PaymentConflict("Payment is no longer awaiting initialization.")
         locked.provider_order_id = result.provider_order_id
+        locked.checkout_url = result.checkout_url
         locked.status = Payment.Status.CREATED
         locked.failure_code = ""
         locked.failed_at = None
         locked.save(
             update_fields=(
                 "provider_order_id",
+                "checkout_url",
                 "status",
                 "failure_code",
                 "failed_at",
@@ -222,7 +247,7 @@ def _initialize_provider_order(payment_id, transaction_type, source_key):
         return locked, True
 
 
-def create_payment(*, user, order_id, idempotency_key):
+def create_payment(*, user, order_id, idempotency_key, provider_code=None):
     existing = Payment.objects.filter(idempotency_key=idempotency_key).first()
     if existing:
         if existing.order.user_id != user.id:
@@ -249,7 +274,7 @@ def create_payment(*, user, order_id, idempotency_key):
                 return existing_for_order, False
             payment = Payment.objects.create(
                 order=order,
-                provider=_default_provider(),
+                provider=_payment_provider(order, provider_code),
                 idempotency_key=idempotency_key,
                 amount=order.grand_total,
                 currency=order.currency,
@@ -410,6 +435,7 @@ def retry_payment(*, user, payment_id, idempotency_key):
         payment.attempt_count += 1
         payment.provider_order_id = ""
         payment.provider_payment_id = ""
+        payment.checkout_url = ""
         payment.failure_code = ""
         payment.failed_at = None
         payment.save(
@@ -418,6 +444,7 @@ def retry_payment(*, user, payment_id, idempotency_key):
                 "attempt_count",
                 "provider_order_id",
                 "provider_payment_id",
+                "checkout_url",
                 "failure_code",
                 "failed_at",
                 "updated_at",

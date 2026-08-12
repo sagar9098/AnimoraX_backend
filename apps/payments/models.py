@@ -36,6 +36,9 @@ class PaymentProvider(models.Model):
     class Adapter(models.TextChoices):
         MANUAL = "manual", "Manual"
         RAZORPAY = "razorpay", "Razorpay"
+        STRIPE = "stripe", "Stripe"
+        PAYPAL = "paypal", "PayPal"
+        PHONEPE = "phonepe", "PhonePe"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=120)
@@ -66,7 +69,11 @@ class PaymentProvider(models.Model):
     def clean(self):
         errors = {}
         required_fields = ("key_secret_env_var", "webhook_secret_env_var")
-        if self.adapter_code == self.Adapter.RAZORPAY:
+        if self.adapter_code in {
+            self.Adapter.RAZORPAY,
+            self.Adapter.PAYPAL,
+            self.Adapter.PHONEPE,
+        }:
             required_fields += ("key_id_env_var",)
         for field_name in required_fields:
             value = getattr(self, field_name)
@@ -82,6 +89,20 @@ class PaymentProvider(models.Model):
         base_url = self.configuration.get("base_url")
         if base_url and urlparse(base_url).scheme != "https":
             errors["configuration"] = "Payment provider base_url must use HTTPS."
+        for url_name in ("auth_url", "return_url", "cancel_url"):
+            value = self.configuration.get(url_name)
+            parsed = urlparse(value) if value else None
+            if value and not (
+                parsed.scheme == "https"
+                or (
+                    parsed.scheme == "http"
+                    and parsed.hostname in {"localhost", "127.0.0.1"}
+                )
+            ):
+                errors["configuration"] = (
+                    f"Payment provider {url_name} must use HTTPS "
+                    "(localhost HTTP is allowed for development)."
+                )
         if errors:
             raise ValidationError(errors)
 
@@ -131,6 +152,7 @@ class Payment(models.Model):
         blank=True,
         db_index=True,
     )
+    checkout_url = models.URLField(max_length=2048, blank=True)
     attempt_count = models.PositiveIntegerField(default=1)
     failure_code = models.CharField(max_length=64, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)

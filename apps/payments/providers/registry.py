@@ -1,5 +1,8 @@
 from .manual import ManualPaymentAdapter
+from .paypal import PayPalPaymentAdapter
+from .phonepe import PhonePePaymentAdapter
 from .razorpay import RazorpayPaymentAdapter
+from .stripe import StripePaymentAdapter
 
 
 class PaymentProviderRegistry:
@@ -19,3 +22,6 @@ class PaymentProviderRegistry:
 registry = PaymentProviderRegistry()
 registry.register("manual", ManualPaymentAdapter())
 registry.register("razorpay", RazorpayPaymentAdapter())
+registry.register("stripe", StripePaymentAdapter())
+registry.register("paypal", PayPalPaymentAdapter())
+registry.register("phonepe", PhonePePaymentAdapter())

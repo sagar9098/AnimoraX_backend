@@ -110,7 +110,7 @@ class RazorpayPaymentAdapter(BasePaymentProviderAdapter):
         except (KeyError, TypeError, ValueError) as error:
             raise PaymentProviderError("invalid_provider_response") from error
 
-    def verify_webhook(self, provider, raw_body, signature):
+    def verify_webhook(self, provider, raw_body, signature, headers=None):
         secret = environment_secret(
             provider.webhook_secret_env_var,
             "webhook_secret_unavailable",

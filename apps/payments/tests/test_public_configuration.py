@@ -12,7 +12,7 @@ def test_public_configuration_returns_disabled_without_default_provider():
     assert response.status_code == 200
     assert response.json() == {
         "status": "success",
-        "data": {"enabled": False, "provider": None},
+        "data": {"enabled": False, "provider": None, "providers": []},
     }
 
 
@@ -34,14 +34,20 @@ def test_public_configuration_exposes_only_razorpay_public_key(monkeypatch):
     response = APIClient().get("/api/v1/payments/configuration/")
 
     assert response.status_code == 200
+    provider = {
+        "code": "razorpay",
+        "name": "Razorpay Checkout",
+        "adapter_code": "razorpay",
+        "public_key": "rzp_test_public",
+        "supported_countries": [],
+        "supported_currencies": [],
+        "is_default": True,
+        "enabled": True,
+    }
     assert response.json()["data"] == {
         "enabled": True,
-        "provider": {
-            "code": "razorpay",
-            "name": "Razorpay Checkout",
-            "adapter_code": "razorpay",
-            "public_key": "rzp_test_public",
-        },
+        "provider": provider,
+        "providers": [provider],
     }
     serialized = str(response.json())
     assert "TEST_RAZORPAY" not in serialized
@@ -66,3 +72,53 @@ def test_missing_public_key_disables_misconfigured_razorpay(monkeypatch):
     assert response.status_code == 200
     assert response.json()["data"]["enabled"] is False
     assert response.json()["data"]["provider"]["public_key"] == ""
+    assert response.json()["data"]["provider"]["enabled"] is False
+
+
+def test_public_configuration_lists_country_and_currency_scoped_gateways(
+    monkeypatch,
+):
+    for name in (
+        "TEST_STRIPE_SECRET",
+        "TEST_STRIPE_WEBHOOK",
+        "TEST_PHONEPE_CLIENT",
+        "TEST_PHONEPE_SECRET",
+        "TEST_PHONEPE_WEBHOOK",
+    ):
+        monkeypatch.setenv(name, f"value-for-{name.lower()}")
+    PaymentProvider.objects.create(
+        name="Stripe",
+        code="stripe",
+        adapter_code=PaymentProvider.Adapter.STRIPE,
+        key_secret_env_var="TEST_STRIPE_SECRET",
+        webhook_secret_env_var="TEST_STRIPE_WEBHOOK",
+        configuration={
+            "return_url": "https://shop.example.com/orders/{order_id}",
+            "supported_countries": ["US", "GB"],
+            "supported_currencies": ["USD", "GBP"],
+        },
+        is_default=True,
+    )
+    PaymentProvider.objects.create(
+        name="PhonePe",
+        code="phonepe",
+        adapter_code=PaymentProvider.Adapter.PHONEPE,
+        key_id_env_var="TEST_PHONEPE_CLIENT",
+        key_secret_env_var="TEST_PHONEPE_SECRET",
+        webhook_secret_env_var="TEST_PHONEPE_WEBHOOK",
+        configuration={
+            "return_url": "https://shop.example.com/orders/{order_id}",
+        },
+    )
+
+    data = APIClient().get("/api/v1/payments/configuration/").json()["data"]
+
+    assert data["enabled"] is True
+    assert [provider["code"] for provider in data["providers"]] == [
+        "stripe",
+        "phonepe",
+    ]
+    assert data["providers"][0]["supported_countries"] == ["US", "GB"]
+    assert data["providers"][1]["supported_countries"] == ["IN"]
+    assert data["providers"][1]["supported_currencies"] == ["INR"]
+    assert "value-for-" not in str(data)

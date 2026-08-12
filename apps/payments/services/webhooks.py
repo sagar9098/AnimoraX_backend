@@ -1,12 +1,13 @@
 import hashlib
 import json
+from decimal import Decimal
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from ..models import Payment, PaymentProvider, PaymentWebhookEvent, Refund
 from ..providers.base import PaymentProviderError
-from ..providers.helpers import major_amount
+from ..providers.helpers import currency_major_amount, major_amount
 from ..providers.registry import registry
 from .processor import (
     PaymentConflict,
@@ -41,7 +42,14 @@ def _finish_event(event, status, error_code=""):
     event.save(update_fields=("status", "error_code", "processed_at"))
 
 
-def process_webhook(*, provider_code, raw_body, signature, event_id=""):
+def process_webhook(
+    *,
+    provider_code,
+    raw_body,
+    signature,
+    event_id="",
+    headers=None,
+):
     try:
         provider = PaymentProvider.objects.get(
             code=provider_code,
@@ -51,18 +59,25 @@ def process_webhook(*, provider_code, raw_body, signature, event_id=""):
         raise WebhookError("Payment provider is unavailable.") from error
     try:
         adapter = registry.get(provider.adapter_code)
-        adapter.verify_webhook(provider, raw_body, signature)
+        adapter.verify_webhook(provider, raw_body, signature, headers=headers)
     except (LookupError, PaymentProviderError) as error:
         raise WebhookSignatureError("Webhook signature verification failed.") from error
     except Exception as error:
         raise WebhookSignatureError("Webhook signature verification failed.") from error
     try:
         payload = json.loads(raw_body.decode("utf-8"))
-        event_type = payload["event"]
-    except (UnicodeDecodeError, ValueError, KeyError, TypeError) as error:
+        normalized = adapter.normalize_webhook(payload)
+        event_type = normalized["event_type"]
+    except (
+        UnicodeDecodeError,
+        ValueError,
+        KeyError,
+        TypeError,
+        PaymentProviderError,
+    ) as error:
         raise WebhookError("Webhook body is invalid.") from error
     digest = hashlib.sha256(raw_body).hexdigest()
-    event_id = event_id or digest
+    event_id = event_id or payload.get("id") or digest
     try:
         with transaction.atomic():
             event, created = PaymentWebhookEvent.objects.get_or_create(
@@ -85,29 +100,37 @@ def process_webhook(*, provider_code, raw_body, signature, event_id=""):
 
     try:
         if event_type == "payment.captured":
-            entity = _entity(payload, "payment")
             payment = Payment.objects.get(
                 provider=provider,
-                provider_order_id=entity["order_id"],
+                provider_order_id=normalized["provider_order_id"],
             )
-            event.provider_payment_id = entity["id"]
+            event.provider_payment_id = normalized["provider_payment_id"]
+            amount = (
+                Decimal(str(normalized["amount"]))
+                if normalized.get("major_amount")
+                else currency_major_amount(
+                    normalized["amount"],
+                    normalized["currency"],
+                )
+                if provider.adapter_code == PaymentProvider.Adapter.STRIPE
+                else major_amount(normalized["amount"])
+            )
             capture_from_webhook(
                 payment=payment,
-                provider_payment_id=entity["id"],
-                amount=major_amount(entity["amount"]),
-                currency=entity["currency"],
-                status=entity["status"],
+                provider_payment_id=normalized["provider_payment_id"],
+                amount=amount,
+                currency=normalized["currency"],
+                status=normalized["status"],
                 event_id=event_id,
             )
             event.save(update_fields=("provider_payment_id",))
             _finish_event(event, PaymentWebhookEvent.Status.PROCESSED)
         elif event_type == "payment.failed":
-            entity = _entity(payload, "payment")
             payment = Payment.objects.get(
                 provider=provider,
-                provider_order_id=entity["order_id"],
+                provider_order_id=normalized["provider_order_id"],
             )
-            event.provider_payment_id = entity.get("id", "")
+            event.provider_payment_id = normalized.get("provider_payment_id", "")
             event.save(update_fields=("provider_payment_id",))
             fail_payment(
                 payment_id=payment.id,
@@ -116,17 +139,26 @@ def process_webhook(*, provider_code, raw_body, signature, event_id=""):
             )
             _finish_event(event, PaymentWebhookEvent.Status.PROCESSED)
         elif event_type == "refund.processed":
-            entity = _entity(payload, "refund")
             refund = Refund.objects.get(
                 payment__provider=provider,
-                provider_refund_id=entity["id"],
+                provider_refund_id=normalized["provider_refund_id"],
+            )
+            amount = (
+                Decimal(str(normalized["amount"]))
+                if normalized.get("major_amount")
+                else currency_major_amount(
+                    normalized["amount"],
+                    normalized["currency"],
+                )
+                if provider.adapter_code == PaymentProvider.Adapter.STRIPE
+                else major_amount(normalized["amount"])
             )
             if (
-                major_amount(entity["amount"]) != refund.amount
-                or entity["currency"].upper() != refund.currency.upper()
+                amount != refund.amount
+                or normalized["currency"].upper() != refund.currency.upper()
             ):
                 raise PaymentConflict("Webhook refund amount does not match.")
-            event.provider_refund_id = entity["id"]
+            event.provider_refund_id = normalized["provider_refund_id"]
             event.save(update_fields=("provider_refund_id",))
             complete_refund(
                 refund_id=refund.id,
