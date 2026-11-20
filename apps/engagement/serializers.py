@@ -85,6 +85,49 @@ class SellerReviewSerializer(serializers.ModelSerializer):
         read_only_fields = ("customer", "seller", "status", "moderation_note")
 
 
+def public_reviewer_name(user):
+    """Show reviewers as "First L." so public pages never expose contact data."""
+    first = (user.first_name or "").strip()
+    last = (user.last_name or "").strip()
+    if not first:
+        return "Verified buyer"
+    return f"{first} {last[0]}." if last else first
+
+
+class PublicProductReviewSerializer(serializers.ModelSerializer):
+    media = ReviewMediaSerializer(many=True, read_only=True)
+    reviewer_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProductReview
+        fields = (
+            "id",
+            "reviewer_name",
+            "product",
+            "rating",
+            "title",
+            "body",
+            "media",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_reviewer_name(self, review) -> str:
+        return public_reviewer_name(review.customer)
+
+
+class PublicSellerReviewSerializer(serializers.ModelSerializer):
+    reviewer_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SellerReview
+        fields = ("id", "reviewer_name", "seller", "rating", "body", "created_at")
+        read_only_fields = fields
+
+    def get_reviewer_name(self, review) -> str:
+        return public_reviewer_name(review.customer)
+
+
 class SellerReviewCreateSerializer(serializers.Serializer):
     seller_order = serializers.UUIDField()
     rating = serializers.IntegerField(min_value=1, max_value=5)

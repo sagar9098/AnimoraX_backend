@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import IntegrityError, transaction
 from django.db.models import DecimalField, ExpressionWrapper, F
 from django.db.models.deletion import ProtectedError
@@ -35,6 +37,18 @@ from .services.stock import (
     release_reservation,
     reserve_inventory,
 )
+
+
+def _uuid_query_param(request, name):
+    """Return a validated UUID query parameter, or None when absent."""
+    value = request.query_params.get(name)
+    if not value:
+        return None
+    try:
+        return uuid.UUID(value)
+    except ValueError as error:
+        raise ValidationError({name: "Must be a valid UUID."}) from error
+
 
 
 class SuccessEnvelopeMixin:
@@ -179,8 +193,8 @@ class InventoryViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
         queryset = Inventory.objects.filter(
             warehouse__seller=self.request.user
         ).select_related("warehouse", "variant__product")
-        warehouse_id = self.request.query_params.get("warehouse")
-        variant_id = self.request.query_params.get("variant")
+        warehouse_id = _uuid_query_param(self.request, "warehouse")
+        variant_id = _uuid_query_param(self.request, "variant")
         if warehouse_id:
             queryset = queryset.filter(warehouse_id=warehouse_id)
         if variant_id:
@@ -348,7 +362,7 @@ class InventoryTransactionViewSet(
             "reservation",
             "actor",
         )
-        inventory_id = self.request.query_params.get("inventory")
+        inventory_id = _uuid_query_param(self.request, "inventory")
         transaction_type = self.request.query_params.get("transaction_type")
         if inventory_id:
             queryset = queryset.filter(inventory_id=inventory_id)

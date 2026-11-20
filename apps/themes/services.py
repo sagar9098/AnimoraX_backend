@@ -18,6 +18,8 @@ from .models import (
     ThemeVersion,
 )
 
+DEFAULT_THEME_SLUG = "modern"
+
 REQUIRED_TOKEN_CATEGORIES = {
     "colors",
     "typography",
@@ -275,7 +277,7 @@ def resolve_theme(
         version = (
             ThemeVersion.objects.select_related("theme")
             .filter(
-                theme__slug="minimalism",
+                theme__slug=DEFAULT_THEME_SLUG,
                 theme__is_enabled=True,
                 theme__accessibility_status=Theme.Accessibility.PASSED,
                 state=ThemeVersion.State.PUBLISHED,

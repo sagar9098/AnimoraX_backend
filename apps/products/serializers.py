@@ -491,6 +491,22 @@ class ProductDetailSerializer(SellerProductSerializer):
 
 
 class PublicProductDetailSerializer(ProductDetailSerializer):
+    brand_name = serializers.SerializerMethodField()
+    rating_average = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_brand_name(self, product):
+        return product.brand.name if product.brand_id else None
+
+    @extend_schema_field(serializers.FloatField(allow_null=True))
+    def get_rating_average(self, product):
+        value = getattr(product, "rating_average", None)
+        return round(value, 1) if value is not None else None
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_rating_count(self, product):
+        return getattr(product, "rating_count", 0) or 0
     specifications = ProductSpecificationSerializer(
         source="public_specifications",
         many=True,
@@ -514,7 +530,7 @@ class PublicProductDetailSerializer(ProductDetailSerializer):
                 "reviewed_at",
                 "reviewed_by",
             }
-        )
+        ) + ("brand_name", "rating_average", "rating_count")
 
 
 class ProductFilterValueSerializer(serializers.Serializer):

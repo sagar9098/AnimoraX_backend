@@ -1,3 +1,5 @@
+import uuid
+
 from django.contrib.auth import get_user_model
 from rest_framework import mixins, status
 from rest_framework.decorators import action
@@ -28,6 +30,8 @@ from .serializers import (
     NotificationTemplateSerializer,
     ProductReviewCreateSerializer,
     ProductReviewSerializer,
+    PublicProductReviewSerializer,
+    PublicSellerReviewSerializer,
     SellerReviewCreateSerializer,
     SellerReviewSerializer,
     SupportMessageCreateSerializer,
@@ -71,20 +75,40 @@ class SuccessEnvelopeMixin:
         )
 
 
+def _uuid_filter(request, name):
+    value = request.query_params.get(name)
+    if not value:
+        return None
+    try:
+        return uuid.UUID(value)
+    except ValueError as error:
+        raise ValidationError({name: "Must be a valid UUID."}) from error
+
+
 class PublicProductReviewViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
     permission_classes = (AllowAny,)
-    serializer_class = ProductReviewSerializer
+    serializer_class = PublicProductReviewSerializer
     queryset = ProductReview.objects.filter(
         status=ModerationStatus.APPROVED
-    ).select_related("customer", "product", "order_item")
+    ).select_related("customer").prefetch_related("media")
+
+    def get_queryset(self):
+        queryset = super().get_queryset().order_by("-created_at", "id")
+        product_id = _uuid_filter(self.request, "product")
+        return queryset.filter(product_id=product_id) if product_id else queryset
 
 
 class PublicSellerReviewViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
     permission_classes = (AllowAny,)
-    serializer_class = SellerReviewSerializer
+    serializer_class = PublicSellerReviewSerializer
     queryset = SellerReview.objects.filter(
         status=ModerationStatus.APPROVED
-    ).select_related("customer", "seller", "seller_order")
+    ).select_related("customer")
+
+    def get_queryset(self):
+        queryset = super().get_queryset().order_by("-created_at", "id")
+        seller_id = _uuid_filter(self.request, "seller")
+        return queryset.filter(seller_id=seller_id) if seller_id else queryset
 
 
 class CustomerProductReviewViewSet(

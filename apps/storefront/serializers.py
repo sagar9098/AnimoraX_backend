@@ -6,11 +6,28 @@ from rest_framework import serializers
 
 from apps.catalogue.models import Brand, Category
 from apps.products.models import Product, ProductVariant
+from apps.products.services.ratings import with_public_rating
 
 from .models import HomepageSection, RecentlyViewed, WishlistItem
 
 
 class ProductCardSerializer(serializers.ModelSerializer):
+    brand_name = serializers.SerializerMethodField()
+    rating_average = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_brand_name(self, product):
+        return product.brand.name if product.brand_id else None
+
+    @extend_schema_field(serializers.FloatField(allow_null=True))
+    def get_rating_average(self, product):
+        value = getattr(product, "rating_average", None)
+        return round(value, 1) if value is not None else None
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_rating_count(self, product):
+        return getattr(product, "rating_count", 0) or 0
     primary_image_url = serializers.SerializerMethodField()
     minimum_price = serializers.SerializerMethodField()
     available_quantity = serializers.SerializerMethodField()
@@ -29,6 +46,9 @@ class ProductCardSerializer(serializers.ModelSerializer):
             "minimum_price",
             "available_quantity",
             "is_in_stock",
+            "brand_name",
+            "rating_average",
+            "rating_count",
         )
 
     @extend_schema_field(serializers.URLField(allow_null=True))
@@ -153,7 +173,8 @@ class HomepageSectionSerializer(serializers.ModelSerializer):
         if ordering not in {"name", "-name", "created_at", "-created_at"}:
             ordering = "-created_at"
         products = (
-            products.select_related("category", "brand")
+            with_public_rating(products)
+            .select_related("category", "brand")
             .prefetch_related("images", "variants")
             .order_by(ordering)[: section.item_limit]
         )

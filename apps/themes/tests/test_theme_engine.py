@@ -33,6 +33,7 @@ from apps.themes.services import (
 pytestmark = pytest.mark.django_db
 
 BUILTIN_SLUGS = {
+    "modern",
     "skeuomorphism",
     "neomorphism",
     "glassmorphism",
@@ -70,10 +71,10 @@ def version(slug):
     return ThemeVersion.objects.select_related("theme").get(theme__slug=slug, number=1)
 
 
-def test_all_ten_builtins_share_semantic_contracts():
+def test_all_builtins_share_semantic_contracts():
     themes = Theme.objects.filter(is_builtin=True)
     assert set(themes.values_list("slug", flat=True)) == BUILTIN_SLUGS
-    assert themes.filter(accessibility_status="passed").count() == 10
+    assert themes.filter(accessibility_status="passed").count() == 11
     for theme in themes:
         current = theme.versions.get(number=1)
         assert REQUIRED_TOKEN_CATEGORIES.issubset(current.tokens)
@@ -83,7 +84,7 @@ def test_all_ten_builtins_share_semantic_contracts():
         assert current.fallback_tokens["motion"]["durationBase"] == "0ms"
 
     resolved = resolve_theme()
-    assert resolved["theme"]["slug"] == "minimalism"
+    assert resolved["theme"]["slug"] == "modern"
     assert resolved["assignment"]["scope"] == "built_in_default"
 
 
@@ -191,7 +192,7 @@ def test_published_payload_is_immutable_and_theme_disable_invalidates_cache(
     theme = assignment.version.theme
     theme.is_enabled = False
     theme.save(update_fields=("is_enabled", "updated_at"))
-    assert resolve_theme()["theme"]["slug"] == "minimalism"
+    assert resolve_theme()["theme"]["slug"] == "modern"
 
 
 def test_preview_override_expiry_and_device_fallbacks(superadmin):
@@ -283,7 +284,7 @@ def test_public_resolver_and_owned_preview_api(admin_client):
         {"mode": "dark", "low_end": "true", "reduced_motion": "true"},
     )
     assert gallery.status_code == 200
-    assert len(gallery.json()["data"]) == 10
+    assert len(gallery.json()["data"]) == 11
     assert resolved.status_code == 200, resolved.json()
     assert resolved.json()["data"]["mode"] == "dark"
 
@@ -322,7 +323,7 @@ def test_superadmin_theme_control_screen_operates_full_workflow(superadmin):
     assert b"Desktop" in page.content
     assert b"Tablet" in page.content
     assert b"Mobile" in page.content
-    assert page.content.count(b'class="theme-card"') == 10
+    assert page.content.count(b'class="theme-card"') == 11
 
     minimal = version("minimalism")
     preview = client.post(

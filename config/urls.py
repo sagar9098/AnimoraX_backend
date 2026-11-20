@@ -3,6 +3,8 @@ from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.installation.views import PublicLicenceStateView
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/", include("apps.common.urls")),
@@ -37,6 +39,12 @@ urlpatterns = [
     path("api/v1/seller/", include("apps.shipping.seller_urls")),
     path("api/v1/admin/", include("apps.products.admin_urls")),
     path("api/v1/admin/", include("apps.accounts.admin_urls")),
+    path("api/v1/admin/licence/", include("apps.installation.urls")),
+    path(
+        "api/v1/licence-state/",
+        PublicLicenceStateView.as_view(),
+        name="licence-state",
+    ),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="api-schema"),
     path(
         "api/v1/docs/",

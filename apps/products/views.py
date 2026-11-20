@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Min, Prefetch, Q
 from django.shortcuts import get_object_or_404
@@ -5,7 +7,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -43,6 +45,7 @@ from .serializers import (
     SellerProductSerializer,
     VariantGenerationRequestSerializer,
 )
+from .services.ratings import with_public_rating
 from .services.search import normalize_query, search_assistance
 from .services.variants import (
     DuplicateVariantCombination,
@@ -513,7 +516,7 @@ class PublicProductViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
     ordering_fields = ("created_at", "name", "minimum_price")
     ordering = ("-created_at", "id")
     queryset = (
-        Product.objects.filter(status=Product.Status.APPROVED)
+        with_public_rating(Product.objects.filter(status=Product.Status.APPROVED))
         .annotate(
             minimum_price=Min(
                 "variants__selling_price",
@@ -698,6 +701,10 @@ class PublicProductViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
         product_id = request.query_params.get("product")
         category_slug = request.query_params.get("category", "").strip()
         if product_id:
+            try:
+                product_id = uuid.UUID(str(product_id))
+            except ValueError as error:
+                raise NotFound("Product not found.") from error
             product = get_object_or_404(
                 Product,
                 id=product_id,

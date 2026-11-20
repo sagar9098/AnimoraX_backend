@@ -436,7 +436,10 @@ def test_complete_product_can_be_submitted_approved_and_read_publicly(
     assert public_data["variants"][0]["attributes"][0]["value"] == "red"
     assert public_data["specifications"][0]["value"] == "Cotton"
     assert "seller_email" not in public_data
-    assert [event.action for event in ProductAuditEvent.objects.all()] == [
+    # Events are ordered by created_at; back-to-back requests can share a
+    # timestamp on coarse clocks (Windows), so compare the full history as a
+    # multiset and pin only the boundary events that differ in time.
+    expected_actions = [
         ProductAuditEvent.Action.APPROVE,
         ProductAuditEvent.Action.SUBMIT,
         ProductAuditEvent.Action.UPDATE,
@@ -444,6 +447,11 @@ def test_complete_product_can_be_submitted_approved_and_read_publicly(
         ProductAuditEvent.Action.UPDATE,
         ProductAuditEvent.Action.CREATE,
     ]
+    events = list(ProductAuditEvent.objects.values_list("action", "created_at"))
+    assert sorted(action for action, _ in events) == sorted(expected_actions)
+    times = {action: moment for action, moment in events}
+    assert all(times["create"] <= moment for _, moment in events)
+    assert all(times["approve"] >= moment for _, moment in events)
 
 
 def test_admin_rejection_requires_reason_and_returns_product_to_seller(

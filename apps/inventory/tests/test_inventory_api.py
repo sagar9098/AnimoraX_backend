@@ -184,3 +184,19 @@ def test_adjustment_rejects_cross_seller_ownership(api_setup):
 
     assert response.status_code == 403
     assert Inventory.objects.count() == 0
+
+
+@pytest.mark.parametrize(
+    "path",
+    (
+        "/api/v1/seller/inventory/?warehouse=not-a-uuid",
+        "/api/v1/seller/inventory/?variant=not-a-uuid",
+        "/api/v1/seller/inventory-transactions/?inventory=not-a-uuid",
+    ),
+)
+def test_inventory_filters_reject_malformed_ids(api_setup, path):
+    client, _, _ = api_setup
+
+    response = client.get(path)
+
+    assert response.status_code == 400

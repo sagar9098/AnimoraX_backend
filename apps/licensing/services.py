@@ -7,14 +7,17 @@ from django.db import transaction
 from django.utils import timezone
 
 from .crypto import (
+    decrypt_purchase_code,
     encrypt_purchase_code,
     issue_license_token,
+    normalize_purchase_code,
     purchase_code_hash,
     verify_license_token,
 )
 from .domains import normalize_domain, validate_staging_domain
 from .exceptions import (
     LicenseEntitlementError,
+    LicenseError,
     LicenseTokenError,
     LicenseVerificationError,
 )
@@ -91,7 +94,8 @@ def activate_license(
         _audit(LicenseAuditEvent.Action.REJECT, ip=ip, safe_code=safe_code)
         raise LicenseVerificationError("The product is not available for activation.")
     normalized = normalize_domain(domain, environment=environment)
-    sale = (verifier or get_sale_verifier()).verify(purchase_code.strip())
+    purchase_code = normalize_purchase_code(purchase_code)
+    sale = (verifier or get_sale_verifier()).verify(purchase_code)
     if sale.item_id != product.envato_item_id:
         _audit(
             LicenseAuditEvent.Action.REJECT,
@@ -323,6 +327,45 @@ def _version_key(value):
     return tuple(parts)
 
 
+def _supported_for(purchase, release):
+    return not release.requires_active_support or (
+        purchase.supported_until is not None
+        and purchase.supported_until >= release.published_at
+    )
+
+
+def refresh_support_window(purchase, *, verifier=None):
+    """Pick up support renewals bought on CodeCanyon after activation.
+
+    Envato is consulted at most once per LICENSE_SUPPORT_REFRESH_SECONDS per
+    purchase. Envato outages keep the stored window instead of failing.
+    """
+    now = timezone.now()
+    interval = timedelta(seconds=settings.LICENSE_SUPPORT_REFRESH_SECONDS)
+    if purchase.last_verified_at and now - purchase.last_verified_at < interval:
+        return purchase
+    try:
+        sale = (verifier or get_sale_verifier()).verify(
+            decrypt_purchase_code(purchase.encrypted_purchase_code)
+        )
+    except LicenseError:
+        return purchase
+    if sale.item_id != purchase.product.envato_item_id:
+        return purchase
+    purchase.supported_until = sale.supported_until
+    purchase.license_type = sale.license_type
+    purchase.last_verified_at = now
+    purchase.save(
+        update_fields=(
+            "supported_until",
+            "license_type",
+            "last_verified_at",
+            "updated_at",
+        )
+    )
+    return purchase
+
+
 def check_release(
     *,
     token,
@@ -330,6 +373,7 @@ def check_release(
     installation_id,
     current_version,
     ip=None,
+    verifier=None,
 ):
     activation, _ = _active_activation(
         token,
@@ -342,18 +386,15 @@ def check_release(
             is_active=True,
         )
     )
-    eligible = [
+    newer = [
         release
         for release in releases
         if _version_key(release.version) > _version_key(current_version)
-        and (
-            not release.requires_active_support
-            or (
-                activation.purchase.supported_until
-                and activation.purchase.supported_until >= release.published_at
-            )
-        )
     ]
+    purchase = activation.purchase
+    if newer and not any(_supported_for(purchase, item) for item in newer):
+        purchase = refresh_support_window(purchase, verifier=verifier)
+    eligible = [release for release in newer if _supported_for(purchase, release)]
     release = max(
         eligible,
         key=lambda item: _version_key(item.version),

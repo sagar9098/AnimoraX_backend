@@ -7,11 +7,22 @@ from .models import (
     LicenseRelease,
 )
 
+PURCHASE_CODE_PATTERN = (
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+
 
 class ActivateLicenseSerializer(serializers.Serializer):
     product_code = serializers.SlugField(max_length=64)
-    purchase_code = serializers.CharField(
-        max_length=128, trim_whitespace=True, write_only=True
+    # Reject malformed codes locally instead of spending Envato API quota.
+    purchase_code = serializers.RegexField(
+        PURCHASE_CODE_PATTERN,
+        max_length=36,
+        trim_whitespace=True,
+        write_only=True,
+        error_messages={
+            "invalid": "Enter the purchase code from your CodeCanyon downloads page."
+        },
     )
     customer_email = serializers.EmailField()
     domain = serializers.CharField(max_length=253)

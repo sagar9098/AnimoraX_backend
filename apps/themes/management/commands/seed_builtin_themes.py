@@ -4,7 +4,7 @@ from apps.themes.services import seed_builtin_themes
 
 
 class Command(BaseCommand):
-    help = "Create or refresh the ten built-in semantic themes."
+    help = "Create or refresh the built-in semantic themes."
 
     def handle(self, *args, **options):
         created, updated = seed_builtin_themes()

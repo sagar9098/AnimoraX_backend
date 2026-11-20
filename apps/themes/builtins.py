@@ -129,6 +129,69 @@ def theme(
 
 BUILTIN_THEMES = (
     theme(
+        "modern",
+        "Modern",
+        (
+            "Clean neutral surfaces, one confident accent, soft depth, and "
+            "balanced light and dark palettes. The recommended default."
+        ),
+        token_patch={
+            "colors": {
+                "light": {
+                    "brand": "#4f46e5",
+                    "accent": "#f59e0b",
+                    "background": "#f7f7f9",
+                    "surface": "#ffffff",
+                    "surfaceAlt": "#f1f1f5",
+                    "text": "#111118",
+                    "muted": "#5c5c6b",
+                    "border": "#e4e4ea",
+                    "focus": "#4f46e5",
+                    "success": "#15803d",
+                    "warning": "#b45309",
+                    "danger": "#dc2626",
+                },
+                "dark": {
+                    "brand": "#a5b4fc",
+                    "accent": "#fbbf24",
+                    "background": "#0b0b10",
+                    "surface": "#15151d",
+                    "surfaceAlt": "#1e1e28",
+                    "text": "#f4f4f7",
+                    "muted": "#a3a3b2",
+                    "border": "#2a2a36",
+                    "focus": "#a5b4fc",
+                    "success": "#4ade80",
+                    "warning": "#fbbf24",
+                    "danger": "#f87171",
+                },
+            },
+            "typography": {
+                "fontBody": "var(--font-inter), system-ui, sans-serif",
+                "fontDisplay": "var(--font-inter), system-ui, sans-serif",
+                "weightStrong": 650,
+            },
+            "spacing": {"section": "clamp(3rem, 6vw, 5.5rem)"},
+            "radius": {"card": "18px", "button": "12px", "input": "12px"},
+            "shadows": {
+                "card": (
+                    "0 1px 2px rgb(17 17 24 / 0.04), "
+                    "0 4px 18px rgb(17 17 24 / 0.05)"
+                ),
+                "floating": "0 18px 48px rgb(17 17 24 / 0.14)",
+            },
+            "motion": {
+                "durationFast": "150ms",
+                "durationBase": "260ms",
+                "durationSlow": "480ms",
+                "easing": "cubic-bezier(0.22, 1, 0.36, 1)",
+            },
+            "layout": {"container": "1280px"},
+        },
+        component_patch={"header": {"surface": "glass"}},
+        composition_patch={"homepage": "modern"},
+    ),
+    theme(
         "skeuomorphism",
         "Skeuomorphism",
         "Tactile materials, physical controls, texture, and strong depth cues.",

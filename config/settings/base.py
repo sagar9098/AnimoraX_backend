@@ -59,6 +59,7 @@ LOCAL_APPS = [
     "apps.engagement.apps.EngagementConfig",
     "apps.finance.apps.FinanceConfig",
     "apps.licensing.apps.LicensingConfig",
+    "apps.installation.apps.InstallationConfig",
     "apps.themes.apps.ThemesConfig",
 ]
 
@@ -71,6 +72,9 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Licence enforcement for buyer installations. Do not remove; see
+    # apps/installation/enforcement.py.
+    "apps.installation.enforcement.LicenceEnforcementMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -236,12 +240,28 @@ CHECKOUT_QUOTE_TTL_MINUTES = 10
 ORDER_RESERVATION_EXPIRY_MINUTES = 30
 PAYMENT_REQUEST_TIMEOUT_SECONDS = 10
 LICENSE_SERVER_ROLE = os.getenv("LICENSE_SERVER_ROLE", "customer")
+ANIMORAX_VERSION = os.getenv("ANIMORAX_VERSION", "1.1.0")
+# Buyer installations: the author's licence API base, e.g.
+# https://licence.example.com/api/v1/licences
+LICENSE_SERVER_URL = os.getenv("LICENSE_SERVER_URL", "")
+LICENSE_PRODUCT_CODE = os.getenv("LICENSE_PRODUCT_CODE", "animorax")
+LICENSE_CLIENT_TIMEOUT_SECONDS = int(os.getenv("LICENSE_CLIENT_TIMEOUT_SECONDS", "8"))
+LICENSE_CLIENT_REFRESH_SECONDS = int(
+    os.getenv("LICENSE_CLIENT_REFRESH_SECONDS", "43200")
+)
 LICENSE_VERIFIER_MODE = os.getenv("LICENSE_VERIFIER_MODE", "envato")
 ENVATO_API_URL = os.getenv(
     "ENVATO_API_URL", "https://api.envato.com/v3/market/author/sale"
 )
 ENVATO_AUTHOR_TOKEN = os.getenv("ENVATO_AUTHOR_TOKEN", "")
 LICENSE_PURCHASE_ENCRYPTION_KEY = os.getenv("LICENSE_PURCHASE_ENCRYPTION_KEY", "")
+# Stable HMAC key for purchase-code lookups (author server). Falls back to
+# DJANGO_SECRET_KEY for existing deployments; set it before rotating that key.
+LICENSE_PURCHASE_HASH_KEY = os.getenv("LICENSE_PURCHASE_HASH_KEY", "")
+# Re-check support expiry with Envato at most this often during update checks.
+LICENSE_SUPPORT_REFRESH_SECONDS = int(
+    os.getenv("LICENSE_SUPPORT_REFRESH_SECONDS", "3600")
+)
 LICENSE_ED25519_PRIVATE_KEY = os.getenv("LICENSE_ED25519_PRIVATE_KEY", "")
 LICENSE_ED25519_PUBLIC_KEY = os.getenv("LICENSE_ED25519_PUBLIC_KEY", "")
 LICENSE_ISSUER = os.getenv("LICENSE_ISSUER", "animorax-author")

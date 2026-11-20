@@ -341,3 +341,70 @@ def test_release_model_rejects_insecure_download_url(product):
             sha256="b" * 64,
             published_at=timezone.now(),
         )
+
+
+def test_purchase_code_case_cannot_bypass_activation_limit(client, product):
+    product.maximum_production_activations = 1
+    product.save(update_fields=("maximum_production_activations",))
+    first = post_activation(client, activation_payload())
+    upper = post_activation(
+        client,
+        {
+            **activation_payload(domain="second-shop.example.com"),
+            "purchase_code": PURCHASE_CODE.upper(),
+        },
+    )
+
+    assert first.status_code == 201
+    assert upper.status_code == 400
+    assert LicensePurchase.objects.count() == 1
+
+
+def test_malformed_purchase_code_is_rejected_before_envato(client, product):
+    with patch("apps.licensing.services.get_sale_verifier") as verifier:
+        response = client.post(
+            "/api/v1/licences/activate/",
+            {**activation_payload(), "purchase_code": "not-a-code"},
+            format="json",
+        )
+
+    assert response.status_code == 400
+    verifier.assert_not_called()
+
+
+def test_release_check_picks_up_support_renewed_after_activation(
+    client, product, settings
+):
+    settings.LICENSE_SUPPORT_REFRESH_SECONDS = 0
+    installation_id = uuid.uuid4()
+    token = post_activation(
+        client, activation_payload(installation_id=installation_id)
+    ).json()["data"]["token"]
+    purchase = LicensePurchase.objects.get()
+    purchase.supported_until = timezone.now() - timedelta(days=10)
+    purchase.save(update_fields=("supported_until",))
+    LicenseRelease.objects.create(
+        product=product,
+        version="1.3.0",
+        download_url="https://downloads.example.com/animorax-1.3.0.zip",
+        sha256="b" * 64,
+        requires_active_support=True,
+        published_at=timezone.now() - timedelta(days=1),
+    )
+    body = {
+        "token": token,
+        "domain": "shop.example.com",
+        "installation_id": str(installation_id),
+        "current_version": "1.2.0",
+    }
+
+    with patch(
+        "apps.licensing.services.get_sale_verifier",
+        return_value=StubVerifier(),
+    ):
+        renewed = client.post("/api/v1/licences/releases/check/", body, format="json")
+
+    assert renewed.status_code == 200, renewed.json()
+    assert renewed.json()["data"]["update_available"] is True
+    purchase.refresh_from_db()
+    assert purchase.supported_until > timezone.now()

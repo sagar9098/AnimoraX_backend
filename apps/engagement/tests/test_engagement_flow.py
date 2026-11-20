@@ -325,3 +325,51 @@ def test_support_ticket_tracking_and_internal_notes_are_private(engagement_setup
     assert ticket.status == SupportTicket.Status.IN_PROGRESS
     assert ticket.priority == SupportTicket.Priority.HIGH
     assert ticket.status_history.count() == 2
+
+
+def test_public_reviews_hide_reviewer_contact_details_and_filter_by_product(
+    engagement_setup,
+):
+    mark_delivered(engagement_setup)
+    item = engagement_setup["order_item"]
+    created = engagement_setup["client"].post(
+        "/api/v1/engagement/mine/product-reviews/",
+        {"order_item": str(item.id), "rating": 4, "body": "Solid."},
+        format="json",
+    )
+    seller_review = engagement_setup["client"].post(
+        "/api/v1/engagement/mine/seller-reviews/",
+        {"seller_order": str(engagement_setup["seller_order"].id), "rating": 5},
+        format="json",
+    )
+    assert created.status_code == 201, created.json()
+    assert seller_review.status_code == 201, seller_review.json()
+    ProductReview.objects.update(status=ModerationStatus.APPROVED)
+    SellerReview.objects.update(status=ModerationStatus.APPROVED)
+    anonymous = APIClient()
+
+    for path in (
+        "/api/v1/engagement/product-reviews/",
+        "/api/v1/engagement/seller-reviews/",
+    ):
+        response = anonymous.get(path)
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert engagement_setup["customer"].email not in body
+        result = response.json()["data"]["results"][0]
+        assert "customer_email" not in result
+        assert "customer" not in result
+        assert "moderation_note" not in result
+        assert result["reviewer_name"]
+
+    matching = anonymous.get(
+        f"/api/v1/engagement/product-reviews/?product={item.product_id}"
+    )
+    other = anonymous.get(
+        "/api/v1/engagement/product-reviews/"
+        "?product=00000000-0000-0000-0000-000000000000"
+    )
+    malformed = anonymous.get("/api/v1/engagement/product-reviews/?product=nope")
+    assert matching.json()["data"]["count"] == 1
+    assert other.json()["data"]["count"] == 0
+    assert malformed.status_code == 400
