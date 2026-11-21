@@ -14,6 +14,7 @@ from .admin_serializers import (
     AdminCategorySerializer,
     AdminReturnPolicySerializer,
     AdminTaxCategorySerializer,
+    AdminTaxRuleSerializer,
     AdminUnitSerializer,
     CatalogueAuditEventSerializer,
 )
@@ -26,6 +27,7 @@ from .models import (
     CategoryAttribute,
     ReturnPolicy,
     TaxCategory,
+    TaxRule,
     Unit,
 )
 from .pagination import CataloguePageNumberPagination
@@ -158,6 +160,12 @@ class AdminTaxCategoryViewSet(CatalogueMutationViewSet):
     serializer_class = AdminTaxCategorySerializer
     queryset = TaxCategory.objects.all()
     search_fields = ("name", "code", "description")
+
+
+class AdminTaxRuleViewSet(CatalogueMutationViewSet):
+    serializer_class = AdminTaxRuleSerializer
+    queryset = TaxRule.objects.select_related("tax_category")
+    search_fields = ("tax_category__name", "country_code", "state", "note")
 
 
 class AdminReturnPolicyViewSet(CatalogueMutationViewSet):

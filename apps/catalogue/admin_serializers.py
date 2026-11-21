@@ -12,6 +12,7 @@ from .models import (
     CategoryAttribute,
     ReturnPolicy,
     TaxCategory,
+    TaxRule,
     Unit,
 )
 
@@ -156,6 +157,31 @@ class AdminTaxCategorySerializer(ValidatedCatalogueModelSerializer):
             "code",
             "description",
             "rate",
+            "hsn_code",
+            "is_active",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+
+class AdminTaxRuleSerializer(ValidatedCatalogueModelSerializer):
+    tax_category_name = serializers.CharField(
+        source="tax_category.name", read_only=True
+    )
+
+    class Meta:
+        model = TaxRule
+        fields = (
+            "id",
+            "tax_category",
+            "tax_category_name",
+            "country_code",
+            "state",
+            "rate",
+            "valid_from",
+            "valid_until",
+            "note",
             "is_active",
             "created_at",
             "updated_at",

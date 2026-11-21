@@ -1,5 +1,4 @@
 from datetime import timedelta
-from decimal import Decimal
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -165,7 +164,7 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
             except CartError as error:
                 raise CheckoutQuoteConflict(str(error)) from error
             try:
-                pricing = calculate_cart_total(cart)
+                pricing = calculate_cart_total(cart, destination=quote.address_snapshot)
             except CouponInvalid as error:
                 raise CheckoutQuoteConflict(str(error)) from error
             if not _current_pricing_matches(quote, pricing):
@@ -234,7 +233,6 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                 product = item.variant.product
                 seller_order = seller_orders[product.seller_id]
                 line = pricing_lines[item.id]
-                tax_category = product.category.tax_category
                 order_item = OrderItem.objects.create(
                     seller_order=seller_order,
                     product=product,
@@ -246,7 +244,7 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                     subtotal=line["subtotal"],
                     promotion_discount=line["promotion_discount"],
                     coupon_discount=line["coupon_discount"],
-                    tax_rate=(tax_category.rate if tax_category else Decimal("0.00")),
+                    tax_rate=line["tax_rate"],
                     tax_amount=line["tax"],
                     total=line["total"],
                 )

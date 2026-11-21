@@ -79,9 +79,10 @@ LOCAL_VENDOR_EMAIL = "vendor@animorax.local"
 # --------------------------------------------------------------------------
 
 TAXES = {
-    "gst-5": ("GST 5%", "5.00"),
-    "gst-12": ("GST 12%", "12.00"),
-    "gst-18": ("GST 18%", "18.00"),
+    # code: (name, rate, demo HSN/SAC code printed on invoices)
+    "gst-5": ("GST 5%", "5.00", "2106"),
+    "gst-12": ("GST 12%", "12.00", "6109"),
+    "gst-18": ("GST 18%", "18.00", "8518"),
 }
 
 RETURN_POLICIES = {
@@ -1036,9 +1037,9 @@ class Command(BaseCommand):
     def seed_reference_data(self):
         self.taxes = {
             code: TaxCategory.objects.update_or_create(
-                code=code, defaults={"name": name, "rate": rate}
+                code=code, defaults={"name": name, "rate": rate, "hsn_code": hsn}
             )[0]
-            for code, (name, rate) in TAXES.items()
+            for code, (name, rate, hsn) in TAXES.items()
         }
         self.policies = {
             code: ReturnPolicy.objects.update_or_create(

@@ -6,3 +6,4 @@ drf-spectacular>=0.28,<0.29
 psycopg[binary]>=3.2,<3.3
 python-dotenv>=1.1,<2
 cryptography>=45,<46
+fpdf2>=2.8,<3

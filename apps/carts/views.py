@@ -33,6 +33,20 @@ from .services.cart import (
 from .services.pricing import CouponInvalid, calculate_cart_total, validate_coupon
 
 
+def _default_destination(cart):
+    """Estimate tax with the customer's default address when one exists."""
+    if not cart.user_id:
+        return None
+    from apps.checkout.models import Address
+
+    address = (
+        Address.objects.filter(user_id=cart.user_id)
+        .order_by("-is_default", "-updated_at")
+        .first()
+    )
+    return address.snapshot() if address else None
+
+
 def _guest_token(request):
     return request.headers.get("X-Cart-Token")
 
@@ -74,7 +88,7 @@ def _summary(cart):
             continue
         validate_variant(item.variant, item.quantity, check_stock=True)
         active_items.append(item)
-    pricing = calculate_cart_total(cart)
+    pricing = calculate_cart_total(cart, destination=_default_destination(cart))
     pricing["lines"] = [
         {
             **line,

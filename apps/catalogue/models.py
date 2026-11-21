@@ -27,6 +27,12 @@ class TaxCategory(TimeStampedModel):
         default=0,
         validators=(MinValueValidator(0), MaxValueValidator(100)),
     )
+    hsn_code = models.CharField(
+        "HSN/SAC code",
+        max_length=16,
+        blank=True,
+        help_text="Printed on GST invoices for products in this tax category.",
+    )
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -48,6 +54,59 @@ class TaxCategory(TimeStampedModel):
 
     def __str__(self):
         return f"{self.name} ({self.rate}%)"
+
+
+class TaxRule(TimeStampedModel):
+    """Override a tax category's rate for a destination and/or time window.
+
+    The most specific active rule wins: country + state, then country, then
+    a rule with no location. Without a matching rule the category rate
+    applies. Admins can change rates without code changes or deployments.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tax_category = models.ForeignKey(
+        TaxCategory, on_delete=models.CASCADE, related_name="rules"
+    )
+    country_code = models.CharField(
+        max_length=2, blank=True, help_text="ISO country code; blank = any."
+    )
+    state = models.CharField(
+        max_length=120, blank=True, help_text="State/region name; blank = any."
+    )
+    rate = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=(MinValueValidator(0), MaxValueValidator(100)),
+    )
+    valid_from = models.DateField(null=True, blank=True)
+    valid_until = models.DateField(null=True, blank=True)
+    note = models.CharField(max_length=255, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("tax_category__name", "country_code", "state", "-valid_from")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(rate__gte=0) & Q(rate__lte=100),
+                name="cat_tax_rule_rate_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(valid_until__isnull=True)
+                | Q(valid_from__isnull=True)
+                | Q(valid_until__gte=models.F("valid_from")),
+                name="cat_tax_rule_window_valid",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.country_code = (self.country_code or "").strip().upper()
+        self.state = (self.state or "").strip()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        where = " / ".join(filter(None, (self.country_code, self.state))) or "anywhere"
+        return f"{self.tax_category.name}: {self.rate}% ({where})"
 
 
 class ReturnPolicy(TimeStampedModel):

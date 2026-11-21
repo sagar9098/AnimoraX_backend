@@ -9,6 +9,7 @@ from .models import (
     CategoryAttribute,
     ReturnPolicy,
     TaxCategory,
+    TaxRule,
     Unit,
 )
 
@@ -127,3 +128,18 @@ class CatalogueAuditEventAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(TaxRule)
+class TaxRuleAdmin(admin.ModelAdmin):
+    list_display = (
+        "tax_category",
+        "country_code",
+        "state",
+        "rate",
+        "valid_from",
+        "valid_until",
+        "is_active",
+    )
+    list_filter = ("is_active", "country_code", "tax_category")
+    search_fields = ("tax_category__name", "state", "note")

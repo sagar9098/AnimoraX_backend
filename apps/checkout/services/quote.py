@@ -74,6 +74,7 @@ def _json_pricing(pricing):
                 "subtotal": str(line["subtotal"]),
                 "promotion_discount": str(line["promotion_discount"]),
                 "coupon_discount": str(line["coupon_discount"]),
+                "tax_rate": str(line["tax_rate"]),
                 "tax": str(line["tax"]),
                 "total": str(line["total"]),
                 "applied_promotions": [
@@ -146,7 +147,7 @@ def create_checkout_quote(
     except CartError as error:
         raise CheckoutUnavailable(str(error)) from error
     try:
-        pricing = calculate_cart_total(cart)
+        pricing = calculate_cart_total(cart, destination=address.snapshot())
     except CouponInvalid as error:
         raise CheckoutUnavailable(str(error)) from error
     pricing_snapshot = _json_pricing(pricing)

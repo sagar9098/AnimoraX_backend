@@ -60,6 +60,7 @@ LOCAL_APPS = [
     "apps.finance.apps.FinanceConfig",
     "apps.licensing.apps.LicensingConfig",
     "apps.installation.apps.InstallationConfig",
+    "apps.billing.apps.BillingConfig",
     "apps.themes.apps.ThemesConfig",
 ]
 
@@ -241,6 +242,8 @@ ORDER_RESERVATION_EXPIRY_MINUTES = 30
 PAYMENT_REQUEST_TIMEOUT_SECONDS = 10
 LICENSE_SERVER_ROLE = os.getenv("LICENSE_SERVER_ROLE", "customer")
 ANIMORAX_VERSION = os.getenv("ANIMORAX_VERSION", "1.1.0")
+# Name printed on invoices as the marketplace ("Sold by X via ...").
+INVOICE_MARKETPLACE_NAME = os.getenv("INVOICE_MARKETPLACE_NAME", "AnimoraX")
 # Public storefront origin used for links in emails, sitemaps, and SEO.
 PUBLIC_SITE_URL = os.getenv("PUBLIC_SITE_URL", "")
 # Buyer installations: the author's licence API base, e.g.

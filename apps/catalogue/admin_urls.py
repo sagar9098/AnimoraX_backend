@@ -8,6 +8,7 @@ from .admin_views import (
     AdminCategoryViewSet,
     AdminReturnPolicyViewSet,
     AdminTaxCategoryViewSet,
+    AdminTaxRuleViewSet,
     AdminUnitViewSet,
     CatalogueAuditEventViewSet,
 )
@@ -34,6 +35,7 @@ router.register(
     AdminTaxCategoryViewSet,
     basename="tax-category",
 )
+router.register("tax-rules", AdminTaxRuleViewSet, basename="tax-rule")
 router.register(
     "return-policies",
     AdminReturnPolicyViewSet,

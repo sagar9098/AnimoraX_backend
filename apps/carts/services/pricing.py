@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.catalogue.services.tax import TaxResolver
 from apps.promotions.models import CouponUsage, DiscountType, Promotion
 
 MONEY = Decimal("0.01")
@@ -116,7 +117,10 @@ def validate_coupon(coupon, amount, user=None, now=None):
         raise CouponInvalid("This coupon has reached your usage limit.")
 
 
-def calculate_cart_total(cart):
+def calculate_cart_total(cart, destination=None):
+    """Price the cart. ``destination`` (an address snapshot) selects tax rules;
+    without it the tax category's default rate is used as an estimate."""
+    resolver = TaxResolver(destination)
     items = list(
         cart.items.filter(saved_for_later=False)
         .select_related(
@@ -181,8 +185,9 @@ def calculate_cart_total(cart):
             line["net_before_coupon"] - coupon_share,
         )
         tax_category = line["item"].variant.product.category.tax_category
-        tax_rate = tax_category.rate if tax_category else Decimal("0.00")
+        tax_rate = resolver.rate_for(tax_category)
         tax = money(taxable * tax_rate / Decimal("100"))
+        line["tax_rate"] = tax_rate
         tax_total += tax
         line["coupon_discount"] = coupon_share
         line["tax"] = tax
