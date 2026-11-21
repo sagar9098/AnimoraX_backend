@@ -241,6 +241,8 @@ ORDER_RESERVATION_EXPIRY_MINUTES = 30
 PAYMENT_REQUEST_TIMEOUT_SECONDS = 10
 LICENSE_SERVER_ROLE = os.getenv("LICENSE_SERVER_ROLE", "customer")
 ANIMORAX_VERSION = os.getenv("ANIMORAX_VERSION", "1.1.0")
+# Public storefront origin used for links in emails, sitemaps, and SEO.
+PUBLIC_SITE_URL = os.getenv("PUBLIC_SITE_URL", "")
 # Buyer installations: the author's licence API base, e.g.
 # https://licence.example.com/api/v1/licences
 LICENSE_SERVER_URL = os.getenv("LICENSE_SERVER_URL", "")
