@@ -78,17 +78,18 @@ def author_server(settings):
                 "The licence server could not be reached."
             )
         # The author server is a separate deployment in production.
-        with override_settings(LICENSE_SERVER_ROLE="author"), patch(
-            "apps.licensing.services.get_sale_verifier", return_value=StubEnvato()
+        with (
+            override_settings(LICENSE_SERVER_ROLE="author"),
+            patch(
+                "apps.licensing.services.get_sale_verifier", return_value=StubEnvato()
+            ),
         ):
             response = author.post(
                 f"/api/v1/licences/{endpoint.strip('/')}/", payload, format="json"
             )
         body = response.json()
         if response.status_code >= 400:
-            raise licence_client.LicenceServerError(
-                licence_client._error_message(body)
-            )
+            raise licence_client.LicenceServerError(licence_client._error_message(body))
         return body["data"]
 
     with patch.object(licence_client, "call", side_effect=fake_call):

@@ -28,6 +28,7 @@ class ProductCardSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.IntegerField())
     def get_rating_count(self, product):
         return getattr(product, "rating_count", 0) or 0
+
     primary_image_url = serializers.SerializerMethodField()
     minimum_price = serializers.SerializerMethodField()
     available_quantity = serializers.SerializerMethodField()

@@ -5,32 +5,45 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
-    dependencies = [
-    ]
+    dependencies = []
 
     operations = [
         migrations.CreateModel(
-            name='InstallationLicence',
+            name="InstallationLicence",
             fields=[
-                ('id', models.PositiveSmallIntegerField(default=1, primary_key=True, serialize=False)),
-                ('installation_id', models.UUIDField(default=uuid.uuid4, editable=False)),
-                ('domain', models.CharField(blank=True, max_length=253)),
-                ('environment', models.CharField(choices=[('production', 'Production'), ('staging', 'Staging')], default='production', max_length=16)),
-                ('customer_email', models.EmailField(blank=True, max_length=254)),
-                ('purchase_code_hint', models.CharField(blank=True, max_length=8)),
-                ('token', models.TextField(blank=True)),
-                ('activated_at', models.DateTimeField(blank=True, null=True)),
-                ('last_checked_at', models.DateTimeField(blank=True, null=True)),
-                ('last_error', models.CharField(blank=True, max_length=255)),
-                ('latest_version', models.CharField(blank=True, max_length=32)),
-                ('release_notes', models.TextField(blank=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
+                (
+                    "id",
+                    models.PositiveSmallIntegerField(
+                        default=1, primary_key=True, serialize=False
+                    ),
+                ),
+                (
+                    "installation_id",
+                    models.UUIDField(default=uuid.uuid4, editable=False),
+                ),
+                ("domain", models.CharField(blank=True, max_length=253)),
+                (
+                    "environment",
+                    models.CharField(
+                        choices=[("production", "Production"), ("staging", "Staging")],
+                        default="production",
+                        max_length=16,
+                    ),
+                ),
+                ("customer_email", models.EmailField(blank=True, max_length=254)),
+                ("purchase_code_hint", models.CharField(blank=True, max_length=8)),
+                ("token", models.TextField(blank=True)),
+                ("activated_at", models.DateTimeField(blank=True, null=True)),
+                ("last_checked_at", models.DateTimeField(blank=True, null=True)),
+                ("last_error", models.CharField(blank=True, max_length=255)),
+                ("latest_version", models.CharField(blank=True, max_length=32)),
+                ("release_notes", models.TextField(blank=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
             ],
             options={
-                'verbose_name': 'installation licence',
+                "verbose_name": "installation licence",
             },
         ),
     ]

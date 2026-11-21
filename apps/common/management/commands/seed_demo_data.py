@@ -222,96 +222,159 @@ CUSTOMERS = [
     # first, last, city, state, pin, street
     ("Aarav", "Sharma", "New Delhi", "Delhi", "110017", "B-42, Saket"),
     ("Priya", "Patel", "Ahmedabad", "Gujarat", "380015", "14 Satellite Road"),
-    ("Ishaan", "Reddy", "Hyderabad", "Telangana", "500081", "Flat 702, Madhapur Heights"),
+    (
+        "Ishaan",
+        "Reddy",
+        "Hyderabad",
+        "Telangana",
+        "500081",
+        "Flat 702, Madhapur Heights",
+    ),
     ("Ananya", "Gupta", "Lucknow", "Uttar Pradesh", "226010", "3/118 Gomti Nagar"),
     ("Kabir", "Malhotra", "Mumbai", "Maharashtra", "400053", "21 Andheri West Lane"),
     ("Diya", "Krishnan", "Chennai", "Tamil Nadu", "600020", "8 Adyar Main Road"),
     ("Vivaan", "Joshi", "Pune", "Maharashtra", "411038", "Kothrud, Paud Road 55"),
     ("Saanvi", "Das", "Kolkata", "West Bengal", "700019", "17 Ballygunge Place"),
-    ("Reyansh", "Kulkarni", "Bengaluru", "Karnataka", "560038", "302 Indiranagar 12th Main"),
+    (
+        "Reyansh",
+        "Kulkarni",
+        "Bengaluru",
+        "Karnataka",
+        "560038",
+        "302 Indiranagar 12th Main",
+    ),
     ("Myra", "Chatterjee", "Kolkata", "West Bengal", "700091", "CF-210 Salt Lake"),
     ("Aditya", "Verma", "Jaipur", "Rajasthan", "302021", "45 Vaishali Nagar"),
     ("Anika", "Menon", "Kochi", "Kerala", "682020", "Panampilly Nagar 9"),
     ("Arnav", "Saxena", "Indore", "Madhya Pradesh", "452010", "112 Vijay Nagar"),
     ("Kiara", "Fernandes", "Panaji", "Goa", "403001", "6 Fontainhas Street"),
     ("Dhruv", "Agarwal", "Chandigarh", "Chandigarh", "160022", "House 1187, Sector 22"),
-    ("Navya", "Pillai", "Thiruvananthapuram", "Kerala", "695010", "TC 14/220 Vazhuthacaud"),
+    (
+        "Navya",
+        "Pillai",
+        "Thiruvananthapuram",
+        "Kerala",
+        "695010",
+        "TC 14/220 Vazhuthacaud",
+    ),
 ]
 
 # slug suffix -> brand, weight kg, short description, description, specs
 PRODUCTS = {
     # Electronics -------------------------------------------------------
     "arc-bluetooth-speaker": (
-        "auralis", "0.620",
+        "auralis",
+        "0.620",
         "360° sound, 20-hour battery, and IPX7 splash resistance.",
         "A compact speaker with a 360° passive radiator that fills a room without "
         "distortion. Pair two for stereo, take it into the shower thanks to IPX7 "
         "protection, and get a full day of playback from a single USB-C charge.",
-        {"Battery life": "20 hours", "Connectivity": "Bluetooth 5.3", "Warranty": "1 year"},
+        {
+            "Battery life": "20 hours",
+            "Connectivity": "Bluetooth 5.3",
+            "Warranty": "1 year",
+        },
     ),
     "beam-portable-projector": (
-        "lumen-and-co", "1.150",
+        "lumen-and-co",
+        "1.150",
         "Full HD native projection with built-in streaming and autofocus.",
         "Project a 120-inch picture on any wall with automatic keystone and autofocus. "
         "A built-in 10 W speaker, HDMI and USB-C inputs, and a two-hour battery make "
         "movie nights possible anywhere.",
-        {"Resolution": "1920 × 1080", "Brightness": "550 ANSI lumens", "Warranty": "1 year"},
+        {
+            "Resolution": "1920 × 1080",
+            "Brightness": "550 ANSI lumens",
+            "Warranty": "1 year",
+        },
     ),
     "flow-wireless-mouse": (
-        "kinetic-labs", "0.110",
+        "kinetic-labs",
+        "0.110",
         "Silent clicks, 4000 DPI tracking, and three-device switching.",
         "An ergonomic mouse with near-silent switches and a magnetic scroll wheel. "
         "Switch between laptop, tablet, and desktop with one button; a one-minute "
         "charge gives three hours of use.",
-        {"DPI": "Up to 4000", "Connectivity": "Bluetooth + 2.4 GHz", "Warranty": "2 years"},
+        {
+            "DPI": "Up to 4000",
+            "Connectivity": "Bluetooth + 2.4 GHz",
+            "Warranty": "2 years",
+        },
     ),
     "halo-desk-lamp": (
-        "lumen-and-co", "1.300",
+        "lumen-and-co",
+        "1.300",
         "Flicker-free LED with five colour temperatures and a USB charging port.",
         "A weighted aluminium lamp with an adjustable arm, touch dimming, and five "
         "colour temperatures from warm 2700 K to daylight 6500 K. The base hides a "
         "USB-A port for your phone.",
-        {"Colour temperature": "2700–6500 K", "Power": "12 W LED", "Warranty": "2 years"},
+        {
+            "Colour temperature": "2700–6500 K",
+            "Power": "12 W LED",
+            "Warranty": "2 years",
+        },
     ),
     "link-usb-c-hub": (
-        "volta", "0.090",
+        "volta",
+        "0.090",
         "7-in-1 hub with 4K HDMI, 100 W pass-through, and SD card reader.",
         "Turn one USB-C port into seven: 4K 60 Hz HDMI, two USB-A 3.2 ports, SD and "
         "microSD readers, gigabit Ethernet, and 100 W power delivery pass-through.",
         {"Ports": "7", "Video output": "4K @ 60 Hz", "Warranty": "1 year"},
     ),
     "nova-mechanical-keyboard": (
-        "kinetic-labs", "0.880",
+        "kinetic-labs",
+        "0.880",
         "Hot-swappable 75% keyboard with tactile switches and white backlight.",
         "A gasket-mounted 75% layout with pre-lubed tactile switches, PBT keycaps, and "
         "hot-swappable sockets. Connects over USB-C, Bluetooth, or 2.4 GHz.",
-        {"Layout": "75% (84 keys)", "Switches": "Tactile, hot-swappable", "Warranty": "1 year"},
+        {
+            "Layout": "75% (84 keys)",
+            "Switches": "Tactile, hot-swappable",
+            "Warranty": "1 year",
+        },
     ),
     "orbit-smart-watch": (
-        "kinetic-labs", "0.090",
+        "kinetic-labs",
+        "0.090",
         "AMOLED smartwatch with SpO2, GPS, and 10-day battery life.",
         "Track workouts with built-in GPS, monitor heart rate and SpO2 around the "
         "clock, and take calls from your wrist. The 1.43-inch AMOLED display stays "
         "readable in direct sunlight.",
-        {"Display": "1.43\" AMOLED", "Battery life": "Up to 10 days", "Warranty": "1 year"},
+        {
+            "Display": '1.43" AMOLED',
+            "Battery life": "Up to 10 days",
+            "Warranty": "1 year",
+        },
     ),
     "pulse-wireless-headphones": (
-        "auralis", "0.260",
+        "auralis",
+        "0.260",
         "Hybrid ANC over-ear headphones with 40-hour battery.",
         "Hybrid active noise cancellation quietens flights and open offices, while "
         "40 mm drivers deliver a warm, detailed sound. Fold flat, fast-charge for "
         "five hours of playback in ten minutes.",
-        {"Battery life": "40 hours (ANC on)", "Noise cancellation": "Hybrid ANC", "Warranty": "1 year"},
+        {
+            "Battery life": "40 hours (ANC on)",
+            "Noise cancellation": "Hybrid ANC",
+            "Warranty": "1 year",
+        },
     ),
     "snap-instant-camera": (
-        "lumen-and-co", "0.480",
+        "lumen-and-co",
+        "0.480",
         "Instant film camera with auto exposure and selfie mirror.",
         "Point, shoot, and hold a credit-card-sized print in seconds. Automatic "
         "exposure, a close-up lens, and a selfie mirror make every shot easy.",
-        {"Film format": "Mini instant film", "Power": "2 × AA batteries", "Warranty": "1 year"},
+        {
+            "Film format": "Mini instant film",
+            "Power": "2 × AA batteries",
+            "Warranty": "1 year",
+        },
     ),
     "volt-power-bank": (
-        "volta", "0.340",
+        "volta",
+        "0.340",
         "20,000 mAh power bank with 65 W USB-C PD for laptops.",
         "Charge a laptop, phone, and earbuds at once. A 65 W USB-C port tops up most "
         "ultrabooks and the built-in display shows exact remaining charge.",
@@ -319,212 +382,330 @@ PRODUCTS = {
     ),
     # Fashion -----------------------------------------------------------
     "canvas-weekender-bag": (
-        "urban-weave", "1.100",
+        "urban-weave",
+        "1.100",
         "Waxed-canvas weekender with leather trims and shoe pocket.",
         "A 40-litre weekender in water-resistant waxed canvas with full-grain leather "
         "handles, a separate shoe compartment, and a trolley sleeve.",
-        {"Material": "Waxed cotton canvas", "Capacity": "40 litres", "Care": "Spot clean"},
+        {
+            "Material": "Waxed cotton canvas",
+            "Capacity": "40 litres",
+            "Care": "Spot clean",
+        },
     ),
     "classic-aviator-sunglasses": (
-        "urban-weave", "0.120",
+        "urban-weave",
+        "0.120",
         "Polarised aviators with UV400 protection and metal frame.",
         "Lightweight metal aviators with polarised lenses that cut glare on the road "
         "and by the water. Comes with a hard case and microfibre pouch.",
-        {"Lens": "Polarised, UV400", "Frame": "Stainless steel", "Care": "Wipe with microfibre"},
+        {
+            "Lens": "Polarised, UV400",
+            "Frame": "Stainless steel",
+            "Care": "Wipe with microfibre",
+        },
     ),
     "essential-cotton-shirt": (
-        "indigo-row", "0.300",
+        "indigo-row",
+        "0.300",
         "Breathable 100% cotton oxford shirt in a regular fit.",
         "A wardrobe workhorse in soft-washed oxford cotton. Button-down collar, "
         "curved hem that works tucked or untucked, and mother-of-pearl buttons.",
-        {"Material": "100% cotton oxford", "Fit": "Regular", "Care": "Machine wash cold"},
+        {
+            "Material": "100% cotton oxford",
+            "Fit": "Regular",
+            "Care": "Machine wash cold",
+        },
     ),
     "everyday-classic-sneakers": (
-        "urban-weave", "0.850",
+        "urban-weave",
+        "0.850",
         "Minimal leather sneakers with cushioned rubber sole.",
         "Clean full-grain leather uppers on a stitched rubber cupsole. A cushioned "
         "footbed and padded collar make them easy to wear all day.",
-        {"Upper": "Full-grain leather", "Sole": "Stitched rubber cupsole", "Care": "Wipe clean"},
+        {
+            "Upper": "Full-grain leather",
+            "Sole": "Stitched rubber cupsole",
+            "Care": "Wipe clean",
+        },
     ),
     "lightweight-bomber-jacket": (
-        "indigo-row", "0.700",
+        "indigo-row",
+        "0.700",
         "Water-repellent bomber with ribbed cuffs and utility pocket.",
         "A light, water-repellent shell with a soft mesh lining that layers easily "
         "through monsoon and winter evenings. Ribbed collar, cuffs, and hem.",
-        {"Material": "Recycled polyester shell", "Fit": "Regular", "Care": "Machine wash cold"},
+        {
+            "Material": "Recycled polyester shell",
+            "Fit": "Regular",
+            "Care": "Machine wash cold",
+        },
     ),
     "minimal-leather-wallet": (
-        "urban-weave", "0.090",
+        "urban-weave",
+        "0.090",
         "Slim bifold in vegetable-tanned leather with RFID blocking.",
         "A slim bifold that holds eight cards and folded notes without the bulk. "
         "Vegetable-tanned leather develops a rich patina over time.",
-        {"Material": "Vegetable-tanned leather", "Card slots": "8", "Care": "Condition yearly"},
+        {
+            "Material": "Vegetable-tanned leather",
+            "Card slots": "8",
+            "Care": "Condition yearly",
+        },
     ),
     "premium-everyday-tote": (
-        "urban-weave", "0.650",
+        "urban-weave",
+        "0.650",
         "Structured tote with laptop sleeve and zip pocket.",
         "A structured tote that fits a 14-inch laptop, water bottle, and lunch. The "
         "padded sleeve and inner zip pocket keep essentials organised.",
-        {"Material": "Coated canvas", "Laptop size": "Up to 14\"", "Care": "Spot clean"},
+        {"Material": "Coated canvas", "Laptop size": 'Up to 14"', "Care": "Spot clean"},
     ),
     "relaxed-denim-jacket": (
-        "indigo-row", "0.900",
+        "indigo-row",
+        "0.900",
         "Rigid-denim trucker jacket in a relaxed fit.",
         "A classic trucker jacket in 13 oz rigid denim that softens beautifully "
         "with wear. Relaxed through the body for easy layering.",
         {"Material": "13 oz cotton denim", "Fit": "Relaxed", "Care": "Wash inside out"},
     ),
     "soft-knit-cardigan": (
-        "indigo-row", "0.450",
+        "indigo-row",
+        "0.450",
         "Cotton-blend cardigan with horn-effect buttons.",
         "A mid-weight knit in a cotton and merino blend, soft enough to wear over a "
         "tee and smart enough for the office.",
         {"Material": "70% cotton, 30% merino", "Fit": "Regular", "Care": "Hand wash"},
     ),
     "tailored-straight-trousers": (
-        "indigo-row", "0.500",
+        "indigo-row",
+        "0.500",
         "Stretch twill trousers with a straight leg.",
         "Tailored trousers in a stretch cotton twill that keep their crease through a "
         "long day. Straight leg, half-elastic waistband for comfort.",
-        {"Material": "98% cotton, 2% elastane", "Fit": "Straight", "Care": "Machine wash cold"},
+        {
+            "Material": "98% cotton, 2% elastane",
+            "Fit": "Straight",
+            "Care": "Machine wash cold",
+        },
     ),
     # Beauty ------------------------------------------------------------
     "botanical-face-mist": (
-        "petal-and-dew", "0.150",
+        "petal-and-dew",
+        "0.150",
         "Rose and cucumber facial mist that refreshes and sets makeup.",
         "An alcohol-free mist of rose water, cucumber extract, and niacinamide that "
         "hydrates instantly and helps makeup settle.",
-        {"Volume": "100 ml", "Skin type": "All skin types", "Key ingredients": "Rose water, niacinamide"},
+        {
+            "Volume": "100 ml",
+            "Skin type": "All skin types",
+            "Key ingredients": "Rose water, niacinamide",
+        },
     ),
     "clarifying-clay-mask": (
-        "dermaroot", "0.180",
+        "dermaroot",
+        "0.180",
         "Kaolin and bentonite mask that draws out excess oil.",
         "A weekly mask with kaolin, bentonite, and 2% salicylic acid to unclog pores "
         "and calm shine without stripping the skin.",
-        {"Volume": "100 g", "Skin type": "Oily, combination", "Key ingredients": "Kaolin, salicylic acid"},
+        {
+            "Volume": "100 g",
+            "Skin type": "Oily, combination",
+            "Key ingredients": "Kaolin, salicylic acid",
+        },
     ),
     "daily-hydration-serum": (
-        "dermaroot", "0.090",
+        "dermaroot",
+        "0.090",
         "Multi-weight hyaluronic acid serum for plump, dewy skin.",
         "Five molecular weights of hyaluronic acid with panthenol hydrate every layer "
         "of skin. Lightweight and fragrance-free for morning and night.",
-        {"Volume": "30 ml", "Skin type": "All skin types", "Key ingredients": "Hyaluronic acid, panthenol"},
+        {
+            "Volume": "30 ml",
+            "Skin type": "All skin types",
+            "Key ingredients": "Hyaluronic acid, panthenol",
+        },
     ),
     "gentle-gel-cleanser": (
-        "dermaroot", "0.220",
+        "dermaroot",
+        "0.220",
         "pH-balanced gel cleanser that won't strip the skin barrier.",
         "A low-foam gel with ceramides and glycerin that removes sunscreen and "
         "everyday grime while keeping skin soft.",
-        {"Volume": "150 ml", "Skin type": "Normal to oily", "Key ingredients": "Ceramides, glycerin"},
+        {
+            "Volume": "150 ml",
+            "Skin type": "Normal to oily",
+            "Key ingredients": "Ceramides, glycerin",
+        },
     ),
     "mineral-spf-50-sunscreen": (
-        "petal-and-dew", "0.090",
+        "petal-and-dew",
+        "0.090",
         "Zinc-based SPF 50 PA++++ with no white cast.",
         "A sheer mineral sunscreen that blends into Indian skin tones without a cast. "
         "Water-resistant for 80 minutes and gentle on sensitive skin.",
-        {"Volume": "50 g", "Protection": "SPF 50, PA++++", "Key ingredients": "Zinc oxide"},
+        {
+            "Volume": "50 g",
+            "Protection": "SPF 50, PA++++",
+            "Key ingredients": "Zinc oxide",
+        },
     ),
     "nourishing-body-lotion": (
-        "petal-and-dew", "0.330",
+        "petal-and-dew",
+        "0.330",
         "Shea and oat body lotion for 48-hour moisture.",
         "A fast-absorbing lotion with shea butter and colloidal oat that soothes dry, "
         "itchy skin through the day.",
-        {"Volume": "300 ml", "Skin type": "Dry skin", "Key ingredients": "Shea butter, colloidal oat"},
+        {
+            "Volume": "300 ml",
+            "Skin type": "Dry skin",
+            "Key ingredients": "Shea butter, colloidal oat",
+        },
     ),
     "overnight-renewal-cream": (
-        "dermaroot", "0.110",
+        "dermaroot",
+        "0.110",
         "Retinal night cream that smooths texture while you sleep.",
         "Encapsulated retinal with squalane and peptides refines texture and fine "
         "lines overnight, with less irritation than traditional retinol.",
-        {"Volume": "50 ml", "Skin type": "Normal, dry", "Key ingredients": "Retinal, peptides"},
+        {
+            "Volume": "50 ml",
+            "Skin type": "Normal, dry",
+            "Key ingredients": "Retinal, peptides",
+        },
     ),
     "repair-hair-mask": (
-        "petal-and-dew", "0.260",
+        "petal-and-dew",
+        "0.260",
         "Bond-repair mask for dry, colour-treated hair.",
         "A rich mask with argan oil, keratin, and bond-building amino acids that "
         "restores softness and shine in five minutes.",
-        {"Volume": "200 ml", "Hair type": "Dry, damaged", "Key ingredients": "Argan oil, keratin"},
+        {
+            "Volume": "200 ml",
+            "Hair type": "Dry, damaged",
+            "Key ingredients": "Argan oil, keratin",
+        },
     ),
     "signature-eau-de-parfum": (
-        "petal-and-dew", "0.300",
+        "petal-and-dew",
+        "0.300",
         "Warm floral EDP with jasmine, saffron, and sandalwood.",
         "Opens bright with bergamot and saffron, settles into Indian jasmine, and "
         "dries down to creamy Mysore-style sandalwood. Lasts 8+ hours.",
-        {"Volume": "100 ml", "Fragrance family": "Warm floral", "Longevity": "8+ hours"},
+        {
+            "Volume": "100 ml",
+            "Fragrance family": "Warm floral",
+            "Longevity": "8+ hours",
+        },
     ),
     "velvet-matte-lip-colour": (
-        "petal-and-dew", "0.030",
+        "petal-and-dew",
+        "0.030",
         "Transfer-proof liquid lipstick with a soft matte finish.",
         "Highly pigmented colour in one swipe that stays put through meals without "
         "drying lips, thanks to vitamin E and jojoba oil.",
-        {"Volume": "4.5 ml", "Finish": "Soft matte", "Key ingredients": "Vitamin E, jojoba"},
+        {
+            "Volume": "4.5 ml",
+            "Finish": "Soft matte",
+            "Key ingredients": "Vitamin E, jojoba",
+        },
     ),
     # Home --------------------------------------------------------------
     "ambient-table-lamp": (
-        "terra-home", "1.800",
+        "terra-home",
+        "1.800",
         "Ceramic table lamp with linen shade and warm glow.",
         "A hand-glazed ceramic base topped with a natural linen drum shade. Uses an "
         "E27 bulb and an inline dimmer for warm, layered lighting.",
         {"Material": "Ceramic, linen", "Height": "48 cm", "Bulb": "E27 (not included)"},
     ),
     "arch-wall-mirror": (
-        "oakline", "6.500",
+        "oakline",
+        "6.500",
         "Arched mirror with solid mango-wood frame.",
         "A statement arch mirror framed in solid mango wood with a natural oil finish. "
         "Hangs vertically in hallways and bedrooms.",
-        {"Material": "Mango wood, glass", "Dimensions": "90 × 60 cm", "Care": "Dry cloth only"},
+        {
+            "Material": "Mango wood, glass",
+            "Dimensions": "90 × 60 cm",
+            "Care": "Dry cloth only",
+        },
     ),
     "cotton-throw-blanket": (
-        "terra-home", "0.900",
+        "terra-home",
+        "0.900",
         "Handloom cotton throw with tasselled edges.",
         "Woven on handlooms in Panipat from soft, breathable cotton. Light enough for "
         "Indian summers, cosy enough for AC evenings.",
-        {"Material": "100% cotton", "Dimensions": "130 × 170 cm", "Care": "Machine wash gentle"},
+        {
+            "Material": "100% cotton",
+            "Dimensions": "130 × 170 cm",
+            "Care": "Machine wash gentle",
+        },
     ),
     "handwoven-storage-basket": (
-        "terra-home", "0.700",
+        "terra-home",
+        "0.700",
         "Seagrass storage basket with handles, set of two.",
         "Handwoven seagrass baskets for laundry, toys, or plants. Sturdy handles and "
         "a nesting design make them easy to store.",
         {"Material": "Seagrass", "Set": "2 baskets", "Care": "Wipe with damp cloth"},
     ),
     "linen-cushion-cover-set": (
-        "terra-home", "0.500",
+        "terra-home",
+        "0.500",
         "Stonewashed linen cushion covers, set of four.",
         "Relaxed, stonewashed linen covers with hidden zips in four earthy tones. "
         "They get softer with every wash.",
         {"Material": "100% linen", "Cover size": "45 × 45 cm", "Set": "4 covers"},
     ),
     "minimal-wall-clock": (
-        "oakline", "0.800",
+        "oakline",
+        "0.800",
         "Silent-sweep wall clock with oak face.",
         "A 30 cm oak-veneer clock with a silent sweep movement, so there's no ticking "
         "in bedrooms or studies.",
         {"Material": "Oak veneer", "Diameter": "30 cm", "Power": "1 × AA battery"},
     ),
     "oak-bedside-table": (
-        "oakline", "9.000",
+        "oakline",
+        "9.000",
         "Solid oak bedside table with soft-close drawer.",
         "Made from solid oak with mortise-and-tenon joinery, a soft-close drawer, and "
         "an open shelf for books. Arrives fully assembled.",
-        {"Material": "Solid oak", "Dimensions": "45 × 40 × 55 cm", "Assembly": "Pre-assembled"},
+        {
+            "Material": "Solid oak",
+            "Dimensions": "45 × 40 × 55 cm",
+            "Assembly": "Pre-assembled",
+        },
     ),
     "scented-soy-candle": (
-        "terra-home", "0.400",
+        "terra-home",
+        "0.400",
         "Hand-poured soy candle in sandalwood and vetiver.",
         "A clean-burning soy wax candle with a cotton wick, scented with sandalwood, "
         "vetiver, and a hint of cardamom. Burns for about 45 hours.",
-        {"Wax": "Natural soy", "Burn time": "45 hours", "Fragrance": "Sandalwood & vetiver"},
+        {
+            "Wax": "Natural soy",
+            "Burn time": "45 hours",
+            "Fragrance": "Sandalwood & vetiver",
+        },
     ),
     "stoneware-dinner-set": (
-        "terra-home", "5.200",
+        "terra-home",
+        "5.200",
         "16-piece reactive-glaze stoneware dinner set for four.",
         "Four dinner plates, quarter plates, bowls, and mugs in a speckled reactive "
         "glaze. Microwave and dishwasher safe.",
-        {"Material": "Stoneware", "Pieces": "16", "Care": "Microwave & dishwasher safe"},
+        {
+            "Material": "Stoneware",
+            "Pieces": "16",
+            "Care": "Microwave & dishwasher safe",
+        },
     ),
     "textured-ceramic-vase": (
-        "terra-home", "1.100",
+        "terra-home",
+        "1.100",
         "Hand-thrown ceramic vase with ribbed texture.",
         "Thrown by artisans in Khurja and finished in a matte sand glaze. Watertight "
         "for fresh stems or beautiful on its own.",
@@ -532,70 +713,80 @@ PRODUCTS = {
     ),
     # Grocery -----------------------------------------------------------
     "artisan-dark-chocolate": (
-        "himgiri-farms", "0.100",
+        "himgiri-farms",
+        "0.100",
         "70% single-origin dark chocolate from Idukki cacao.",
         "Bean-to-bar chocolate made from fermented Idukki cacao with notes of red "
         "berries and roasted nuts. Just cacao and cane sugar.",
         {"Net weight": "100 g", "Cocoa": "70%", "Shelf life": "12 months"},
     ),
     "cold-pressed-olive-oil": (
-        "himgiri-farms", "1.050",
+        "himgiri-farms",
+        "1.050",
         "Extra virgin olive oil, cold pressed, first harvest.",
         "A fruity, peppery extra virgin olive oil from early-harvest olives, cold "
         "pressed within hours of picking. Ideal for dressings and finishing.",
         {"Net volume": "1 litre", "Grade": "Extra virgin", "Shelf life": "18 months"},
     ),
     "himalayan-pink-salt": (
-        "himgiri-farms", "1.000",
+        "himgiri-farms",
+        "1.000",
         "Unrefined Himalayan pink rock salt, fine grain.",
         "Mineral-rich rock salt, stone-ground to a fine grain for everyday cooking "
         "and seasoning at the table.",
         {"Net weight": "1 kg", "Grain": "Fine", "Shelf life": "36 months"},
     ),
     "natural-peanut-butter": (
-        "himgiri-farms", "0.520",
+        "himgiri-farms",
+        "0.520",
         "Crunchy peanut butter with no added sugar or oil.",
         "Made from just roasted peanuts and a pinch of salt. High in protein, no "
         "palm oil, no added sugar.",
         {"Net weight": "500 g", "Protein": "28 g per 100 g", "Shelf life": "9 months"},
     ),
     "organic-green-tea": (
-        "bean-theory", "0.120",
+        "bean-theory",
+        "0.120",
         "Certified organic whole-leaf green tea from Darjeeling.",
         "Whole leaves from a certified organic Darjeeling estate with a fresh, grassy "
         "cup and gentle sweetness. Makes about 50 cups.",
         {"Net weight": "100 g", "Origin": "Darjeeling", "Shelf life": "18 months"},
     ),
     "premium-basmati-rice": (
-        "himgiri-farms", "5.000",
+        "himgiri-farms",
+        "5.000",
         "Aged extra-long-grain basmati rice, 5 kg.",
         "Aged for 24 months for fluffy, separate grains that elongate up to twice "
         "their length when cooked. Perfect for biryani and pulao.",
         {"Net weight": "5 kg", "Ageing": "24 months", "Shelf life": "24 months"},
     ),
     "raw-forest-honey": (
-        "himgiri-farms", "0.560",
+        "himgiri-farms",
+        "0.560",
         "Unprocessed wild forest honey from the Western Ghats.",
         "Collected by tribal cooperatives, raw, unheated, and unfiltered to preserve "
         "natural enzymes and pollen. Crystallisation is natural.",
         {"Net weight": "500 g", "Origin": "Western Ghats", "Shelf life": "24 months"},
     ),
     "roasted-almond-mix": (
-        "himgiri-farms", "0.420",
+        "himgiri-farms",
+        "0.420",
         "Dry-roasted almonds, cashews, and cranberries.",
         "A crunchy, lightly salted mix of dry-roasted California almonds, cashews, "
         "and tart cranberries for snacking on the go.",
         {"Net weight": "400 g", "Roast": "Dry roasted", "Shelf life": "6 months"},
     ),
     "single-origin-coffee": (
-        "bean-theory", "0.260",
+        "bean-theory",
+        "0.260",
         "Medium-roast Chikmagalur arabica, whole bean or ground.",
         "Shade-grown arabica from a single Chikmagalur estate with notes of cocoa, "
         "jaggery, and orange peel. Roasted to order every week.",
         {"Net weight": "250 g", "Roast": "Medium", "Origin": "Chikmagalur, Karnataka"},
     ),
     "wholegrain-breakfast-oats": (
-        "himgiri-farms", "1.020",
+        "himgiri-farms",
+        "1.020",
         "Rolled wholegrain oats, high fibre, 1 kg.",
         "Thick-cut rolled oats for porridge, overnight oats, and baking. 100% whole "
         "grain with no additives.",
@@ -603,70 +794,112 @@ PRODUCTS = {
     ),
     # Sports ------------------------------------------------------------
     "adjustable-dumbbell-set": (
-        "peakform", "20.000",
+        "peakform",
+        "20.000",
         "Adjustable dumbbells, 2–20 kg each, with quick-change dial.",
         "Replace 15 pairs of dumbbells with one compact set. Turn the dial to switch "
         "weight in two-kilogram steps in under three seconds.",
-        {"Weight range": "2–20 kg per dumbbell", "Increments": "2 kg", "Warranty": "2 years"},
+        {
+            "Weight range": "2–20 kg per dumbbell",
+            "Increments": "2 kg",
+            "Warranty": "2 years",
+        },
     ),
     "all-court-basketball": (
-        "rally-pro", "0.650",
+        "rally-pro",
+        "0.650",
         "Size 7 composite-leather basketball for indoor and outdoor play.",
         "Deep channels and a tacky composite cover give reliable grip on wooden "
         "floors and outdoor concrete alike.",
-        {"Ball size": "7 (official)", "Material": "Composite leather", "Use": "Indoor / outdoor"},
+        {
+            "Ball size": "7 (official)",
+            "Material": "Composite leather",
+            "Use": "Indoor / outdoor",
+        },
     ),
     "foam-recovery-roller": (
-        "peakform", "0.700",
+        "peakform",
+        "0.700",
         "High-density textured foam roller for deep tissue release.",
         "A multi-density grid surface that mimics a therapist's hands for tight "
         "calves, quads, and upper back after training.",
         {"Length": "33 cm", "Density": "High", "Warranty": "1 year"},
     ),
     "insulated-sports-bottle": (
-        "rally-pro", "0.400",
+        "rally-pro",
+        "0.400",
         "Double-wall steel bottle, cold 24 h / hot 12 h.",
         "Vacuum-insulated stainless steel with a leak-proof sport cap. Keeps water "
         "cold through long matches and fits standard cup holders.",
-        {"Capacity": "750 ml", "Insulation": "Cold 24 h, hot 12 h", "Material": "18/8 stainless steel"},
+        {
+            "Capacity": "750 ml",
+            "Insulation": "Cold 24 h, hot 12 h",
+            "Material": "18/8 stainless steel",
+        },
     ),
     "lightweight-gym-duffel": (
-        "rally-pro", "0.800",
+        "rally-pro",
+        "0.800",
         "35 L gym duffel with ventilated shoe compartment.",
         "A water-resistant duffel with a ventilated shoe pocket, wet-dry pouch, and "
         "padded shoulder strap. Folds flat when not in use.",
-        {"Capacity": "35 litres", "Material": "Ripstop polyester", "Warranty": "1 year"},
+        {
+            "Capacity": "35 litres",
+            "Material": "Ripstop polyester",
+            "Warranty": "1 year",
+        },
     ),
     "performance-yoga-mat": (
-        "peakform", "1.800",
+        "peakform",
+        "1.800",
         "6 mm natural-rubber yoga mat with alignment lines.",
         "Natural tree rubber with a PU top layer for grip even in sweaty sessions. "
         "Laser-etched alignment lines help with posture.",
-        {"Thickness": "6 mm", "Material": "Natural rubber, PU", "Dimensions": "183 × 68 cm"},
+        {
+            "Thickness": "6 mm",
+            "Material": "Natural rubber, PU",
+            "Dimensions": "183 × 68 cm",
+        },
     ),
     "professional-badminton-set": (
-        "rally-pro", "0.900",
+        "rally-pro",
+        "0.900",
         "Two graphite rackets, three feather shuttles, and a cover.",
         "Lightweight graphite rackets pre-strung at 24 lbs with three tournament-"
         "grade feather shuttlecocks and a full-length cover.",
-        {"Rackets": "2 × graphite, 85 g", "Shuttles": "3 × feather", "Warranty": "6 months"},
+        {
+            "Rackets": "2 × graphite, 85 g",
+            "Shuttles": "3 × feather",
+            "Warranty": "6 months",
+        },
     ),
     "quick-dry-training-tee": (
-        "peakform", "0.180",
+        "peakform",
+        "0.180",
         "Moisture-wicking training tee with anti-odour finish.",
         "A lightweight performance tee that dries fast, stretches four ways, and "
         "stays fresh through back-to-back sessions.",
-        {"Material": "88% polyester, 12% elastane", "Fit": "Athletic", "Care": "Machine wash cold"},
+        {
+            "Material": "88% polyester, 12% elastane",
+            "Fit": "Athletic",
+            "Care": "Machine wash cold",
+        },
     ),
     "running-waist-belt": (
-        "rally-pro", "0.090",
-        "Bounce-free running belt that fits phones up to 6.8\".",
+        "rally-pro",
+        "0.090",
+        'Bounce-free running belt that fits phones up to 6.8".',
         "A stretchy, sweat-resistant belt with a zip pocket and key clip that stays "
         "put on long runs.",
-        {"Fits phones": "Up to 6.8\"", "Material": "Lycra blend", "Warranty": "6 months"},
+        {
+            "Fits phones": 'Up to 6.8"',
+            "Material": "Lycra blend",
+            "Warranty": "6 months",
+        },
     ),
     "training-resistance-bands": (
-        "peakform", "0.500",
+        "peakform",
+        "0.500",
         "Set of five latex-free resistance bands with door anchor.",
         "Five colour-coded bands from 5 to 50 kg resistance, plus handles, ankle "
         "straps, and a door anchor for a full-body routine at home.",
@@ -689,16 +922,34 @@ SIZED_PRODUCTS = {
 
 REVIEW_TEMPLATES = {
     5: [
-        ("Exceeded expectations", "Quality is excellent and it arrived well packed. Totally worth the price."),
+        (
+            "Exceeded expectations",
+            "Quality is excellent and it arrived well packed. Totally worth the price.",
+        ),
         ("Love it", "Using it every day now. Looks even better than the photos."),
-        ("Highly recommend", "Second time ordering from this seller. Consistent quality and fast delivery."),
+        (
+            "Highly recommend",
+            "Second time ordering from this seller. Consistent quality and fast delivery.",
+        ),
         ("Perfect", "Exactly as described. Delivery was a day earlier than estimated."),
-        ("Great value", "Compared a few options and this one is clearly the best for the money."),
+        (
+            "Great value",
+            "Compared a few options and this one is clearly the best for the money.",
+        ),
     ],
     4: [
-        ("Very good", "Really happy with it. Packaging could be a little more eco-friendly."),
-        ("Solid purchase", "Good build quality. Took a day longer than expected but no complaints."),
-        ("Nice, minor nitpick", "Works well. Colour is slightly different from the photo but still nice."),
+        (
+            "Very good",
+            "Really happy with it. Packaging could be a little more eco-friendly.",
+        ),
+        (
+            "Solid purchase",
+            "Good build quality. Took a day longer than expected but no complaints.",
+        ),
+        (
+            "Nice, minor nitpick",
+            "Works well. Colour is slightly different from the photo but still nice.",
+        ),
         ("Good quality", "Does what it promises. Would buy again at this price."),
     ],
     3: [
@@ -706,7 +957,10 @@ REVIEW_TEMPLATES = {
         ("Average", "Not bad, not great. Delivery was quick though."),
     ],
     2: [
-        ("Not for me", "Quality felt lower than expected. Customer support was helpful though."),
+        (
+            "Not for me",
+            "Quality felt lower than expected. Customer support was helpful though.",
+        ),
     ],
 }
 
@@ -719,10 +973,22 @@ SELLER_REVIEW_BODIES = [
 ]
 
 SUPPORT_TICKETS = [
-    ("Can I change my delivery address?", "I placed an order this morning and moved last week. Can the address be updated before dispatch?"),
-    ("Invoice needed for office reimbursement", "Please share a GST invoice for my recent order. I need it for reimbursement."),
-    ("Item size exchange", "The jacket fits a little small. What's the fastest way to exchange it for the next size?"),
-    ("Payment debited but order not visible", "My bank shows a debit but I cannot see the order in my account."),
+    (
+        "Can I change my delivery address?",
+        "I placed an order this morning and moved last week. Can the address be updated before dispatch?",
+    ),
+    (
+        "Invoice needed for office reimbursement",
+        "Please share a GST invoice for my recent order. I need it for reimbursement.",
+    ),
+    (
+        "Item size exchange",
+        "The jacket fits a little small. What's the fastest way to exchange it for the next size?",
+    ),
+    (
+        "Payment debited but order not visible",
+        "My bank shows a debit but I cannot see the order in my account.",
+    ),
 ]
 
 
@@ -808,7 +1074,15 @@ class Command(BaseCommand):
         seller_group = Group.objects.get(name="seller")
         sellers = {}
         for (
-            email, first, last, store, slug, city, state, pin, categories,
+            email,
+            first,
+            last,
+            store,
+            slug,
+            city,
+            state,
+            pin,
+            categories,
         ) in SELLERS:
             user, created = self.User.objects.get_or_create(
                 email=email,
@@ -849,7 +1123,11 @@ class Command(BaseCommand):
                     country_code="IN",
                     is_default=True,
                 )
-            sellers[user.id] = {"user": user, "warehouse": warehouse, "categories": categories}
+            sellers[user.id] = {
+                "user": user,
+                "warehouse": warehouse,
+                "categories": categories,
+            }
         return sellers
 
     def _seller_for_category(self, slug):
@@ -874,7 +1152,9 @@ class Command(BaseCommand):
             defaults={"name": "Size", "data_type": Attribute.DataType.SIZE},
         )
         values = {}
-        for order, label in enumerate(APPAREL_SIZES + SHOE_SIZES + ["30", "32", "34", "36"]):
+        for order, label in enumerate(
+            APPAREL_SIZES + SHOE_SIZES + ["30", "32", "34", "36"]
+        ):
             values[label], _ = AttributeValue.objects.get_or_create(
                 attribute=attribute,
                 value=label.lower().replace(" ", "-"),
@@ -891,7 +1171,9 @@ class Command(BaseCommand):
 
     def seed_catalogue(self):
         size_values = self._size_attribute()
-        for product in Product.objects.select_related("category").prefetch_related("variants"):
+        for product in Product.objects.select_related("category").prefetch_related(
+            "variants"
+        ):
             key = product.slug.split("-", 1)[1] if "-" in product.slug else product.slug
             content = PRODUCTS.get(key)
             if content is None:
@@ -901,7 +1183,9 @@ class Command(BaseCommand):
             product.brand = self.brands[brand]
             product.short_description = short
             product.description = description
-            product.search_keywords = f"{self.brands[brand].name} {product.category.name}".lower()
+            product.search_keywords = (
+                f"{self.brands[brand].name} {product.category.name}".lower()
+            )
             product.maximum_quantity = Decimal("5.000")
             if product.seller_id != seller["user"].id:
                 product.seller = seller["user"]
@@ -915,13 +1199,18 @@ class Command(BaseCommand):
                 CategoryAttribute.objects.get_or_create(
                     category=product.category,
                     attribute=attribute,
-                    defaults={"show_in_specifications": True, "sort_order": 10 + spec_order},
+                    defaults={
+                        "show_in_specifications": True,
+                        "sort_order": 10 + spec_order,
+                    },
                 )
                 ProductAttributeValue.objects.update_or_create(
                     product=product, attribute=attribute, defaults={"value": value}
                 )
 
-            default_variant = product.variants.order_by("-is_default", "created_at").first()
+            default_variant = product.variants.order_by(
+                "-is_default", "created_at"
+            ).first()
             default_variant.weight = Decimal(weight)
             default_variant.save(update_fields=("weight", "updated_at"))
             self._stock(default_variant, seller["warehouse"], key)
@@ -1007,9 +1296,30 @@ class Command(BaseCommand):
             },
         )
         coupons = [
-            ("WELCOME10", "10% off your first order", DiscountType.PERCENTAGE, "10.00", "499.00", "300.00"),
-            ("FESTIVE500", "₹500 off festive orders above ₹4,999", DiscountType.FIXED, "500.00", "4999.00", None),
-            ("FREESHIP", "₹99 off shipping on orders above ₹999", DiscountType.FIXED, "99.00", "999.00", None),
+            (
+                "WELCOME10",
+                "10% off your first order",
+                DiscountType.PERCENTAGE,
+                "10.00",
+                "499.00",
+                "300.00",
+            ),
+            (
+                "FESTIVE500",
+                "₹500 off festive orders above ₹4,999",
+                DiscountType.FIXED,
+                "500.00",
+                "4999.00",
+                None,
+            ),
+            (
+                "FREESHIP",
+                "₹99 off shipping on orders above ₹999",
+                DiscountType.FIXED,
+                "99.00",
+                "999.00",
+                None,
+            ),
         ]
         for code, name, kind, value, minimum, cap in coupons:
             Coupon.objects.update_or_create(
@@ -1027,15 +1337,62 @@ class Command(BaseCommand):
 
     def seed_homepage(self):
         sections = [
-            ("demo-categories", "category_grid", "Shop by category", "", "grid", {}, 6, 15),
-            ("demo-new-arrivals", "new_arrivals", "New this week", "", "carousel", {"ordering": "-created_at"}, 8, 30),
-            ("demo-electronics", "product_carousel", "Desk & audio upgrades", "Electronics", "carousel", {"category_slug": "electronics"}, 8, 40),
+            (
+                "demo-categories",
+                "category_grid",
+                "Shop by category",
+                "",
+                "grid",
+                {},
+                6,
+                15,
+            ),
+            (
+                "demo-new-arrivals",
+                "new_arrivals",
+                "New this week",
+                "",
+                "carousel",
+                {"ordering": "-created_at"},
+                8,
+                30,
+            ),
+            (
+                "demo-electronics",
+                "product_carousel",
+                "Desk & audio upgrades",
+                "Electronics",
+                "carousel",
+                {"category_slug": "electronics"},
+                8,
+                40,
+            ),
             ("demo-brands", "top_brands", "Brands people love", "", "grid", {}, 8, 50),
-            ("demo-home", "product_grid", "Make home feel calmer", "Home", "grid", {"category_slug": "home"}, 8, 60),
-            ("demo-fitness", "best_sellers", "Fitness best sellers", "Sports", "carousel", {"category_slug": "sports"}, 8, 70),
+            (
+                "demo-home",
+                "product_grid",
+                "Make home feel calmer",
+                "Home",
+                "grid",
+                {"category_slug": "home"},
+                8,
+                60,
+            ),
+            (
+                "demo-fitness",
+                "best_sellers",
+                "Fitness best sellers",
+                "Sports",
+                "carousel",
+                {"category_slug": "sports"},
+                8,
+                70,
+            ),
         ]
         for key, kind, title, subtitle, layout, source, limit, order in sections:
-            existing = HomepageSection.objects.filter(configuration__seed_key=key).first()
+            existing = HomepageSection.objects.filter(
+                configuration__seed_key=key
+            ).first()
             values = {
                 "section_type": kind,
                 "title": title,
@@ -1143,21 +1500,31 @@ class Command(BaseCommand):
             if index < start:
                 continue
             customer = self.customers[index % len(self.customers)]
-            picks = self.rng.choices(variants, weights=weights, k=self.rng.choice((1, 1, 2, 2, 3)))
+            picks = self.rng.choices(
+                variants, weights=weights, k=self.rng.choice((1, 1, 2, 2, 3))
+            )
             unique = {variant.id: variant for variant in picks}.values()
             order = self._place_order(customer, list(unique), index)
             if order is None:
                 continue
             # Older orders are delivered; in-flight orders are recent.
             if target == "delivered":
-                placed_at = self.now - timedelta(days=self.rng.randint(8, 88), hours=self.rng.randint(0, 23))
+                placed_at = self.now - timedelta(
+                    days=self.rng.randint(8, 88), hours=self.rng.randint(0, 23)
+                )
             elif target == "cancelled":
-                placed_at = self.now - timedelta(days=self.rng.randint(2, 60), hours=self.rng.randint(0, 23))
+                placed_at = self.now - timedelta(
+                    days=self.rng.randint(2, 60), hours=self.rng.randint(0, 23)
+                )
             else:
-                placed_at = self.now - timedelta(days=self.rng.randint(0, 4), hours=self.rng.randint(1, 20))
+                placed_at = self.now - timedelta(
+                    days=self.rng.randint(0, 4), hours=self.rng.randint(1, 20)
+                )
             self._advance(order, target, customer, placed_at)
             self.created_orders.append((order, target, placed_at))
-            self.stdout.write(f"  order {index + 1:>3}/{count} {order.order_number} -> {target}")
+            self.stdout.write(
+                f"  order {index + 1:>3}/{count} {order.order_number} -> {target}"
+            )
 
         self.seed_reviews_and_returns()
 
@@ -1173,7 +1540,9 @@ class Command(BaseCommand):
         cart.items.all().delete()
         for variant in variants:
             CartItem.objects.create(
-                cart=cart, variant=variant, quantity=Decimal(self.rng.choice((1, 1, 1, 2)))
+                cart=cart,
+                variant=variant,
+                quantity=Decimal(self.rng.choice((1, 1, 1, 2))),
             )
         address = Address.objects.filter(user=customer).order_by("-is_default").first()
         client = self._client(customer)
@@ -1201,7 +1570,15 @@ class Command(BaseCommand):
         if target == "cancelled":
             self._client(customer).post(
                 f"/api/v1/orders/{order.id}/cancel/",
-                {"reason": self.rng.choice(["Ordered by mistake", "Found a better price", "Delivery date too late"])},
+                {
+                    "reason": self.rng.choice(
+                        [
+                            "Ordered by mistake",
+                            "Found a better price",
+                            "Delivery date too late",
+                        ]
+                    )
+                },
                 format="json",
             )
             self._retime(order, placed_at, cancelled=True)
@@ -1227,7 +1604,11 @@ class Command(BaseCommand):
                 seller_order_id=seller_order.id,
                 idempotency_key=f"demo-shipment-{seller_order.id}",
             )
-            shipment = Shipment.objects.filter(seller_order=seller_order).order_by("-created_at").first()
+            shipment = (
+                Shipment.objects.filter(seller_order=seller_order)
+                .order_by("-created_at")
+                .first()
+            )
             if shipment is None:
                 continue
             for step_index, status in enumerate(steps[:stop]):
@@ -1236,7 +1617,12 @@ class Command(BaseCommand):
                     status=status,
                     occurred_at=timezone.now(),
                     provider_event_id=f"demo-{shipment.id}-{status}",
-                    location=[seller_order.seller.first_name + "'s hub", "Regional sort centre", "Local delivery hub", "Customer doorstep"][step_index],
+                    location=[
+                        seller_order.seller.first_name + "'s hub",
+                        "Regional sort centre",
+                        "Local delivery hub",
+                        "Customer doorstep",
+                    ][step_index],
                     description={
                         "picked_up": "Shipment picked up from seller",
                         "in_transit": "In transit to destination city",
@@ -1264,23 +1650,34 @@ class Command(BaseCommand):
 
     def _retime(self, order, placed_at, cancelled=False):
         """Rewrite auto timestamps so the order history looks naturally aged."""
-        history = list(OrderStatusHistory.objects.filter(order=order).order_by("created_at"))
+        history = list(
+            OrderStatusHistory.objects.filter(order=order).order_by("created_at")
+        )
         for event in history:
             moment = self._step_time(placed_at, event.status)
             if event.status in {"pending", "payment_pending"}:
                 moment = placed_at
             OrderStatusHistory.objects.filter(pk=event.pk).update(created_at=moment)
-        last = max([self._step_time(placed_at, e.status) for e in history] or [placed_at])
+        last = max(
+            [self._step_time(placed_at, e.status) for e in history] or [placed_at]
+        )
         Order.objects.filter(pk=order.pk).update(placed_at=placed_at, updated_at=last)
-        SellerOrder.objects.filter(order=order).update(created_at=placed_at, updated_at=last)
+        SellerOrder.objects.filter(order=order).update(
+            created_at=placed_at, updated_at=last
+        )
         OrderItem.objects.filter(seller_order__order=order).update(created_at=placed_at)
         for shipment in Shipment.objects.filter(seller_order__order=order):
-            updates = {"created_at": self._step_time(placed_at, "ready_for_pickup"), "updated_at": last}
+            updates = {
+                "created_at": self._step_time(placed_at, "ready_for_pickup"),
+                "updated_at": last,
+            }
             if shipment.delivered_at:
                 updates["delivered_at"] = self._step_time(placed_at, "delivered")
             updates["estimated_delivery_at"] = placed_at + timedelta(days=4)
             Shipment.objects.filter(pk=shipment.pk).update(**updates)
-        for event in ShipmentTrackingEvent.objects.filter(shipment__seller_order__order=order):
+        for event in ShipmentTrackingEvent.objects.filter(
+            shipment__seller_order__order=order
+        ):
             moment = self._step_time(placed_at, event.status)
             ShipmentTrackingEvent.objects.filter(pk=event.pk).update(
                 occurred_at=moment, created_at=moment
@@ -1290,7 +1687,9 @@ class Command(BaseCommand):
         ).update(last_tracking_event_at=last, last_tracking_sync_at=last)
 
     def seed_reviews_and_returns(self):
-        delivered = [(o, at) for o, target, at in self.created_orders if target == "delivered"]
+        delivered = [
+            (o, at) for o, target, at in self.created_orders if target == "delivered"
+        ]
         self.rng.shuffle(delivered)
         returns_made = 0
         for order, placed_at in delivered:
@@ -1304,9 +1703,9 @@ class Command(BaseCommand):
                     continue
                 rating = self.rng.choices((5, 4, 3, 2), weights=(55, 30, 11, 4))[0]
                 used = set(
-                    ProductReview.objects.filter(product_id=item.product_id).values_list(
-                        "title", flat=True
-                    )
+                    ProductReview.objects.filter(
+                        product_id=item.product_id
+                    ).values_list("title", flat=True)
                 )
                 options = [t for t in REVIEW_TEMPLATES[rating] if t[0] not in used]
                 if not options:
@@ -1314,14 +1713,22 @@ class Command(BaseCommand):
                 title, body = self.rng.choice(options)
                 response = client.post(
                     "/api/v1/engagement/mine/product-reviews/",
-                    {"order_item": str(item.id), "rating": rating, "title": title, "body": body},
+                    {
+                        "order_item": str(item.id),
+                        "rating": rating,
+                        "title": title,
+                        "body": body,
+                    },
                     format="json",
                 )
                 if response.status_code in (200, 201):
-                    ProductReview.objects.filter(pk=response.json()["data"]["id"]).update(
+                    ProductReview.objects.filter(
+                        pk=response.json()["data"]["id"]
+                    ).update(
                         status=ModerationStatus.APPROVED,
                         moderated_at=delivered_at + timedelta(days=3),
-                        created_at=delivered_at + timedelta(days=self.rng.randint(1, 6)),
+                        created_at=delivered_at
+                        + timedelta(days=self.rng.randint(1, 6)),
                     )
             for seller_order in order.seller_orders.all():
                 if self.rng.random() > 0.45:
@@ -1336,9 +1743,12 @@ class Command(BaseCommand):
                     format="json",
                 )
                 if response.status_code in (200, 201):
-                    SellerReview.objects.filter(pk=response.json()["data"]["id"]).update(
+                    SellerReview.objects.filter(
+                        pk=response.json()["data"]["id"]
+                    ).update(
                         status=ModerationStatus.APPROVED,
-                        created_at=delivered_at + timedelta(days=self.rng.randint(1, 5)),
+                        created_at=delivered_at
+                        + timedelta(days=self.rng.randint(1, 5)),
                     )
 
             # A couple of recent deliveries become return requests.
@@ -1349,17 +1759,27 @@ class Command(BaseCommand):
                         "/api/v1/returns/",
                         {
                             "seller_order": str(seller_order.id),
-                            "resolution": "refund" if returns_made % 2 == 0 else "replacement",
-                            "reason": ["Size does not fit", "Received a damaged item", "Not as described"][returns_made],
+                            "resolution": "refund"
+                            if returns_made % 2 == 0
+                            else "replacement",
+                            "reason": [
+                                "Size does not fit",
+                                "Received a damaged item",
+                                "Not as described",
+                            ][returns_made],
                             "customer_note": "Packaging was intact; product itself has the issue.",
                             "idempotency_key": f"demo-return-{seller_order.id}",
-                            "items": [{"order_item": str(item.id), "quantity": "1.000"}],
+                            "items": [
+                                {"order_item": str(item.id), "quantity": "1.000"}
+                            ],
                         },
                         format="json",
                     )
                     if response.status_code in (200, 201):
                         requested = delivered_at + timedelta(days=2)
-                        ReturnRequest.objects.filter(pk=response.json()["data"]["id"]).update(requested_at=requested)
+                        ReturnRequest.objects.filter(
+                            pk=response.json()["data"]["id"]
+                        ).update(requested_at=requested)
                         ReturnStatusHistory.objects.filter(
                             return_request_id=response.json()["data"]["id"]
                         ).update(created_at=requested)
@@ -1400,11 +1820,16 @@ class Command(BaseCommand):
                     subject=f"Order {order.order_number} {status_label}",
                     defaults={
                         "template": order_template,
-                        "context": {"order_number": order.order_number, "status": status_label},
+                        "context": {
+                            "order_number": order.order_number,
+                            "status": status_label,
+                        },
                         "body": f"Your order is now {status_label}. Track it any time from Orders.",
                         "status": Notification.Status.SENT,
                         "sent_at": order.updated_at,
-                        "read_at": order.updated_at if self.rng.random() < 0.5 else None,
+                        "read_at": order.updated_at
+                        if self.rng.random() < 0.5
+                        else None,
                     },
                 )
             Notification.objects.get_or_create(
@@ -1425,7 +1850,11 @@ class Command(BaseCommand):
             order = Order.objects.filter(user=customer).order_by("-placed_at").first()
             response = self._client(customer).post(
                 "/api/v1/engagement/support/tickets/",
-                {"subject": subject, "order": str(order.id) if order else None, "message": message},
+                {
+                    "subject": subject,
+                    "order": str(order.id) if order else None,
+                    "message": message,
+                },
                 format="json",
             )
             if response.status_code in (200, 201) and index % 2 == 1:
@@ -1442,10 +1871,16 @@ class Command(BaseCommand):
     def summary(self):
         demo = f"@{DEMO_DOMAIN}"
         rows = [
-            ("Sellers (approved)", SellerProfile.objects.filter(kyc_status="approved").count()),
+            (
+                "Sellers (approved)",
+                SellerProfile.objects.filter(kyc_status="approved").count(),
+            ),
             ("Customers", len(self.customers)),
             ("Brands", Brand.objects.count()),
-            ("Products / variants", f"{Product.objects.count()} / {ProductVariant.objects.count()}"),
+            (
+                "Products / variants",
+                f"{Product.objects.count()} / {ProductVariant.objects.count()}",
+            ),
             ("Orders", Order.objects.count()),
             ("Shipments", Shipment.objects.count()),
             ("Product reviews", ProductReview.objects.count()),

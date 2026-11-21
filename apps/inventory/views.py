@@ -50,7 +50,6 @@ def _uuid_query_param(request, name):
         raise ValidationError({name: "Must be a valid UUID."}) from error
 
 
-
 class SuccessEnvelopeMixin:
     pagination_class = CataloguePageNumberPagination
 

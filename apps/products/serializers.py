@@ -507,6 +507,7 @@ class PublicProductDetailSerializer(ProductDetailSerializer):
     @extend_schema_field(serializers.IntegerField())
     def get_rating_count(self, product):
         return getattr(product, "rating_count", 0) or 0
+
     specifications = ProductSpecificationSerializer(
         source="public_specifications",
         many=True,

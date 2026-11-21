@@ -29,9 +29,7 @@ def place_order(setup, django_capture_on_commit_callbacks):
 
 
 def in_app(user, code):
-    return Notification.objects.filter(
-        user=user, template__code=code, channel="in_app"
-    )
+    return Notification.objects.filter(user=user, template__code=code, channel="in_app")
 
 
 def record(order, status, django_capture_on_commit_callbacks, seller_order=None):

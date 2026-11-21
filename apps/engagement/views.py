@@ -88,9 +88,11 @@ def _uuid_filter(request, name):
 class PublicProductReviewViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
     permission_classes = (AllowAny,)
     serializer_class = PublicProductReviewSerializer
-    queryset = ProductReview.objects.filter(
-        status=ModerationStatus.APPROVED
-    ).select_related("customer").prefetch_related("media")
+    queryset = (
+        ProductReview.objects.filter(status=ModerationStatus.APPROVED)
+        .select_related("customer")
+        .prefetch_related("media")
+    )
 
     def get_queryset(self):
         queryset = super().get_queryset().order_by("-created_at", "id")

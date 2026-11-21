@@ -64,9 +64,7 @@ def _order_context(order, **extra):
 
 def notify_status(history_id):
     history = (
-        OrderStatusHistory.objects.select_related(
-            "order__user", "seller_order__seller"
-        )
+        OrderStatusHistory.objects.select_related("order__user", "seller_order__seller")
         .filter(pk=history_id)
         .first()
     )

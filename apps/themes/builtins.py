@@ -175,8 +175,7 @@ BUILTIN_THEMES = (
             "radius": {"card": "18px", "button": "12px", "input": "12px"},
             "shadows": {
                 "card": (
-                    "0 1px 2px rgb(17 17 24 / 0.04), "
-                    "0 4px 18px rgb(17 17 24 / 0.05)"
+                    "0 1px 2px rgb(17 17 24 / 0.04), 0 4px 18px rgb(17 17 24 / 0.05)"
                 ),
                 "floating": "0 18px 48px rgb(17 17 24 / 0.14)",
             },
