@@ -16,10 +16,11 @@ from apps.payments.services.processor import PaymentError, create_refund
 from apps.shipping.models import Shipment
 from apps.shipping.providers.base import ShipmentRequest, ShippingRequest
 from apps.shipping.providers.registry import registry
+from apps.shipping.services.labels import save_label
+from apps.shipping.services.packages import customs_for_items, package_snapshot
 from apps.shipping.services.provider_selector import (
     _candidate_providers,
     _capability_error,
-    _normalized_destination,
 )
 
 from .models import (
@@ -269,12 +270,23 @@ def _shipping_inputs(return_request):
                 name
             )
             if value:
-                target.append(Decimal(value))
+                target.append(
+                    Decimal(value) * returned.quantity
+                    if name == "height"
+                    else Decimal(value)
+                )
         payload.append(
             {
                 "order_item_id": str(item.id),
                 "sku": snapshot.get("sku", ""),
                 "quantity": str(returned.quantity),
+                "name": item.product_snapshot.get("name", ""),
+                "unit_price": str(item.unit_price),
+                "weight": str(item_weight),
+                "hs_code": snapshot.get("hs_code", "")
+                or getattr(variant, "hs_code", ""),
+                "country_of_origin": snapshot.get("country_of_origin", "")
+                or getattr(variant, "country_of_origin", ""),
             }
         )
     return weight, lengths, widths, heights, tuple(payload)
@@ -304,7 +316,7 @@ def create_reverse_pickup(*, return_request, actor, idempotency_key):
     )
     suborder = return_request.seller_order
     weight, lengths, widths, heights, items = _shipping_inputs(return_request)
-    origin = _normalized_destination(return_request.order.address_snapshot)
+    origin = dict(return_request.order.address_snapshot)
     declared_value = return_request.items.aggregate(total=Sum("refund_amount"))["total"]
     rate_request = ShippingRequest(
         warehouse=suborder.warehouse,
@@ -312,7 +324,7 @@ def create_reverse_pickup(*, return_request, actor, idempotency_key):
         weight=weight,
         length=max(lengths) if lengths else None,
         width=max(widths) if widths else None,
-        height=max(heights) if heights else None,
+        height=sum(heights) if heights else None,
         declared_value=declared_value,
         reverse=True,
     )
@@ -334,6 +346,8 @@ def create_reverse_pickup(*, return_request, actor, idempotency_key):
             if not adapter.check_health(provider):
                 raise ReturnUnavailable("health_check_failed")
             rate = adapter.get_rate(provider, rate_request)
+            if rate.currency.upper() != return_request.order.currency.upper():
+                raise ReturnUnavailable("shipping_currency_mismatch")
             if not rate.serviceable or rate.rate is None:
                 raise ReturnUnavailable(rate.error_code or "not_serviceable")
             created = adapter.create_shipment(
@@ -347,6 +361,20 @@ def create_reverse_pickup(*, return_request, actor, idempotency_key):
                     items=items,
                     declared_value=declared_value,
                     reverse=True,
+                    packages=(
+                        package_snapshot(
+                            weight,
+                            max(lengths) if lengths else None,
+                            max(widths) if widths else None,
+                            sum(heights) if heights else None,
+                        ),
+                    ),
+                    customs=customs_for_items(
+                        items,
+                        origin,
+                        _warehouse_destination(suborder.warehouse),
+                        return_request.order.currency,
+                    ),
                 ),
             )
             if not created.provider_shipment_id or not created.tracking_number:
@@ -366,10 +394,12 @@ def create_reverse_pickup(*, return_request, actor, idempotency_key):
             )
             continue
         pickup.provider = provider
+        pickup.account = getattr(provider, "shipping_account", None)
         pickup.status = ReversePickup.Status.LABEL_READY
         pickup.provider_shipment_id = created.provider_shipment_id
         pickup.tracking_number = created.tracking_number
         pickup.label_url = created.label_url
+        save_label(created, reverse_pickup=pickup)
         pickup.label_format = created.label_format
         pickup.rate = rate.rate
         pickup.currency = rate.currency

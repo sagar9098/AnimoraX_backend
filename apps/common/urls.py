@@ -1,5 +1,10 @@
 from django.urls import path
 
+from .admin_dashboard import (
+    AdminDashboardView,
+    AdminOrderDetailView,
+    AdminOrderListView,
+)
 from .views import (
     HealthCheckView,
     MediaAssetDetailView,
@@ -13,6 +18,13 @@ from .views import (
 app_name = "common"
 
 urlpatterns = [
+    path("admin/dashboard/", AdminDashboardView.as_view(), name="admin-dashboard"),
+    path("admin/orders/", AdminOrderListView.as_view(), name="admin-orders"),
+    path(
+        "admin/orders/<uuid:pk>/",
+        AdminOrderDetailView.as_view(),
+        name="admin-order-detail",
+    ),
     path("health/", HealthCheckView.as_view(), name="health"),
     path("health/ready/", ReadinessCheckView.as_view(), name="readiness"),
     path("uploads/", MediaIntentView.as_view(), name="media-intent"),

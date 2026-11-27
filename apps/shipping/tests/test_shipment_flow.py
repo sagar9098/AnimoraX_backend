@@ -149,7 +149,11 @@ def test_each_seller_order_gets_idempotent_separate_shipment(shipment_setup):
     assert second.status_code == 201, second.json()
     assert Shipment.objects.count() == 2
     assert first.json()["data"]["id"] == repeated.json()["data"]["id"]
-    assert first.json()["data"]["label_url"].endswith(".pdf")
+    label_url = first.json()["data"]["label_url"]
+    assert label_url.endswith("/download.pdf/")
+    label = first_client.get(label_url.replace("/api/backend/", "/api/v1/"))
+    assert label.status_code == 200
+    assert label.content.startswith(b"%PDF-")
     assert first.json()["data"]["tracking_number"].startswith("AXTRK")
     assert ShipmentTrackingEvent.objects.count() == 2
     assert not SellerOrder.objects.exclude(status=OrderStatus.READY_FOR_PICKUP).exists()

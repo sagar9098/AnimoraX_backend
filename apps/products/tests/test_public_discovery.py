@@ -197,6 +197,9 @@ def test_stock_filter_and_minimum_price_ordering(discovery_catalogue):
     second = str(discovery_catalogue["second"].id)
 
     assert result_ids(client.get("/api/v1/products/?in_stock=true")) == [first]
+    assert result_ids(
+        client.get("/api/v1/products/?in_stock=true&ordering=-created_at&page=1")
+    ) == [first]
     assert result_ids(client.get("/api/v1/products/?in_stock=false")) == [second]
     assert result_ids(client.get("/api/v1/products/?ordering=minimum_price")) == [
         second,
@@ -209,6 +212,12 @@ def test_stock_filter_and_minimum_price_ordering(discovery_catalogue):
         first,
         second,
     }
+    assert result_ids(client.get("/api/v1/products/?in_stock=false")) == []
+    variant = discovery_catalogue["second_variant"]
+    variant.is_active = False
+    variant.save(update_fields=("is_active",))
+    assert result_ids(client.get("/api/v1/products/?in_stock=true")) == [first]
+    assert result_ids(client.get("/api/v1/products/?in_stock=false")) == [second]
 
 
 def test_public_variant_reports_derived_stock(discovery_catalogue):

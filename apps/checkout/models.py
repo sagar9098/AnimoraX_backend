@@ -134,6 +134,7 @@ class CheckoutQuote(models.Model):
 
 
 class CheckoutSellerQuote(models.Model):
+    shipping_options = models.JSONField(default=list, blank=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     checkout_quote = models.ForeignKey(
         CheckoutQuote,

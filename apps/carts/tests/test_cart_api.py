@@ -11,7 +11,7 @@ from apps.accounts.roles import CUSTOMER_ROLE
 from apps.carts.models import Cart, CartItem
 from apps.catalogue.models import Category, TaxCategory, Unit
 from apps.inventory.models import Inventory, Warehouse
-from apps.products.models import Product, ProductVariant
+from apps.products.models import Product, ProductImage, ProductVariant
 from apps.promotions.models import Coupon, DiscountType, Promotion
 
 pytestmark = pytest.mark.django_db
@@ -96,6 +96,37 @@ def create_guest(client):
 
 def cart_headers(token):
     return {"HTTP_X_CART_TOKEN": token}
+
+
+def test_cart_provides_variant_image_and_quantity_rules_for_compact_controls(
+    cart_setup,
+):
+    variant = cart_setup["variant"]
+    ProductImage.objects.create(
+        product=variant.product,
+        image_url="https://images.example.com/product.jpg",
+        is_primary=True,
+    )
+    ProductImage.objects.create(
+        product=variant.product,
+        variant=variant,
+        image_url="https://images.example.com/variant.jpg",
+    )
+    client = APIClient()
+    token = create_guest(client)
+    added = client.post(
+        "/api/v1/cart/items/",
+        {"variant": str(variant.id), "quantity": "0.500"},
+        format="json",
+        **cart_headers(token),
+    )
+    assert added.status_code == 201
+    summary = client.get("/api/v1/cart/", **cart_headers(token))
+    item = summary.json()["data"]["items"][0]
+    assert item["image_url"] == "https://images.example.com/variant.jpg"
+    assert item["minimum_quantity"] == "0.500"
+    assert item["quantity_step"] == "0.250"
+    assert item["maximum_quantity"] == "20.000"
 
 
 def test_guest_token_is_opaque_private_and_prices_are_backend_owned(cart_setup):

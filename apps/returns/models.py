@@ -152,6 +152,10 @@ class ReturnStatusHistory(models.Model):
 
 
 class ReversePickup(models.Model):
+    account = models.ForeignKey(
+        "shipping.ShippingAccount", on_delete=models.PROTECT, null=True, blank=True
+    )
+
     class Status(models.TextChoices):
         CREATING = "creating", "Creating"
         LABEL_READY = "label_ready", "Label ready"

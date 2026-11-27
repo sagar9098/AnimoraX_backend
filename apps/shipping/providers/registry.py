@@ -1,8 +1,17 @@
 from .configured_http import (
+    AustraliaPostShippingAdapter,
+    CanadaPostShippingAdapter,
     ConfiguredHTTPShippingAdapter,
     DelhiveryShippingAdapter,
+    DHLExpressShippingAdapter,
     DTDCShippingAdapter,
+    EasyPostShippingAdapter,
+    EasyshipShippingAdapter,
+    RoyalMailShippingAdapter,
+    SendcloudShippingAdapter,
+    ShippoShippingAdapter,
     ShiprocketShippingAdapter,
+    USPSShippingAdapter,
     XpressBeesShippingAdapter,
 )
 from .manual import ManualShippingAdapter
@@ -29,3 +38,12 @@ registry.register("delhivery", DelhiveryShippingAdapter())
 registry.register("shiprocket", ShiprocketShippingAdapter())
 registry.register("dtdc", DTDCShippingAdapter())
 registry.register("xpressbees", XpressBeesShippingAdapter())
+registry.register("dhl_express", DHLExpressShippingAdapter())
+registry.register("australia_post", AustraliaPostShippingAdapter())
+registry.register("canada_post", CanadaPostShippingAdapter())
+registry.register("usps", USPSShippingAdapter())
+registry.register("royal_mail", RoyalMailShippingAdapter())
+registry.register("easyship", EasyshipShippingAdapter())
+registry.register("shippo", ShippoShippingAdapter())
+registry.register("easypost", EasyPostShippingAdapter())
+registry.register("sendcloud", SendcloudShippingAdapter())

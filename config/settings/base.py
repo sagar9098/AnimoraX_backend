@@ -110,7 +110,7 @@ def database_config():
             "NAME": os.getenv("DB_NAME") or BASE_DIR / "db.sqlite3",
         }
 
-    return {
+    configuration = {
         "ENGINE": engine,
         "NAME": os.getenv("DB_NAME", ""),
         "USER": os.getenv("DB_USER", ""),
@@ -119,6 +119,19 @@ def database_config():
         "PORT": os.getenv("DB_PORT", ""),
         "CONN_MAX_AGE": 60,
     }
+    if engine in {"django.db.backends.mysql", "config.db.backends.mysql"}:
+        configuration["ENGINE"] = "config.db.backends.mysql"
+        configuration["PORT"] = os.getenv("DB_PORT", "3306")
+        configuration["OPTIONS"] = {
+            "charset": "utf8mb4",
+            "isolation_level": "read committed",
+            "init_command": (
+                "SET sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,"
+                "NO_ENGINE_SUBSTITUTION,ONLY_FULL_GROUP_BY', "
+                "default_storage_engine=INNODB"
+            ),
+        }
+    return configuration
 
 
 DATABASES = {"default": database_config()}

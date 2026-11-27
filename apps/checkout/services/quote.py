@@ -10,9 +10,9 @@ from apps.carts.models import Cart
 from apps.carts.services.cart import CartError, validate_variant
 from apps.carts.services.pricing import CouponInvalid, calculate_cart_total, money
 from apps.inventory.models import Inventory, Warehouse
+from apps.shipping.services.options import checkout_shipping_options
 from apps.shipping.services.provider_selector import (
     NoShippingProviderAvailable,
-    select_shipping_quote,
 )
 
 from ..models import CheckoutQuote, CheckoutSellerQuote
@@ -111,13 +111,13 @@ def _shipping_dimensions(items):
         if variant.width:
             widths.append(variant.width)
         if variant.height:
-            heights.append(variant.height)
+            heights.append(variant.height * item.quantity)
     return {
         "requires_shipping": requires_shipping,
         "weight": weight,
         "length": max(lengths) if lengths else None,
         "width": max(widths) if widths else None,
-        "height": max(heights) if heights else None,
+        "height": sum(heights) if heights else None,
     }
 
 
@@ -127,6 +127,7 @@ def create_checkout_quote(
     cart,
     address,
     payment_method,
+    shipping_choices=None,
 ):
     if cart.user_id != user.id or cart.status != Cart.Status.ACTIVE:
         raise CheckoutOwnershipError("Use your active customer cart.")
@@ -161,6 +162,21 @@ def create_checkout_quote(
     for seller, seller_items in items_by_seller.items():
         warehouse = _warehouse_for_items(seller, seller_items)
         dimensions = _shipping_dimensions(seller_items)
+        if warehouse.country_code.upper() != address.country_code.upper():
+            for item in seller_items:
+                if item.variant.requires_shipping and (
+                    not item.variant.hs_code
+                    or not item.variant.country_of_origin
+                    or any(
+                        getattr(item.variant, dimension) is None
+                        or getattr(item.variant, dimension) <= 0
+                        for dimension in ("length", "width", "height")
+                    )
+                ):
+                    raise CheckoutUnavailable(
+                        f"Variant {item.variant.sku} needs customs information "
+                        "and package dimensions for international delivery."
+                    )
         seller_lines = [line_by_item[item.id] for item in seller_items]
         merchandise = money(sum(line["subtotal"] for line in seller_lines))
         discounts = money(
@@ -171,10 +187,11 @@ def create_checkout_quote(
         )
         tax = money(sum(line["tax"] for line in seller_lines))
         shipping_quote = None
+        shipping_options = []
         shipping_amount = Decimal("0.00")
         if dimensions["requires_shipping"]:
             try:
-                shipping_quote = select_shipping_quote(
+                shipping_quote, shipping_options = checkout_shipping_options(
                     warehouse=warehouse,
                     destination=address.snapshot(),
                     weight=dimensions["weight"],
@@ -183,18 +200,23 @@ def create_checkout_quote(
                     height=dimensions["height"],
                     declared_value=merchandise - discounts,
                     cod=payment_method == "cod",
+                    currency=pricing["currency"],
+                    choice=(shipping_choices or {}).get(str(seller.id), ""),
                 )
             except NoShippingProviderAvailable as error:
                 raise CheckoutUnavailable(
                     f"No shipping option is available for seller {seller.id}."
                 ) from error
             shipping_amount = money(shipping_quote.rate)
+            if shipping_quote.currency.upper() != pricing["currency"].upper():
+                raise CheckoutUnavailable("Shipping currency does not match the cart.")
         shipping_total += shipping_amount
         seller_data.append(
             {
                 "seller": seller,
                 "warehouse": warehouse,
                 "shipping_quote": shipping_quote,
+                "shipping_options": shipping_options,
                 "merchandise_subtotal": merchandise,
                 "discount_total": discounts,
                 "tax_total": tax,

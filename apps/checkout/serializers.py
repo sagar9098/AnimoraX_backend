@@ -39,6 +39,13 @@ class AddressSerializer(serializers.ModelSerializer):
 
 
 class CheckoutSellerQuoteSerializer(serializers.ModelSerializer):
+    shipping_choice = serializers.SerializerMethodField()
+
+    def get_shipping_choice(self, obj):
+        if not obj.shipping_quote_id:
+            return ""
+        return str(obj.shipping_quote.method_id or obj.shipping_quote.provider_id)
+
     seller_email = serializers.EmailField(source="seller.email", read_only=True)
     shipping_quote_id = serializers.UUIDField(
         source="shipping_quote.id",
@@ -64,6 +71,8 @@ class CheckoutSellerQuoteSerializer(serializers.ModelSerializer):
             "seller_email",
             "warehouse",
             "shipping_quote_id",
+            "shipping_options",
+            "shipping_choice",
             "provider_code",
             "estimated_days",
             "merchandise_subtotal",
@@ -101,6 +110,9 @@ class CheckoutQuoteSerializer(serializers.ModelSerializer):
 
 
 class CheckoutQuoteRequestSerializer(serializers.Serializer):
+    shipping_choices = serializers.DictField(
+        child=serializers.CharField(max_length=64), required=False, default=dict
+    )
     address = serializers.PrimaryKeyRelatedField(queryset=Address.objects.all())
     payment_method = serializers.ChoiceField(choices=("online", "cod"))
 

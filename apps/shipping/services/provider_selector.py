@@ -16,6 +16,9 @@ from apps.shipping.models import (
 from apps.shipping.providers.base import ShippingRequest
 from apps.shipping.providers.registry import registry
 
+from .accounts import bind_account
+from .packages import package_snapshot
+
 
 class NoShippingProviderAvailable(Exception):
     pass
@@ -87,14 +90,44 @@ def _candidate_providers(request):
         ordered.append((provider, "priority_fallback"))
 
     seen = set()
-    return [
+    candidates = [
         (provider, reason)
         for provider, reason in ordered
         if not (provider.id in seen or seen.add(provider.id))
     ]
+    resolved = []
+    for provider, reason in candidates:
+        try:
+            resolved.append(
+                (bind_account(provider, request.warehouse.seller_id), reason)
+            )
+        except Exception as error:
+            if getattr(error, "code", "") != "shipping_account_unavailable":
+                raise
+    return resolved
 
 
 def _capability_error(provider, request):
+    # Enforce configured service areas for HTTP carriers as well as manual ones.
+    areas = provider.service_areas.filter(is_active=True)
+    if areas.exists():
+        matching = areas.filter(
+            country_code__iexact=request.destination.get("country_code", "")
+        )
+        if not any(
+            all(
+                not getattr(area, key)
+                or getattr(area, key).casefold()
+                == request.destination.get(key, "").casefold()
+                for key in ("state", "city", "postal_code")
+            )
+            and request.weight >= area.minimum_weight
+            and (area.maximum_weight is None or request.weight <= area.maximum_weight)
+            and (not request.cod or area.supports_cod)
+            and (not request.reverse or area.supports_reverse_pickup)
+            for area in matching
+        ):
+            return "outside_service_area"
     if request.cod and not provider.supports_cod:
         return "cod_unsupported"
     if request.reverse and not provider.supports_reverse_pickup:
@@ -156,8 +189,12 @@ def select_shipping_quote(
     cod=False,
     reverse=False,
     adapter_registry=registry,
+    currency=None,
+    provider_id=None,
+    service_code="",
 ):
     request = ShippingRequest(
+        service_code=service_code,
         warehouse=warehouse,
         destination=_normalized_destination(destination),
         weight=Decimal(weight),
@@ -180,6 +217,11 @@ def select_shipping_quote(
 
     def create_quote(provider, reason, result):
         return ShippingQuote.objects.create(
+            service_code=request.service_code,
+            account=getattr(provider, "shipping_account", None),
+            package_snapshot=package_snapshot(
+                request.weight, request.length, request.width, request.height
+            ),
             request_id=request_id,
             provider=provider,
             warehouse=warehouse,
@@ -195,6 +237,8 @@ def select_shipping_quote(
 
     with transaction.atomic():
         for provider, reason in _candidate_providers(request):
+            if provider_id is not None and str(provider.id) != str(provider_id):
+                continue
             started = time.monotonic()
             capability_error = _capability_error(provider, request)
             if capability_error:
@@ -269,7 +313,12 @@ def select_shipping_quote(
                     result=result,
                 )
                 continue
-            if result.rate is None or result.rate < 0:
+            if (
+                result.rate is None
+                or not result.rate.is_finite()
+                or result.rate < 0
+                or (currency and result.currency.upper() != currency.upper())
+            ):
                 _attempt(
                     request_id=request_id,
                     provider=provider,

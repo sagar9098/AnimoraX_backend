@@ -1,3 +1,5 @@
+import base64
+import binascii
 import json
 import os
 from datetime import UTC, datetime
@@ -87,19 +89,33 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
         return bool(response.get("healthy", True))
 
     def get_rate(self, provider, request):
+        from apps.shipping.services.packages import warehouse_address
+
         response = self._call(
             provider,
             "rate_endpoint",
             {
-                "origin_postal_code": request.warehouse.postal_code,
-                "destination": request.destination,
+                "origin_postal_code": request.destination.get("postal_code")
+                if request.reverse
+                else request.warehouse.postal_code,
+                "origin": request.destination
+                if request.reverse
+                else warehouse_address(request.warehouse),
+                "destination": warehouse_address(request.warehouse)
+                if request.reverse
+                else request.destination,
                 "weight": str(request.weight),
+                "service_code": request.service_code,
                 "length": str(request.length) if request.length else None,
                 "width": str(request.width) if request.width else None,
                 "height": str(request.height) if request.height else None,
                 "declared_value": str(request.declared_value),
                 "cod": request.cod,
                 "reverse": request.reverse,
+                "account_reference": str(
+                    getattr(provider, "shipping_account", "")
+                    and provider.shipping_account.id
+                ),
             },
         )
         serviceable_field = provider.configuration.get(
@@ -143,6 +159,9 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
                 },
                 "destination": request.destination,
                 "items": list(request.items),
+                "packages": list(request.packages),
+                "customs": request.customs or {},
+                "service_code": request.service_code,
                 "declared_value": str(request.declared_value),
                 "cod": request.cod,
                 "reverse": request.reverse,
@@ -168,6 +187,16 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
         except (KeyError, TypeError, ValueError) as error:
             raise ShippingProviderError("invalid_shipment_response") from error
         estimated = response.get("estimated_delivery_at")
+        content = b""
+        if response.get("label_base64"):
+            try:
+                if len(response["label_base64"]) > 14_000_000:
+                    raise ValueError
+                content = base64.b64decode(response["label_base64"], validate=True)
+                if not content.startswith(b"%PDF-"):
+                    raise ValueError
+            except (ValueError, TypeError, binascii.Error) as error:
+                raise ShippingProviderError("invalid_label_content") from error
         return ShipmentCreationResult(
             provider_shipment_id=provider_shipment_id,
             tracking_number=tracking_number,
@@ -175,6 +204,7 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
             label_url=str(response.get("label_url", "")),
             label_format=str(response.get("label_format", "pdf")),
             estimated_delivery_at=(self._datetime(estimated)),
+            label_content=content,
         )
 
     def cancel_shipment(self, provider, shipment):
@@ -223,3 +253,39 @@ class DTDCShippingAdapter(ConfiguredHTTPShippingAdapter):
 
 class XpressBeesShippingAdapter(ConfiguredHTTPShippingAdapter):
     pass
+
+
+class DHLExpressShippingAdapter(ConfiguredHTTPShippingAdapter):
+    """DHL Express through the configured shipping HTTP bridge contract."""
+
+
+class AustraliaPostShippingAdapter(ConfiguredHTTPShippingAdapter):
+    """Australia Post through the configured shipping HTTP bridge contract."""
+
+
+class CanadaPostShippingAdapter(ConfiguredHTTPShippingAdapter):
+    """Canada Post through the configured shipping HTTP bridge contract."""
+
+
+class USPSShippingAdapter(ConfiguredHTTPShippingAdapter):
+    """USPS through the configured shipping HTTP bridge contract."""
+
+
+class RoyalMailShippingAdapter(ConfiguredHTTPShippingAdapter):
+    """Royal Mail through the configured shipping HTTP bridge contract."""
+
+
+class EasyshipShippingAdapter(ConfiguredHTTPShippingAdapter):
+    """Easyship through the configured shipping HTTP bridge contract."""
+
+
+class ShippoShippingAdapter(ConfiguredHTTPShippingAdapter):
+    """Shippo through the configured shipping HTTP bridge contract."""
+
+
+class EasyPostShippingAdapter(ConfiguredHTTPShippingAdapter):
+    """EasyPost through the configured shipping HTTP bridge contract."""
+
+
+class SendcloudShippingAdapter(ConfiguredHTTPShippingAdapter):
+    """Sendcloud through the configured shipping HTTP bridge contract."""

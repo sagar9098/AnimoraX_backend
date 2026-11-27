@@ -43,6 +43,10 @@ class ValidatedShippingModelSerializer(serializers.ModelSerializer):
 class ShippingProviderSerializer(ValidatedShippingModelSerializer):
     class Meta:
         model = ShippingProvider
+        extra_kwargs = {
+            key: {"write_only": True}
+            for key in ("configuration", "credential_env_var", "webhook_secret_env_var")
+        }
         fields = (
             "id",
             "name",
@@ -220,6 +224,20 @@ class ShipmentTrackingEventSerializer(serializers.ModelSerializer):
 
 
 class ShipmentSerializer(serializers.ModelSerializer):
+    label_url = serializers.SerializerMethodField()
+    shipment_items = serializers.SerializerMethodField()
+
+    def get_label_url(self, obj):
+        label = obj.labels.order_by("-created_at").first()
+        return (
+            f"/api/backend/shipping/labels/{label.id}/download.pdf/"
+            if label
+            else obj.label_url
+        )
+
+    def get_shipment_items(self, obj):
+        return list(obj.shipment_items.values("order_item_id", "quantity", "snapshot"))
+
     provider_code = serializers.CharField(
         source="provider.code",
         read_only=True,
@@ -242,6 +260,9 @@ class ShipmentSerializer(serializers.ModelSerializer):
             "provider_shipment_id",
             "tracking_number",
             "provider_snapshot",
+            "package_snapshot",
+            "customs",
+            "shipment_items",
             "provider_rate",
             "selection_reason",
             "failure_code",

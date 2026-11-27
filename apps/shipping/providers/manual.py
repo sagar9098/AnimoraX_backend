@@ -77,11 +77,13 @@ class ManualShippingAdapter(BaseShippingProviderAdapter):
         if provider.configuration.get("fail_shipment_creation"):
             raise ShippingProviderError("shipment_creation_failed")
         suffix = request.internal_shipment_id.replace("-", "")[:24].upper()
+        from apps.shipping.services.labels import manual_label
+
         return ShipmentCreationResult(
             provider_shipment_id=f"{provider.code}-{suffix}",
             tracking_number=f"AXTRK{suffix}",
             status="label_ready",
-            label_url=(f"https://labels.animorax.local/{provider.code}/{suffix}.pdf"),
+            label_content=manual_label(provider, request, f"AXTRK{suffix}"),
             label_format="pdf",
         )
 

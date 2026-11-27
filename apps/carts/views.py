@@ -74,6 +74,7 @@ def _summary(cart):
     cart = (
         Cart.objects.select_related("coupon", "user")
         .prefetch_related(
+            "items__variant__product__images",
             "items__variant__product__base_unit",
             "items__variant__product__category__tax_category",
             "items__variant__product__seller",

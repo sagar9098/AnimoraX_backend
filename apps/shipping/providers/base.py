@@ -20,6 +20,7 @@ class ShippingRequest:
     declared_value: Decimal = Decimal("0.00")
     cod: bool = False
     reverse: bool = False
+    service_code: str = ""
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,9 @@ class ShipmentRequest:
     cod: bool = False
     origin: dict | None = None
     reverse: bool = False
+    packages: tuple = ()
+    customs: dict | None = None
+    service_code: str = ""
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,7 @@ class ShipmentCreationResult:
     label_url: str = ""
     label_format: str = "pdf"
     estimated_delivery_at: datetime | None = None
+    label_content: bytes = b""
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,13 @@
 from django.contrib import admin
 
+from .commerce_models import (
+    ShipmentItem,
+    ShippingAccount,
+    ShippingLabel,
+    ShippingMethod,
+    ShippingRate,
+    ShippingZone,
+)
 from .models import (
     Shipment,
     ShipmentTrackingEvent,
@@ -11,6 +19,21 @@ from .models import (
     ShippingServiceArea,
     ShippingWebhookEvent,
 )
+
+admin.site.register(ShippingAccount)
+admin.site.register(ShippingZone)
+admin.site.register(ShippingMethod)
+admin.site.register(ShippingRate)
+admin.site.register(ShipmentItem)
+
+
+@admin.register(ShippingLabel)
+class ShippingLabelAdmin(admin.ModelAdmin):
+    exclude = ("content",)
+    readonly_fields = ("shipment", "reverse_pickup", "external_url", "format")
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(ShippingProvider)

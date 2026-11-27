@@ -1,4 +1,4 @@
-from django.db.models import DecimalField, F, Min, Q, Sum
+from django.db.models import Count, DecimalField, F, Min, Q, Sum
 from django.db.models.functions import Coalesce
 from django_filters import rest_framework as filters
 from rest_framework.filters import OrderingFilter, SearchFilter
@@ -87,17 +87,26 @@ class PublicProductFilter(filters.FilterSet):
             0,
             output_field=DecimalField(max_digits=15, decimal_places=3),
         )
-        queryset = queryset.annotate(storefront_available=available)
         backorder = Q(
             variants__is_active=True,
             variants__inventory_balances__warehouse__is_active=True,
             variants__inventory_balances__allow_backorder=True,
         )
-        if value:
-            return queryset.filter(Q(storefront_available__gt=0) | backorder).distinct()
-        return (
-            queryset.filter(storefront_available__lte=0).exclude(backorder).distinct()
+        # Keep both sides of the OR aggregate-based. Mixing a SUM with joined
+        # row predicates moves ungrouped aliases into HAVING on MySQL.
+        queryset = queryset.annotate(
+            storefront_available=available,
+            storefront_backorders=Count(
+                "variants__inventory_balances", filter=backorder
+            ),
         )
+        if value:
+            return queryset.filter(
+                Q(storefront_available__gt=0) | Q(storefront_backorders__gt=0)
+            ).distinct()
+        return queryset.filter(
+            storefront_available__lte=0, storefront_backorders=0
+        ).distinct()
 
     @property
     def qs(self):

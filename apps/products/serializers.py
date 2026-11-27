@@ -331,6 +331,8 @@ class ProductVariantSerializer(serializers.ModelSerializer):
             "height",
             "requires_shipping",
             "shipping_lead_days",
+            "hs_code",
+            "country_of_origin",
             "is_default",
             "is_active",
             "attribute_values",

@@ -83,6 +83,16 @@ class ReversePickupAttemptSerializer(serializers.ModelSerializer):
 
 
 class ReversePickupSerializer(serializers.ModelSerializer):
+    label_url = serializers.SerializerMethodField()
+
+    def get_label_url(self, obj):
+        label = obj.labels.order_by("-created_at").first()
+        return (
+            f"/api/backend/shipping/labels/{label.id}/download.pdf/"
+            if label
+            else obj.label_url
+        )
+
     provider_code = serializers.CharField(
         source="provider.code", read_only=True, allow_null=True
     )

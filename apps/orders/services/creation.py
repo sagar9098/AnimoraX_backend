@@ -69,6 +69,8 @@ def _product_snapshot(product):
 
 def _variant_snapshot(variant):
     return {
+        "hs_code": variant.hs_code,
+        "country_of_origin": variant.country_of_origin,
         "id": str(variant.id),
         "sku": variant.sku,
         "barcode": variant.barcode,

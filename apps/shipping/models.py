@@ -429,6 +429,14 @@ class ShippingProviderAttempt(models.Model):
 
 
 class ShippingQuote(models.Model):
+    service_code = models.CharField(max_length=64, blank=True)
+    account = models.ForeignKey(
+        "ShippingAccount", on_delete=models.PROTECT, null=True, blank=True
+    )
+    method = models.ForeignKey(
+        "ShippingMethod", on_delete=models.PROTECT, null=True, blank=True
+    )
+    package_snapshot = models.JSONField(default=dict, blank=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     request_id = models.UUIDField()
     provider = models.ForeignKey(
@@ -517,6 +525,12 @@ class ShippingPlatformSettings(models.Model):
 
 
 class Shipment(models.Model):
+    account = models.ForeignKey(
+        "ShippingAccount", on_delete=models.PROTECT, null=True, blank=True
+    )
+    package_snapshot = models.JSONField(default=dict, blank=True)
+    customs = models.JSONField(default=dict, blank=True)
+
     class Status(models.TextChoices):
         CREATING = "creating", "Creating"
         CREATED = "created", "Created"
@@ -661,6 +675,10 @@ class ShipmentTrackingEvent(models.Model):
 
 
 class ShippingWebhookEvent(models.Model):
+    account = models.ForeignKey(
+        "ShippingAccount", on_delete=models.PROTECT, null=True, blank=True
+    )
+
     class Status(models.TextChoices):
         RECEIVED = "received", "Received"
         PROCESSED = "processed", "Processed"
@@ -693,7 +711,13 @@ class ShippingWebhookEvent(models.Model):
             models.UniqueConstraint(
                 fields=("provider", "event_id"),
                 name="ship_webhook_event_uniq",
-            )
+                condition=Q(account__isnull=True),
+            ),
+            models.UniqueConstraint(
+                fields=("account", "event_id"),
+                condition=Q(account__isnull=False),
+                name="ship_account_webhook_uniq",
+            ),
         ]
         indexes = [
             models.Index(
@@ -704,3 +728,13 @@ class ShippingWebhookEvent(models.Model):
 
     def __str__(self):
         return f"{self.provider.code} - {self.event_type}"
+
+
+from .commerce_models import (  # noqa: E402,F401
+    ShipmentItem,
+    ShippingAccount,
+    ShippingLabel,
+    ShippingMethod,
+    ShippingRate,
+    ShippingZone,
+)

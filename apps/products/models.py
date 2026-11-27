@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
@@ -143,6 +143,12 @@ PRODUCT_STATUS_CHOICES = Product.Status.choices
 
 
 class ProductVariant(TimeStampedModel):
+    hs_code = models.CharField(
+        max_length=12, blank=True, validators=[RegexValidator(r"^\d{6,12}$")]
+    )
+    country_of_origin = models.CharField(
+        max_length=2, blank=True, validators=[RegexValidator(r"^[A-Z]{2}$")]
+    )
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     product = models.ForeignKey(
         Product,

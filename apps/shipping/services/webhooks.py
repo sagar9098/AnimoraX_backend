@@ -13,6 +13,7 @@ from apps.shipping.models import (
     ShippingWebhookEvent,
 )
 
+from .accounts import bind_account
 from .shipments import ShipmentConflict, apply_tracking_event
 
 
@@ -60,19 +61,39 @@ def process_shipping_webhook(
         )
     except ShippingProvider.DoesNotExist as error:
         raise ShippingWebhookError("Shipping provider is unavailable.") from error
-    _verify_signature(provider, raw_body, signature)
     digest = hashlib.sha256(raw_body).hexdigest()
     try:
         payload = json.loads(raw_body.decode("utf-8"))
         event_type = str(payload["event"])
         entity = payload["shipment"]
+        if not isinstance(entity, dict):
+            raise ValueError("Invalid shipment")
     except (UnicodeDecodeError, ValueError, KeyError, TypeError) as error:
         raise ShippingWebhookError("Shipping webhook body is invalid.") from error
+    account = None
+    reference = str(entity.get("provider_shipment_id", ""))
+    tracking = str(entity.get("tracking_number", ""))
+    matched = Shipment.objects.filter(provider=provider)
+    matched = (
+        matched.filter(provider_shipment_id=reference)
+        if reference
+        else matched.filter(tracking_number=tracking)
+        if tracking
+        else matched.none()
+    )
+    matched = matched.select_related("account", "seller_order").first()
+    if matched and matched.account_id:
+        provider = bind_account(
+            provider, matched.seller_order.seller_id, matched.account
+        )
+        account = matched.account
+    _verify_signature(provider, raw_body, signature)
     event_id = event_id or digest
     try:
         with transaction.atomic():
             event, created = ShippingWebhookEvent.objects.get_or_create(
                 provider=provider,
+                account=account,
                 event_id=event_id,
                 defaults={
                     "event_type": event_type,
@@ -84,6 +105,7 @@ def process_shipping_webhook(
     except IntegrityError:
         event = ShippingWebhookEvent.objects.get(
             provider=provider,
+            account=account,
             event_id=event_id,
         )
         created = False

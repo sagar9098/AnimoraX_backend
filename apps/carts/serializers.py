@@ -6,6 +6,44 @@ from .models import CartItem
 
 
 class CartItemSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+    variant_title = serializers.CharField(source="variant.title", read_only=True)
+    minimum_quantity = serializers.DecimalField(
+        source="variant.product.minimum_quantity",
+        max_digits=12,
+        decimal_places=3,
+        read_only=True,
+    )
+    quantity_step = serializers.DecimalField(
+        source="variant.product.quantity_step",
+        max_digits=12,
+        decimal_places=3,
+        read_only=True,
+    )
+    maximum_quantity = serializers.DecimalField(
+        source="variant.product.maximum_quantity",
+        max_digits=12,
+        decimal_places=3,
+        read_only=True,
+        allow_null=True,
+    )
+
+    def get_image_url(self, item):
+        images = list(item.variant.product.images.all())
+        image = next(
+            (image for image in images if image.variant_id == item.variant_id), None
+        ) or next(
+            (image for image in images if image.is_primary),
+            images[0] if images else None,
+        )
+        if image is None:
+            return ""
+        return (
+            f"/api/backend/uploads/{image.asset_id}/download/"
+            if image.asset_id
+            else image.image_url
+        )
+
     product_id = serializers.UUIDField(source="variant.product_id", read_only=True)
     product_name = serializers.CharField(
         source="variant.product.name",
@@ -30,6 +68,11 @@ class CartItemSerializer(serializers.ModelSerializer):
             "quantity",
             "saved_for_later",
             "unit_price",
+            "image_url",
+            "variant_title",
+            "minimum_quantity",
+            "maximum_quantity",
+            "quantity_step",
             "created_at",
             "updated_at",
         )

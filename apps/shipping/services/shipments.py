@@ -1,6 +1,7 @@
 import hashlib
 import time
 import uuid
+from dataclasses import replace
 from decimal import Decimal
 from urllib.parse import urlparse
 
@@ -14,7 +15,9 @@ from apps.orders.models import (
 )
 from apps.shipping.models import (
     Shipment,
+    ShipmentItem,
     ShipmentTrackingEvent,
+    ShippingMethod,
     ShippingProviderAttempt,
 )
 from apps.shipping.providers.base import ShipmentRequest, ShippingRequest
@@ -22,8 +25,11 @@ from apps.shipping.providers.registry import registry
 from apps.shipping.services.provider_selector import (
     _candidate_providers,
     _capability_error,
-    _normalized_destination,
 )
+
+from .accounts import bind_account
+from .labels import save_label
+from .packages import customs_for_items, package_snapshot, warehouse_address
 
 
 class ShipmentError(Exception):
@@ -79,6 +85,9 @@ def _normalize_status(value):
 
 
 def _item_shipping_value(item, name):
+    snapshot_value = item.variant_snapshot.get(name)
+    if snapshot_value is not None:
+        return Decimal(snapshot_value)
     if item.variant_id:
         value = getattr(item.variant, name)
         if value is not None:
@@ -113,7 +122,7 @@ def _shipment_inputs(seller_order):
         ):
             value = _item_shipping_value(item, name)
             if value:
-                target.append(value)
+                target.append(value * item.quantity if name == "height" else value)
         payload_items.append(
             {
                 "order_item_id": str(item.id),
@@ -122,18 +131,24 @@ def _shipment_inputs(seller_order):
                 "quantity": str(item.quantity),
                 "unit_price": str(item.unit_price),
                 "total": str(item.total),
+                "weight": str(item_weight),
+                "hs_code": item.variant_snapshot.get("hs_code", "")
+                or getattr(item.variant, "hs_code", ""),
+                "country_of_origin": item.variant_snapshot.get("country_of_origin", "")
+                or getattr(item.variant, "country_of_origin", ""),
             }
         )
     if not payload_items:
         raise ShipmentConflict("This seller order does not require shipping.")
-    destination = _normalized_destination(seller_order.order.address_snapshot)
+    destination = dict(seller_order.order.address_snapshot)
+    destination["country_code"] = destination["country_code"].upper()
     rate_request = ShippingRequest(
         warehouse=seller_order.warehouse,
         destination=destination,
         weight=weight,
         length=max(lengths) if lengths else None,
         width=max(widths) if widths else None,
-        height=max(heights) if heights else None,
+        height=sum(heights) if heights else None,
         declared_value=seller_order.grand_total,
         cod=seller_order.order.payment_method == "cod",
     )
@@ -143,8 +158,29 @@ def _shipment_inputs(seller_order):
 def _provider_candidates(rate_request, preferred_provider=None):
     ordered = []
     if preferred_provider and preferred_provider.is_active:
-        ordered.append((preferred_provider, "preferred_quote"))
+        try:
+            ordered.append(
+                (
+                    bind_account(preferred_provider, rate_request.warehouse.seller_id),
+                    "preferred_quote",
+                )
+            )
+        except Exception as error:
+            if getattr(error, "code", "") != "shipping_account_unavailable":
+                raise
     ordered.extend(_candidate_providers(rate_request))
+    methods = ShippingMethod.objects.filter(seller=rate_request.warehouse.seller)
+    if methods.exists():
+        allowed = {
+            method.provider_id
+            for method in methods.filter(
+                is_active=True, zone__is_active=True
+            ).select_related("zone")
+            if method.zone.matches(rate_request.destination)
+        }
+        ordered = [
+            (provider, reason) for provider, reason in ordered if provider.id in allowed
+        ]
     seen = set()
     return [
         (provider, reason)
@@ -257,6 +293,10 @@ def _create_with_fallback(shipment, preferred_provider=None, override_reason="")
         .get(pk=shipment.seller_order_id)
     )
     rate_request, items = _shipment_inputs(seller_order)
+    if seller_order.shipping_quote_id:
+        rate_request = replace(
+            rate_request, service_code=seller_order.shipping_quote.service_code
+        )
     provider_preference = preferred_provider or (
         seller_order.shipping_quote.provider if seller_order.shipping_quote_id else None
     )
@@ -281,19 +321,45 @@ def _create_with_fallback(shipment, preferred_provider=None, override_reason="")
             continue
         try:
             adapter = registry.get(provider.adapter_code)
+            service_code = (
+                rate_request.service_code
+                if seller_order.shipping_quote_id
+                and seller_order.shipping_quote.provider_id == provider.id
+                else ""
+            )
             if not adapter.check_health(provider):
                 raise ShipmentUnavailable("health_check_failed")
-            rate_result = adapter.get_rate(provider, rate_request)
+            rate_result = adapter.get_rate(
+                provider, replace(rate_request, service_code=service_code)
+            )
+            if rate_result.currency.upper() != seller_order.order.currency.upper():
+                raise ShipmentUnavailable("shipping_currency_mismatch")
             if not rate_result.serviceable or rate_result.rate is None:
                 raise ShipmentUnavailable(rate_result.error_code or "not_serviceable")
             request = ShipmentRequest(
                 internal_shipment_id=str(shipment.id),
                 seller_order=seller_order,
                 warehouse=seller_order.warehouse,
+                origin=warehouse_address(seller_order.warehouse),
                 destination=rate_request.destination,
                 items=items,
                 declared_value=seller_order.grand_total,
                 cod=rate_request.cod,
+                service_code=service_code,
+                packages=(
+                    package_snapshot(
+                        rate_request.weight,
+                        rate_request.length,
+                        rate_request.width,
+                        rate_request.height,
+                    ),
+                ),
+                customs=customs_for_items(
+                    items,
+                    {"country_code": seller_order.warehouse.country_code},
+                    rate_request.destination,
+                    seller_order.order.currency,
+                ),
             )
             result = adapter.create_shipment(provider, request)
             normalized_status = _normalize_status(result.status)
@@ -326,6 +392,15 @@ def _create_with_fallback(shipment, preferred_provider=None, override_reason="")
             }:
                 return locked, False
             locked.provider = provider
+            locked.account = getattr(provider, "shipping_account", None)
+            locked.package_snapshot = request.packages[0]
+            locked.customs = request.customs
+            for item in items:
+                ShipmentItem.objects.get_or_create(
+                    shipment=locked,
+                    order_item_id=item["order_item_id"],
+                    defaults={"quantity": item["quantity"], "snapshot": item},
+                )
             locked.source_quote = (
                 seller_order.shipping_quote
                 if seller_order.shipping_quote_id
@@ -347,6 +422,9 @@ def _create_with_fallback(shipment, preferred_provider=None, override_reason="")
             )
             locked.failure_code = ""
             locked.label_url = result.label_url
+            label = save_label(result, shipment=locked)
+            if label:
+                locked.label_url = ""
             locked.label_format = result.label_format
             locked.estimated_delivery_at = result.estimated_delivery_at
             created_event_at = timezone.now()
@@ -515,8 +593,11 @@ def refresh_tracking(*, shipment):
         raise ShipmentConflict("Shipment has no provider reference.")
     started = time.monotonic()
     try:
-        result = registry.get(shipment.provider.adapter_code).track_shipment(
-            shipment.provider,
+        provider = bind_account(
+            shipment.provider, shipment.seller_order.seller_id, shipment.account
+        )
+        result = registry.get(provider.adapter_code).track_shipment(
+            provider,
             shipment,
         )
         updated, event, created = apply_tracking_event(
@@ -565,8 +646,11 @@ def cancel_shipment(*, shipment, actor):
         raise ShipmentConflict("Only a pre-pickup shipment can be cancelled.")
     started = time.monotonic()
     try:
-        result = registry.get(shipment.provider.adapter_code).cancel_shipment(
-            shipment.provider,
+        provider = bind_account(
+            shipment.provider, shipment.seller_order.seller_id, shipment.account
+        )
+        result = registry.get(provider.adapter_code).cancel_shipment(
+            provider,
             shipment,
         )
         if _normalize_status(result.status) != Shipment.Status.CANCELLED:

@@ -12,9 +12,18 @@ from apps.shipping.models import (
 )
 from apps.shipping.providers.base import ShippingRateResult, ShippingRequest
 from apps.shipping.providers.configured_http import (
+    AustraliaPostShippingAdapter,
+    CanadaPostShippingAdapter,
     DelhiveryShippingAdapter,
+    DHLExpressShippingAdapter,
     DTDCShippingAdapter,
+    EasyPostShippingAdapter,
+    EasyshipShippingAdapter,
+    RoyalMailShippingAdapter,
+    SendcloudShippingAdapter,
+    ShippoShippingAdapter,
     ShiprocketShippingAdapter,
+    USPSShippingAdapter,
     XpressBeesShippingAdapter,
 )
 from apps.shipping.providers.registry import ShippingProviderRegistry
@@ -79,6 +88,15 @@ def destination():
         ShiprocketShippingAdapter,
         DTDCShippingAdapter,
         XpressBeesShippingAdapter,
+        DHLExpressShippingAdapter,
+        AustraliaPostShippingAdapter,
+        CanadaPostShippingAdapter,
+        USPSShippingAdapter,
+        RoyalMailShippingAdapter,
+        EasyshipShippingAdapter,
+        ShippoShippingAdapter,
+        EasyPostShippingAdapter,
+        SendcloudShippingAdapter,
     ),
 )
 def test_named_http_adapters_use_environment_credentials(
