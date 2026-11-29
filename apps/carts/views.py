@@ -100,7 +100,7 @@ def _summary(cart):
     data = {
         "id": cart.id,
         "status": cart.status,
-        "currency": cart.currency,
+        "currency": pricing["currency"],
         "coupon": cart.coupon.code if cart.coupon else None,
         "items": active_items,
         "saved_for_later": saved_items,

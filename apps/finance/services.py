@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.orders.models import OrderStatus, SellerOrder
 from apps.returns.models import ReturnRequest
+from apps.storefront.currency import get_store_currency
 
 from .models import (
     CommissionRule,
@@ -174,7 +175,7 @@ def reconcile_finance():
 
 
 def create_adjustment(
-    *, seller, amount, entry_type, description, idempotency_key, actor
+    *, seller, amount, entry_type, description, idempotency_key, actor, currency=None
 ):
     amount = Decimal(amount).quantize(MONEY)
     if entry_type == SellerLedgerEntry.EntryType.PENALTY:
@@ -188,7 +189,7 @@ def create_adjustment(
             seller=seller,
             entry_type=entry_type,
             idempotency_key=idempotency_key,
-            currency="INR",
+            currency=currency or get_store_currency(),
             net_amount=amount,
             description=description,
             actor=actor,
@@ -203,7 +204,9 @@ def create_adjustment(
         return existing, False
 
 
-def create_settlement(*, seller, period_start, period_end, idempotency_key, actor):
+def create_settlement(
+    *, seller, period_start, period_end, idempotency_key, actor, currency=None
+):
     existing = Settlement.objects.filter(idempotency_key=idempotency_key).first()
     if existing:
         if existing.seller_id != seller.id:
@@ -216,6 +219,7 @@ def create_settlement(*, seller, period_start, period_end, idempotency_key, acto
             SellerLedgerEntry.objects.select_for_update()
             .filter(
                 seller=seller,
+                currency=currency or get_store_currency(),
                 occurred_at__gte=period_start,
                 occurred_at__lte=period_end,
                 settlement_line__isnull=True,
@@ -285,8 +289,9 @@ def transition_settlement(
         return locked
 
 
-def seller_report(*, seller, start=None, end=None):
-    entries = SellerLedgerEntry.objects.filter(seller=seller)
+def seller_report(*, seller, start=None, end=None, currency=None):
+    currency = currency or get_store_currency()
+    entries = SellerLedgerEntry.objects.filter(seller=seller, currency=currency)
     if start:
         entries = entries.filter(occurred_at__gte=start)
     if end:
@@ -297,4 +302,5 @@ def seller_report(*, seller, start=None, end=None):
         commission=Sum("commission_amount"),
         net=Sum("net_amount"),
     )
-    return {key: value or Decimal("0.00") for key, value in totals.items()}, entries
+    summary = {key: value or Decimal("0.00") for key, value in totals.items()}
+    return {**summary, "currency": currency}, entries

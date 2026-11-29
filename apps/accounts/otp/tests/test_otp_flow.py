@@ -150,10 +150,12 @@ def test_provider_failure_falls_back_and_records_both_attempts(
     assert response.status_code == 201
     otp_request = OTPRequest.objects.get()
     assert otp_request.provider == fallback
-    attempts = list(otp_request.provider_attempts.all())
-    assert [attempt.provider for attempt in attempts] == [primary, fallback]
-    assert attempts[0].error_code == "simulated_failure"
-    assert attempts[1].succeeded
+    attempts = {
+        attempt.provider_id: attempt for attempt in otp_request.provider_attempts.all()
+    }
+    assert attempts.keys() == {primary.pk, fallback.pk}
+    assert attempts[primary.pk].error_code == "simulated_failure"
+    assert attempts[fallback.pk].succeeded
     assert "fallback" in delivered_codes
 
 

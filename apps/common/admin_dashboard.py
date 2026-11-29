@@ -9,6 +9,8 @@ from django.db.models import Count, Sum
 from django.db.models.functions import TruncDate
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -21,6 +23,7 @@ from apps.orders.models import Order, OrderStatus
 from apps.orders.serializers import OrderSerializer
 from apps.products.models import Product
 from apps.returns.models import ReturnRequest
+from apps.storefront.currency import get_store_currency
 
 
 class DashboardParameters(serializers.Serializer):
@@ -102,7 +105,8 @@ class AdminDashboardView(APIView):
             OrderStatus.PAYMENT_PENDING,
             OrderStatus.PENDING,
         )
-        sales = orders.filter(currency="INR").exclude(status__in=excluded)
+        currency = get_store_currency()
+        sales = orders.filter(currency=currency).exclude(status__in=excluded)
 
         def amount(queryset):
             return queryset.aggregate(value=Sum("grand_total"))["value"] or Decimal("0")
@@ -189,7 +193,7 @@ class AdminDashboardView(APIView):
                 "status": "success",
                 "data": {
                     "days": days,
-                    "currency": "INR",
+                    "currency": currency,
                     "generated_at": timezone.now().isoformat(),
                     "metrics": {
                         "orders": {
@@ -258,6 +262,21 @@ class AdminDashboardView(APIView):
 class AdminOrderListView(APIView):
     permission_classes = (IsAdmin,)
 
+    @extend_schema(
+        operation_id="admin_orders_list",
+        parameters=[
+            OpenApiParameter("status", str, enum=OrderStatus.values),
+            OpenApiParameter(
+                "search", str, description="Search order numbers and customer emails."
+            ),
+            OpenApiParameter("page", int),
+            OpenApiParameter(
+                "page_size", int, description="Up to 100 results per page."
+            ),
+        ],
+        responses=OpenApiTypes.OBJECT,
+        description="List orders with customer, seller, and product summaries.",
+    )
     def get(self, request):
         orders = orders_queryset()
         status = request.query_params.get("status")
@@ -278,6 +297,11 @@ class AdminOrderListView(APIView):
 class AdminOrderDetailView(APIView):
     permission_classes = (IsAdmin,)
 
+    @extend_schema(
+        operation_id="admin_orders_detail",
+        responses=OpenApiTypes.OBJECT,
+        description="Read an order with its packages and items.",
+    )
     def get(self, request, pk):
         order = get_object_or_404(orders_queryset(), pk=pk)
         return Response({"status": "success", "data": OrderSerializer(order).data})

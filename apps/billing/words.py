@@ -64,3 +64,12 @@ def rupees_in_words(amount):
     if paise:
         words += f" and {integer_in_words(paise)} Paise"
     return words + " Only"
+
+
+def currency_in_words(amount, currency):
+    if currency == "INR":
+        return rupees_in_words(amount)
+    value = Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    major = int(value)
+    minor = int((value - major) * 100)
+    return f"{currency} {integer_in_words(major)} and {minor:02d}/100 Only"

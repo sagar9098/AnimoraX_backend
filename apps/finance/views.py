@@ -46,10 +46,11 @@ def _seller_csv_response(*, seller_id, totals, entries):
         f'attachment; filename="seller-{seller_id}-finance.csv"'
     )
     writer = csv.writer(response)
-    writer.writerow(("summary", "gross", "tax", "commission", "net"))
+    writer.writerow(("summary", "currency", "gross", "tax", "commission", "net"))
     writer.writerow(
         (
             "totals",
+            totals["currency"],
             totals["gross"],
             totals["tax"],
             totals["commission"],
@@ -255,10 +256,13 @@ class AdminReportView(GenericAPIView):
                 f'attachment; filename="seller-{seller_id}-finance.csv"'
             )
             writer = csv.writer(response)
-            writer.writerow(("summary", "gross", "tax", "commission", "net"))
+            writer.writerow(
+                ("summary", "currency", "gross", "tax", "commission", "net")
+            )
             writer.writerow(
                 (
                     "totals",
+                    totals["currency"],
                     totals["gross"],
                     totals["tax"],
                     totals["commission"],

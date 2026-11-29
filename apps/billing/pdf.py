@@ -2,8 +2,11 @@
 
 from datetime import datetime
 from decimal import Decimal
+from io import BytesIO
 
 from fpdf import FPDF
+
+from apps.storefront.branding import brand_name, get_branding, logo_bytes
 
 from .models import Invoice
 
@@ -96,18 +99,26 @@ def render_invoice_pdf(invoice):
     ink, muted, brand = (17, 17, 24), (92, 92, 107), (79, 70, 229)
 
     # Title block.
+    branding = get_branding()
+    top = pdf.get_y()
+    pdf.image(
+        BytesIO(logo_bytes(branding)), x=12, y=top, w=16, h=16, keep_aspect_ratio=True
+    )
+    pdf.set_xy(32, top)
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.set_text_color(*ink)
+    pdf.multi_cell(0, 6, clean(brand_name(branding)), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_x(32)
     pdf.set_text_color(*brand)
     pdf.set_font("Helvetica", "B", 18)
     pdf.cell(0, 9, "TAX INVOICE", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_y(max(top + 17, pdf.get_y()))
     pdf.set_text_color(*muted)
     pdf.set_font("Helvetica", "", 8.5)
     pdf.cell(
         0,
         5,
-        clean(
-            "Sold by "
-            f"{supplier['store_name']} via {data.get('marketplace', 'AnimoraX')}"
-        ),
+        clean(f"Sold by {supplier['store_name']}"),
         new_x="LMARGIN",
         new_y="NEXT",
     )

@@ -81,7 +81,7 @@ class StripePaymentAdapter(BasePaymentProviderAdapter):
                     payment.currency,
                 ),
                 "line_items[0][price_data][product_data][name]": (
-                    f"AnimoraX order {payment.order.order_number}"
+                    f"Order {payment.order.order_number}"
                 ),
                 "metadata[animorax_order_id]": str(payment.order_id),
                 "metadata[animorax_payment_id]": str(payment.id),

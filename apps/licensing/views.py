@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from apps.accounts.permissions import IsAdmin
+from apps.catalogue.pagination import CataloguePageNumberPagination
 
 from .domains import request_ip
 from .exceptions import (
@@ -222,25 +223,36 @@ class ReleaseDownloadView(PublicLicenseView):
         return HttpResponseRedirect(release.download_url)
 
 
-class AdminLicenseProductViewSet(ModelViewSet):
+class AdminLicensingResponseMixin:
+    pagination_class = CataloguePageNumberPagination
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        if isinstance(response, Response) and response.status_code in (200, 201):
+            data = response.data
+            if not (isinstance(data, dict) and data.get("status") == "success"):
+                response.data = {"status": "success", "data": data}
+        return super().finalize_response(request, response, *args, **kwargs)
+
+
+class AdminLicenseProductViewSet(AdminLicensingResponseMixin, ModelViewSet):
     permission_classes = (IsAdmin,)
     serializer_class = LicenseProductSerializer
     queryset = LicenseProduct.objects.all()
 
 
-class AdminLicenseReleaseViewSet(ModelViewSet):
+class AdminLicenseReleaseViewSet(AdminLicensingResponseMixin, ModelViewSet):
     permission_classes = (IsAdmin,)
     serializer_class = LicenseReleaseSerializer
     queryset = LicenseRelease.objects.select_related("product").all()
 
 
-class AdminLicenseActivationViewSet(ReadOnlyModelViewSet):
+class AdminLicenseActivationViewSet(AdminLicensingResponseMixin, ReadOnlyModelViewSet):
     permission_classes = (IsAdmin,)
     serializer_class = LicenseActivationAdminSerializer
     queryset = LicenseActivation.objects.select_related("purchase__product").all()
 
 
-class AdminLicenseAuditViewSet(ReadOnlyModelViewSet):
+class AdminLicenseAuditViewSet(AdminLicensingResponseMixin, ReadOnlyModelViewSet):
     permission_classes = (IsAdmin,)
     serializer_class = LicenseAuditSerializer
     queryset = LicenseAuditEvent.objects.all()

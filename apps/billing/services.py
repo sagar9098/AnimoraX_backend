@@ -11,9 +11,10 @@ from django.utils import timezone
 
 from apps.catalogue.services.tax import is_intra_state
 from apps.orders.models import OrderStatus, SellerOrder
+from apps.storefront.branding import brand_name, get_branding
 
 from .models import Invoice, InvoiceSequence
-from .words import rupees_in_words
+from .words import currency_in_words
 
 logger = logging.getLogger(__name__)
 CENT = Decimal("0.01")
@@ -186,8 +187,8 @@ def build_invoice_data(seller_order, supply_type):
             "shipping": str(seller_order.shipping_total),
             "grand_total": str(seller_order.grand_total),
         },
-        "amount_in_words": rupees_in_words(seller_order.grand_total),
-        "marketplace": getattr(settings, "INVOICE_MARKETPLACE_NAME", "AnimoraX"),
+        "amount_in_words": currency_in_words(seller_order.grand_total, order.currency),
+        "marketplace": brand_name(get_branding()),
     }
 
 
@@ -276,7 +277,7 @@ def email_invoices(invoices):
         subject=f"Your invoice for order {order.order_number}",
         body=(
             f"Hi {name},\n\nThank you for shopping with "
-            f"{getattr(settings, 'INVOICE_MARKETPLACE_NAME', 'AnimoraX')}. "
+            f"{brand_name(get_branding())}. "
             f"Your tax invoice{'s' if len(invoices) > 1 else ''} ({numbers}) for order "
             f"{order.order_number} {'are' if len(invoices) > 1 else 'is'} attached.\n\n"
             "You can also download invoices any time from My orders.\n"

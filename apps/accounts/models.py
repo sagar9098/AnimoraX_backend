@@ -21,6 +21,7 @@ __all__ = (
 class User(AbstractUser):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     username = None
+    admin_scopes = models.JSONField(null=True, default=None, editable=False)
     email = models.EmailField(unique=True)
     mobile_number = models.CharField(
         max_length=20,
@@ -50,6 +51,10 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.email
+
+
+class AdminWorkspaceSettings(models.Model):
+    workspace_slug = models.SlugField(max_length=48, blank=True)
 
 
 class SellerProfile(models.Model):

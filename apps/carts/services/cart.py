@@ -8,6 +8,7 @@ from django.db.models.functions import Coalesce
 
 from apps.inventory.models import Inventory
 from apps.products.models import Product
+from apps.storefront.currency import get_store_currency
 
 from ..models import Cart, CartItem
 
@@ -40,7 +41,9 @@ def hash_guest_token(token):
 
 def create_guest_cart():
     token = secrets.token_urlsafe(36)
-    cart = Cart.objects.create(guest_token_hash=hash_guest_token(token))
+    cart = Cart.objects.create(
+        guest_token_hash=hash_guest_token(token), currency=get_store_currency()
+    )
     return cart, token
 
 
@@ -49,7 +52,7 @@ def get_or_create_customer_cart(user):
         return Cart.objects.get(user=user, status=Cart.Status.ACTIVE)
     except Cart.DoesNotExist:
         try:
-            return Cart.objects.create(user=user)
+            return Cart.objects.create(user=user, currency=get_store_currency())
         except IntegrityError:
             return Cart.objects.get(user=user, status=Cart.Status.ACTIVE)
 

@@ -97,7 +97,7 @@ class PhonePePaymentAdapter(BasePaymentProviderAdapter):
                 ),
                 "paymentFlow": {
                     "type": "PG_CHECKOUT",
-                    "message": f"AnimoraX order {payment.order.order_number}",
+                    "message": f"Order {payment.order.order_number}",
                     "merchantUrls": {
                         "redirectUrl": checkout_url(provider, payment),
                     },

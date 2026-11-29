@@ -1,5 +1,7 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .admin_access import DelegatedAdminView
 from .admin_views import AdminSellerProfileViewSet, AdminUserViewSet
 
 app_name = "accounts-admin"
@@ -12,4 +14,12 @@ router.register(
     basename="seller-profile",
 )
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("delegated-admins/", DelegatedAdminView.as_view(), name="delegated-admins"),
+    path(
+        "delegated-admins/<uuid:pk>/",
+        DelegatedAdminView.as_view(),
+        name="delegated-admin",
+    ),
+    *router.urls,
+]

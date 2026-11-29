@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from apps.storefront.currency import STORE_CURRENCIES
+
 from .models import (
     CommissionRule,
     SellerLedgerEntry,
@@ -80,6 +82,7 @@ class SettlementSerializer(serializers.ModelSerializer):
 
 
 class AdjustmentSerializer(serializers.Serializer):
+    currency = serializers.ChoiceField(choices=STORE_CURRENCIES, required=False)
     seller = serializers.UUIDField()
     amount = serializers.DecimalField(max_digits=14, decimal_places=2)
     entry_type = serializers.ChoiceField(
@@ -93,6 +96,7 @@ class AdjustmentSerializer(serializers.Serializer):
 
 
 class SettlementCreateSerializer(serializers.Serializer):
+    currency = serializers.ChoiceField(choices=STORE_CURRENCIES, required=False)
     seller = serializers.UUIDField()
     period_start = serializers.DateTimeField()
     period_end = serializers.DateTimeField()
@@ -117,6 +121,7 @@ class SettlementTransitionSerializer(serializers.Serializer):
 
 
 class ReportQuerySerializer(serializers.Serializer):
+    currency = serializers.ChoiceField(choices=STORE_CURRENCIES, required=False)
     start = serializers.DateTimeField(required=False)
     end = serializers.DateTimeField(required=False)
     output = serializers.ChoiceField(
@@ -125,6 +130,7 @@ class ReportQuerySerializer(serializers.Serializer):
 
 
 class FinanceReportSerializer(serializers.Serializer):
+    currency = serializers.CharField()
     gross = serializers.DecimalField(max_digits=16, decimal_places=2)
     tax = serializers.DecimalField(max_digits=16, decimal_places=2)
     commission = serializers.DecimalField(max_digits=16, decimal_places=2)

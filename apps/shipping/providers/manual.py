@@ -68,7 +68,7 @@ class ManualShippingAdapter(BaseShippingProviderAdapter):
         return ShippingRateResult(
             serviceable=True,
             rate=rate,
-            currency=str(configuration.get("currency", "INR")).upper(),
+            currency=str(configuration.get("currency") or request.currency).upper(),
             estimated_days=int(configuration.get("estimated_days", 3)),
             supports_cod=matched.supports_cod,
         )

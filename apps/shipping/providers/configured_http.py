@@ -110,6 +110,7 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
                 "width": str(request.width) if request.width else None,
                 "height": str(request.height) if request.height else None,
                 "declared_value": str(request.declared_value),
+                "currency": request.currency,
                 "cod": request.cod,
                 "reverse": request.reverse,
                 "account_reference": str(

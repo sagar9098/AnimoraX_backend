@@ -32,6 +32,13 @@ class IsAdmin(HasAnyRole):
     allowed_roles = frozenset({ADMIN_ROLE})
 
 
+class IsUnrestrictedAdmin(IsAdmin):
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and (
+            request.user.is_superuser or request.user.admin_scopes is None
+        )
+
+
 class IsSuperAdmin(BasePermission):
     def has_permission(self, request, view):
         user = request.user

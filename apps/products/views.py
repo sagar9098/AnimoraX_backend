@@ -4,6 +4,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max, Min, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
@@ -16,6 +17,8 @@ from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 from apps.accounts.permissions import IsAdmin, IsSeller
 from apps.catalogue.models import Brand, Category, CategoryAttribute
 from apps.catalogue.pagination import CataloguePageNumberPagination
+from apps.common.models import MediaAsset
+from apps.common.views import download_media_asset
 from apps.inventory.models import Inventory
 
 from .filters import (
@@ -753,6 +756,28 @@ class AdminProductReviewViewSet(
         "variants__attribute_assignments__attribute",
         "variants__attribute_assignments__attribute_value",
     )
+
+    @extend_schema(
+        responses={(200, "application/octet-stream"): OpenApiTypes.BINARY, 302: None},
+        description="Preview a scanned image attached to this product. Requires Admin.",
+    )
+    @action(
+        detail=True,
+        methods=("get",),
+        url_path=r"images/(?P<image_id>[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})",
+    )
+    def preview_image(self, request, pk=None, image_id=None):
+        try:
+            product_id = uuid.UUID(pk)
+        except (ValueError, TypeError):
+            raise NotFound() from None
+        image = get_object_or_404(
+            ProductImage.objects.select_related("asset"),
+            pk=image_id,
+            product_id=product_id,
+            asset__status=MediaAsset.Status.CLEAN,
+        )
+        return download_media_asset(image.asset)
 
     def _review(self, request, approve):
         reason = str(request.data.get("reason", ""))

@@ -8,9 +8,10 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from .models import SellerProfile
-from .permissions import IsSeller
+from .models import AdminWorkspaceSettings, SellerProfile
+from .permissions import IsSeller, IsUnrestrictedAdmin
 from .serializers import (
+    AdminWorkspaceSerializer,
     LogoutRequestSerializer,
     MessageResponseSerializer,
     PasswordResetRequestSerializer,
@@ -165,6 +166,20 @@ class ProfileView(GenericAPIView):
                 "data": serializer.data,
             }
         )
+
+
+class AdminWorkspaceView(GenericAPIView):
+    permission_classes = [IsUnrestrictedAdmin]
+    serializer_class = AdminWorkspaceSerializer
+
+    def patch(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        slug = serializer.validated_data["slug"]
+        AdminWorkspaceSettings.objects.update_or_create(
+            pk=1, defaults={"workspace_slug": slug}
+        )
+        return Response({"status": "success", "data": {"slug": slug}})
 
 
 class SellerProfileView(GenericAPIView):

@@ -16,6 +16,7 @@ from apps.inventory.services.stock import (
     reserve_inventory_for_checkout,
 )
 from apps.promotions.models import CouponUsage
+from apps.storefront.currency import get_store_currency
 
 from ..models import (
     Order,
@@ -133,6 +134,10 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
             ):
                 raise CheckoutQuoteConflict(
                     "The checkout quote is expired or already consumed."
+                )
+            if quote.currency != get_store_currency():
+                raise CheckoutQuoteConflict(
+                    "The store currency changed. Refresh checkout for a new quote."
                 )
             if any(
                 seller_quote.shipping_quote

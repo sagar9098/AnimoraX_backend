@@ -3,6 +3,8 @@ from uuid import UUID
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -166,6 +168,9 @@ class ShippingRateViewSet(StoreShippingViewSet):
 class StoreProviderList(APIView):
     permission_classes = (IsAuthenticated,)
 
+    @extend_schema(
+        responses=OpenApiTypes.OBJECT, description="List active carriers."
+    )
     def get(self, request):
         return Response(
             {
@@ -182,6 +187,10 @@ class StoreProviderList(APIView):
 class ShippingLabelDownload(APIView):
     permission_classes = (IsAuthenticated,)
 
+    @extend_schema(
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY},
+        description="Download a shipping label for an accessible order or return.",
+    )
     def get(self, request, pk):
         labels = ShippingLabel.objects.all()
         if not IsAdmin().has_permission(request, self):

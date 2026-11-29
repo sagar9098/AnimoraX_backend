@@ -1,5 +1,8 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .branding import BrandingLogoView, PublicBrandingView
+from .language_views import PublicLanguageSettingsView
 from .views import (
     HomepageSectionViewSet,
     RecentlyViewedViewSet,
@@ -25,4 +28,9 @@ router.register(
     basename="recently-viewed",
 )
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("branding/", PublicBrandingView.as_view(), name="branding"),
+    path("branding/logo/", BrandingLogoView.as_view(), name="branding-logo"),
+    path("languages/", PublicLanguageSettingsView.as_view(), name="languages"),
+    *router.urls,
+]

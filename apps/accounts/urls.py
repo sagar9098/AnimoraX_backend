@@ -1,6 +1,8 @@
 from django.urls import include, path
 
+from .admin_access import AdminPasswordView
 from .views import (
+    AdminWorkspaceView,
     LoginView,
     LogoutView,
     PasswordResetView,
@@ -20,6 +22,8 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="logout"),
     path("password-reset/", PasswordResetView.as_view(), name="password-reset"),
     path("profile/", ProfileView.as_view(), name="profile"),
+    path("admin-password/", AdminPasswordView.as_view(), name="admin-password"),
+    path("admin-workspace/", AdminWorkspaceView.as_view(), name="admin-workspace"),
     path("seller-profile/", SellerProfileView.as_view(), name="seller-profile"),
     path(
         "seller-profile/submit-kyc/",

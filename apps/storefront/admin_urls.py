@@ -1,6 +1,9 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from .admin_views import AdminHomepageSectionViewSet
+from .branding import AdminBrandingView
+from .language_views import AdminLanguageSettingsView
 
 app_name = "storefront-admin"
 
@@ -11,4 +14,8 @@ router.register(
     basename="homepage-section",
 )
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("branding/", AdminBrandingView.as_view(), name="branding"),
+    path("languages/", AdminLanguageSettingsView.as_view(), name="languages"),
+    *router.urls,
+]

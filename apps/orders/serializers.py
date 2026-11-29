@@ -40,6 +40,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
 
 class SellerOrderSerializer(serializers.ModelSerializer):
+    currency = serializers.CharField(source="order.currency", read_only=True)
     items = OrderItemSerializer(many=True, read_only=True)
     status_history = OrderStatusHistorySerializer(many=True, read_only=True)
     shipments = ShipmentSerializer(many=True, read_only=True)
@@ -49,6 +50,7 @@ class SellerOrderSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "seller_order_number",
+            "currency",
             "seller",
             "warehouse",
             "shipping_provider_snapshot",

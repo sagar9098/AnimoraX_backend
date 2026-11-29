@@ -191,7 +191,7 @@ AUTH_USER_MODEL = "accounts.User"
 REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "apps.accounts.authentication.ScopedJWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
@@ -209,6 +209,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": os.getenv("API_ANON_THROTTLE_RATE", "120/min"),
         "user": os.getenv("API_USER_THROTTLE_RATE", "1200/min"),
+        "admin_password": "10/hour",
         "licence_activate": os.getenv("LICENCE_ACTIVATE_THROTTLE_RATE", "10/hour"),
         "licence_validate": os.getenv("LICENCE_VALIDATE_THROTTLE_RATE", "60/hour"),
         "media_intent": os.getenv("MEDIA_INTENT_THROTTLE_RATE", "30/min"),

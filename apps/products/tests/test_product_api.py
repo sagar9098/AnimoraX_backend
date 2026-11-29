@@ -386,6 +386,8 @@ def test_complete_product_can_be_submitted_approved_and_read_publicly(
     seller,
     admin_user,
     catalogue_schema,
+    settings,
+    tmp_path,
 ):
     seller_client = authenticated_client(seller)
     product_id = create_product(
@@ -410,6 +412,20 @@ def test_complete_product_can_be_submitted_approved_and_read_publicly(
         format="json",
     )
     admin_client = authenticated_client(admin_user)
+    image = Product.objects.get(pk=product_id).images.select_related("asset").get()
+    settings.PRIVATE_MEDIA_ROOT = tmp_path
+    settings.MEDIA_STORAGE_BACKEND = "local"
+    photo = tmp_path / image.asset.storage_key
+    photo.parent.mkdir(parents=True)
+    photo.write_bytes(b"scanned image")
+    preview_url = reverse(
+        "product-admin:product-preview-image",
+        kwargs={"pk": product_id, "image_id": image.pk},
+    )
+    assert seller_client.get(preview_url).status_code == 403
+    preview = admin_client.get(preview_url)
+    assert preview.status_code == 200
+    assert b"".join(preview.streaming_content) == b"scanned image"
     approve_response = admin_client.post(
         reverse(
             "product-admin:product-approve",

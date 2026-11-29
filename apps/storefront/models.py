@@ -8,6 +8,18 @@ from django.db.models import F, Q
 from apps.products.models import Product, ProductVariant
 
 
+class StorefrontLanguageSettings(models.Model):
+    enabled_locales = models.JSONField(default=list)
+
+
+class StorefrontBranding(models.Model):
+    currency = models.CharField(max_length=3, default="INR")
+    name = models.CharField(max_length=100, blank=True)
+    seo_title = models.CharField(max_length=120, blank=True)
+    seo_description = models.CharField(max_length=320, blank=True)
+    logo = models.BinaryField(default=bytes, editable=False)
+
+
 class HomepageSection(models.Model):
     class Type(models.TextChoices):
         HERO_SLIDER = "hero_slider", "Hero slider"

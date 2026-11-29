@@ -6,7 +6,9 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import connection
 from django.http import FileResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
-from rest_framework import status
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny
@@ -95,6 +97,11 @@ class MediaIntentView(APIView):
     throttle_classes = (ScopedRateThrottle,)
     throttle_scope = "media_intent"
 
+    @extend_schema(
+        request=MediaIntentCreateSerializer,
+        responses={201: OpenApiTypes.OBJECT},
+        description="Create an asset and obtain its upload URL, method, and headers.",
+    )
     def post(self, request):
         serializer = MediaIntentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -113,6 +120,10 @@ class MediaIntentView(APIView):
 
 
 class MediaAssetDetailView(APIView):
+    @extend_schema(
+        responses=OpenApiTypes.OBJECT,
+        description="Read the status of an upload owned by the authenticated user.",
+    )
     def get(self, request, asset_id):
         asset = get_object_or_404(MediaAsset, pk=asset_id, owner=request.user)
         return Response({"status": "success", "data": MediaAssetSerializer(asset).data})
@@ -125,6 +136,20 @@ class MediaContentView(APIView):
     throttle_classes = (ScopedRateThrottle,)
     throttle_scope = "media_upload"
 
+    @extend_schema(
+        request={
+            "multipart/form-data": inline_serializer(
+                name="LocalMediaUpload", fields={"file": serializers.FileField()}
+            )
+        },
+        parameters=[
+            OpenApiParameter(
+                "token", str, required=True, description="Token from the upload intent."
+            )
+        ],
+        responses=OpenApiTypes.OBJECT,
+        description="Send the file when using local media storage.",
+    )
     def post(self, request, asset_id):
         if settings.MEDIA_STORAGE_BACKEND != "local":
             raise ValidationError("Direct application uploads are disabled.")
@@ -145,6 +170,11 @@ class MediaContentView(APIView):
 
 
 class MediaCompleteView(APIView):
+    @extend_schema(
+        request=None,
+        responses=OpenApiTypes.OBJECT,
+        description="Complete an upload after sending the file to the storage gateway.",
+    )
     def post(self, request, asset_id):
         if settings.MEDIA_STORAGE_BACKEND != "custom_http":
             raise ValidationError("Remote completion is not enabled.")
@@ -160,6 +190,10 @@ class MediaDownloadView(APIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
 
+    @extend_schema(
+        responses={(200, "application/octet-stream"): OpenApiTypes.BINARY, 302: None},
+        description="Download a clean asset or receive a storage gateway redirect.",
+    )
     def get(self, request, asset_id):
         asset = get_object_or_404(
             MediaAsset,
@@ -168,19 +202,23 @@ class MediaDownloadView(APIView):
         )
         if not can_access_media(request.user, asset):
             raise PermissionDenied("You cannot access this media asset.")
-        if settings.MEDIA_STORAGE_BACKEND == "local":
-            path = local_asset_path(asset)
-            if not path.is_file():
-                exception = APIException("The media file is unavailable.")
-                exception.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-                raise exception
-            return FileResponse(
-                path.open("rb"),
-                content_type=asset.content_type,
-                as_attachment=False,
-                filename=asset.original_name,
-            )
-        try:
-            return HttpResponseRedirect(remote_download_url(asset))
-        except MediaOperationError as error:
-            _raise_media_error(error)
+        return download_media_asset(asset)
+
+
+def download_media_asset(asset):
+    if settings.MEDIA_STORAGE_BACKEND == "local":
+        path = local_asset_path(asset)
+        if not path.is_file():
+            exception = APIException("The media file is unavailable.")
+            exception.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+            raise exception
+        return FileResponse(
+            path.open("rb"),
+            content_type=asset.content_type,
+            as_attachment=False,
+            filename=asset.original_name,
+        )
+    try:
+        return HttpResponseRedirect(remote_download_url(asset))
+    except MediaOperationError as error:
+        _raise_media_error(error)

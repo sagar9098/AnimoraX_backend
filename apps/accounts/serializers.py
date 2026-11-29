@@ -7,11 +7,12 @@ from rest_framework import serializers
 from apps.common.media import claim_media_assets
 from apps.common.models import MediaAsset
 
-from .models import SellerProfile, User
-from .roles import DEFAULT_ROLE_NAMES
+from .models import AdminWorkspaceSettings, SellerProfile, User
+from .roles import ADMIN_ROLE, DEFAULT_ROLE_NAMES
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    admin_workspace_slug = serializers.SerializerMethodField()
     roles = serializers.SlugRelatedField(
         source="groups",
         many=True,
@@ -30,11 +31,31 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "roles",
             "is_staff",
             "is_superuser",
+            "admin_workspace_slug",
+            "admin_scopes",
         )
-        read_only_fields = ("id", "email", "is_staff", "is_superuser")
+        read_only_fields = ("id", "email", "is_staff", "is_superuser", "admin_scopes")
 
     def validate_mobile_number(self, value):
         return value or None
+
+    def get_admin_workspace_slug(self, user) -> str | None:
+        if not (user.is_superuser or user.groups.filter(name=ADMIN_ROLE).exists()):
+            return None
+        return (
+            AdminWorkspaceSettings.objects.filter(pk=1)
+            .values_list("workspace_slug", flat=True)
+            .first()
+            or ""
+        )
+
+
+class AdminWorkspaceSerializer(serializers.Serializer):
+    slug = serializers.RegexField(
+        regex=r"\A[a-z0-9]+(?:-[a-z0-9]+)*\Z",
+        allow_blank=True,
+        max_length=48,
+    )
 
 
 class AdminUserSerializer(serializers.ModelSerializer):

@@ -195,6 +195,7 @@ def select_shipping_quote(
 ):
     request = ShippingRequest(
         service_code=service_code,
+        currency=currency or "INR",
         warehouse=warehouse,
         destination=_normalized_destination(destination),
         weight=Decimal(weight),

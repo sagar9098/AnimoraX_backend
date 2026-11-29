@@ -150,6 +150,7 @@ def _shipment_inputs(seller_order):
         width=max(widths) if widths else None,
         height=sum(heights) if heights else None,
         declared_value=seller_order.grand_total,
+        currency=seller_order.order.currency,
         cod=seller_order.order.payment_method == "cod",
     )
     return rate_request, tuple(payload_items)

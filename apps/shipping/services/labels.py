@@ -5,6 +5,7 @@ from fpdf import FPDF
 
 from apps.shipping.models import ShippingLabel
 from apps.shipping.providers.base import ShippingProviderError
+from apps.storefront.branding import brand_name, get_branding
 
 
 def manual_label(provider, request, tracking_number):
@@ -12,7 +13,7 @@ def manual_label(provider, request, tracking_number):
     pdf.add_page()
     pdf.set_font("Helvetica", size=11)
     lines = [
-        "AnimoraX manual delivery label",
+        f"{brand_name(get_branding())} manual delivery label",
         provider.name,
         tracking_number,
         "RETURN" if request.reverse else "OUTBOUND",

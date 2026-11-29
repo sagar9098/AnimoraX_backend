@@ -16,6 +16,7 @@ from apps.catalogue.models import TaxCategory, TaxRule
 from apps.catalogue.services.tax import TaxResolver
 from apps.orders.models import Order, OrderStatus, OrderStatusHistory
 from apps.orders.tests.factories import build_order_setup
+from apps.shipping.models import ShippingServiceArea
 
 pytestmark = pytest.mark.django_db
 
@@ -64,22 +65,37 @@ def test_most_specific_active_rule_wins():
     assert TaxResolver({}).rate_for(None) == Decimal("0.00")
 
 
+@pytest.mark.parametrize(
+    ("country_code", "region", "rate"),
+    [("IN", "Rajasthan", "5.00"), ("CA", "Ontario", "7.25")],
+)
 def test_checkout_and_order_use_the_destination_tax_rule(
-    django_capture_on_commit_callbacks,
+    django_capture_on_commit_callbacks, country_code, region, rate
 ):
     setup = build_order_setup()
+    address = setup["address"]
+    address.country_code = country_code
+    address.state = region
+    address.save(update_fields=("country_code", "state"))
+    ShippingServiceArea.objects.filter(provider__code="order-manual").update(
+        country_code=country_code, state=region.lower()
+    )
+    for variant in setup["variants"]:
+        variant.country_of_origin = "IN"
+        variant.hs_code = "610910"
+        variant.length = variant.width = variant.height = Decimal("10.00")
+        variant.save(update_fields=("country_of_origin", "hs_code", "length", "width", "height"))
     category = setup["variants"][0].product.category
     TaxRule.objects.create(
         tax_category=category.tax_category,
-        country_code="IN",
-        state="Rajasthan",
-        rate="5.00",
+        country_code=country_code,
+        state=region,
+        rate=rate,
     )
     order, quote = place_order(setup, django_capture_on_commit_callbacks)
 
-    # The factory category is 10% by default; the Rajasthan rule applies.
     items = list(order.seller_orders.first().items.all())
-    assert {item.tax_rate for item in items} == {Decimal("5.00")}
+    assert {item.tax_rate for item in items} == {Decimal(rate)}
     assert Decimal(quote["tax_total"]) == order.tax_total
 
 

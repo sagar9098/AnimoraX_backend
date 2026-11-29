@@ -81,9 +81,9 @@ python -m pip install -r requirements/development.txt
 
 ### 3. Configure the environment
 
-The development settings work with SQLite, an in-memory cache, console email,
-local private storage, and signature scanning by default. Copy the template
-only when you need to customize providers or database settings:
+Copy the template to use local MySQL and enter the credentials for your
+database user. Development without a database configuration falls back to
+SQLite. See [MySQL setup](docs/MYSQL.md) for engine requirements.
 
 ```powershell
 Copy-Item .env.example .env
@@ -114,6 +114,9 @@ Useful URLs:
 | `http://127.0.0.1:8000/api/v1/schema/` | OpenAPI document |
 | `http://127.0.0.1:8000/api/v1/docs/` | Swagger UI |
 | `http://127.0.0.1:8000/admin/` | Django administration |
+
+Import the [Postman collection](docs/AnimoraX.postman_collection.json) and
+follow the [Postman guide](docs/POSTMAN.md) for login and API workflows.
 
 The companion website expects `http://127.0.0.1:8000/api/v1` by default.
 

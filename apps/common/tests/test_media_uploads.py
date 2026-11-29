@@ -107,8 +107,8 @@ def test_signed_upload_is_scanned_private_and_one_time(media_client):
 
     downloaded = client.get(f"/api/v1/uploads/{intent['id']}/download/")
     assert downloaded.status_code == 200
+    # The test client's streaming iterator closes the response when exhausted.
     assert b"".join(downloaded.streaming_content) == content
-    downloaded.close()
 
     outsider = User.objects.create_user(
         email="media-outsider@example.com",

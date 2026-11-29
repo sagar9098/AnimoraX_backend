@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from apps.catalogue.services.tax import TaxResolver
 from apps.promotions.models import CouponUsage, DiscountType, Promotion
+from apps.storefront.currency import get_store_currency
 
 MONEY = Decimal("0.01")
 
@@ -197,7 +198,7 @@ def calculate_cart_total(cart, destination=None):
     total_discount = money(item_discount_total + coupon_discount)
     grand_total = money(subtotal - total_discount + tax_total)
     return {
-        "currency": cart.currency,
+        "currency": get_store_currency(),
         "subtotal": subtotal,
         "item_discount": item_discount_total,
         "coupon_discount": coupon_discount,

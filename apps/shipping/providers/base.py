@@ -21,6 +21,7 @@ class ShippingRequest:
     cod: bool = False
     reverse: bool = False
     service_code: str = ""
+    currency: str = "INR"
 
 
 @dataclass(frozen=True)
