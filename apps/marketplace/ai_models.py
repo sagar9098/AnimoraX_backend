@@ -1,5 +1,6 @@
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
+from django.db.models import Max
 
 from .models import Record
 
@@ -17,6 +18,7 @@ class AIConversation(Record):
 
 
 class AIMessage(Record):
+    sequence = models.PositiveIntegerField(default=0)
     conversation = models.ForeignKey(
         AIConversation, on_delete=models.CASCADE, related_name="messages"
     )
@@ -27,7 +29,21 @@ class AIMessage(Record):
     product_ids = models.JSONField(default=list, blank=True)
 
     class Meta:
-        ordering = ("created_at",)
+        ordering = ("sequence", "created_at", "pk")
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and not self.sequence:
+            with transaction.atomic():
+                AIConversation.objects.select_for_update().get(pk=self.conversation_id)
+                last = (
+                    AIMessage.objects.filter(
+                        conversation_id=self.conversation_id
+                    ).aggregate(last=Max("sequence"))["last"]
+                    or 0
+                )
+                self.sequence = last + 1
+                return super().save(*args, **kwargs)
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.conversation_id}: {self.role}"

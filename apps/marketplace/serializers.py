@@ -72,6 +72,14 @@ class BroadcastSerializer(serializers.ModelSerializer):
                 "A started broadcast can only be paused. Create a new "
                 "broadcast to change its content."
             )
+        audience = attrs.get(
+            "audience", getattr(self.instance, "audience", "customers")
+        )
+        channel = attrs.get("channel", getattr(self.instance, "channel", "in_app"))
+        if audience == "newsletter" and channel != "email":
+            raise serializers.ValidationError(
+                "Newsletter campaigns require the email channel."
+            )
         return attrs
 
 
@@ -296,6 +304,7 @@ class WithdrawalMethodSerializer(serializers.ModelSerializer):
 
 
 class WithdrawalSerializer(serializers.ModelSerializer):
+    currency = serializers.RegexField(r"^[A-Z]{3}$", required=False)
     idempotency_key = serializers.CharField(max_length=80)
 
     def validate(self, attrs):
@@ -318,7 +327,6 @@ class WithdrawalSerializer(serializers.ModelSerializer):
             "payment_reference",
             "settlement",
             "method_snapshot",
-            "currency",
             "created_at",
             "updated_at",
         )

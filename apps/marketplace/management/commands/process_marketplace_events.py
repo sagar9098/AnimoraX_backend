@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand
 
+from apps.marketplace.editorial import publish_due_translations
 from apps.marketplace.models import RestockSubscription
 from apps.marketplace.notifications import notify_restock, process_broadcasts
 
@@ -15,8 +16,10 @@ class Command(BaseCommand):
             .distinct()[:200]
         ):
             restocks += notify_restock(variant)
+        translations = publish_due_translations()
         broadcasts = process_broadcasts()
         self.stdout.write(
             f"Queued {restocks} restock alerts "
-            f"and {broadcasts} broadcast notifications."
+            f"and {broadcasts} broadcast notifications; "
+            f"published {translations} translated drafts."
         )

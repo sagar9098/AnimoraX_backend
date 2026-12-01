@@ -15,7 +15,11 @@ from apps.common import api_serializers as serializers
 from apps.products.serializers import PublicProductDetailSerializer
 from apps.products.views import PublicProductViewSet
 
-from .ai_history import account_ai_usage, save_shopping_conversation
+from .ai_history import (
+    account_ai_usage,
+    save_shopping_conversation,
+    shopping_context,
+)
 from .api import EnvelopeMixin
 from .models import IntegrationSettings
 
@@ -94,6 +98,10 @@ class AIPromptSerializer(serializers.Serializer):
     prompt = serializers.CharField(min_length=3, max_length=2000)
 
 
+class ShoppingPromptSerializer(AIPromptSerializer):
+    conversation = serializers.UUIDField(required=False, allow_null=True)
+
+
 class GeneratedProductSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=255)
     short_description = serializers.CharField(max_length=500)
@@ -146,7 +154,7 @@ class SellerAIView(EnvelopeMixin, GenericAPIView):
 
 class ShoppingAIView(EnvelopeMixin, GenericAPIView):
     permission_classes = (AllowAny,)
-    serializer_class = AIPromptSerializer
+    serializer_class = ShoppingPromptSerializer
     throttle_classes = (AIThrottle,)
 
     def post(self, request):
@@ -155,6 +163,8 @@ class ShoppingAIView(EnvelopeMixin, GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         prompt = serializer.validated_data["prompt"]
+        conversation_id = serializer.validated_data.get("conversation")
+        history = shopping_context(request, conversation_id)
         qs = PublicProductViewSet.queryset.all()
         from .policies import business_settings
 
@@ -199,7 +209,9 @@ class ShoppingAIView(EnvelopeMixin, GenericAPIView):
                     "no match exists, say so. Never claim an order was placed or "
                     "modify a cart. Answer briefly."
                 ),
-                prompt=json.dumps({"question": prompt, "catalogue": facts}),
+                prompt=json.dumps(
+                    {"history": history, "question": prompt, "catalogue": facts}
+                ),
                 schema=schema,
             )
         if not isinstance(result.get("answer"), str) or not isinstance(
@@ -210,7 +222,11 @@ class ShoppingAIView(EnvelopeMixin, GenericAPIView):
             item for item in candidates if str(item.id) in result["product_ids"]
         ][:4]
         conversation = save_shopping_conversation(
-            request, prompt, result["answer"], [str(item.id) for item in selected]
+            request,
+            prompt,
+            result["answer"],
+            [str(item.id) for item in selected],
+            conversation_id=conversation_id,
         )
         return Response(
             {

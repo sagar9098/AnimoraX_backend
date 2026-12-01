@@ -6,6 +6,11 @@ from .models import Record
 
 
 class NamedTax(Record):
+    payer = models.CharField(
+        max_length=12,
+        choices=(("customer", "Customer"), ("seller", "Seller absorbs tax")),
+        default="customer",
+    )
     tax_category = models.ForeignKey(
         "catalogue.TaxCategory", on_delete=models.PROTECT, related_name="named_taxes"
     )

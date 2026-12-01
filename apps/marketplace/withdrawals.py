@@ -17,13 +17,31 @@ from .policies import business_settings
 
 @transaction.atomic
 def request_withdrawal(
-    *, seller, amount, method, account_details, idempotency_key, payment_details=None
+    *,
+    seller,
+    amount,
+    method,
+    account_details,
+    idempotency_key,
+    payment_details=None,
+    currency=None,
 ):
     from apps.accounts.models import User
 
     User.objects.select_for_update().get(pk=seller.pk)
     from .payment_fields import validate_payment_details
 
+    currency = currency or get_store_currency()
+    from .models import CurrencyRate
+
+    minimum = business_settings().minimum_withdrawal
+    if currency != get_store_currency():
+        rate = CurrencyRate.objects.filter(
+            base_currency=currency, code=currency
+        ).first()
+        if not rate:
+            raise ValidationError("Unsupported payout currency.")
+        minimum *= rate.rate
     details = validate_payment_details(method.field_schema, payment_details or {})
     existing = WithdrawalRequest.objects.filter(idempotency_key=idempotency_key).first()
     if existing:
@@ -32,11 +50,12 @@ def request_withdrawal(
             or existing.amount != amount
             or existing.method_id != method.id
             or existing.payment_details != details
+            or existing.currency != currency
             or existing.account_details != account_details
         ):
             raise ValidationError("This withdrawal key was already used.")
         return existing
-    if amount < business_settings().minimum_withdrawal or not method.is_active:
+    if amount < minimum or not method.is_active:
         raise ValidationError(
             "Choose an active method and meet the minimum withdrawal amount."
         )
@@ -48,7 +67,7 @@ def request_withdrawal(
             period_end=timezone.now(),
             idempotency_key=f"withdraw-{idempotency_key}",
             actor=seller,
-            currency=get_store_currency(),
+            currency=currency,
         )
     except FinanceConflict as error:
         raise ValidationError(str(error)) from error
@@ -58,7 +77,7 @@ def request_withdrawal(
         amount=amount,
         account_details=account_details,
         idempotency_key=idempotency_key,
-        currency=get_store_currency(),
+        currency=currency,
         settlement=settlement,
         payment_details=details,
         method_snapshot=method.field_schema,

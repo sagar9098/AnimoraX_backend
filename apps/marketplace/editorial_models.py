@@ -63,6 +63,8 @@ class ProductTranslation(Record):
 
 
 class ContentTranslation(Record):
+    draft_data = models.JSONField(default=dict, blank=True)
+    draft_publish_at = models.DateTimeField(null=True, blank=True)
     page = models.ForeignKey(
         "marketplace.ContentPage", on_delete=models.CASCADE, related_name="translations"
     )

@@ -7,6 +7,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
 from apps.orders.models import Order
+from apps.storefront.currency import get_store_currency
 
 from .models import Referral
 from .policies import business_settings
@@ -106,7 +107,7 @@ def reward_referral(order):
             return
         wallet_change(
             user=referral.referrer,
-            currency=order.currency,
+            currency=get_store_currency(),
             amount=config.referral_reward,
             kind="referral",
             reference=f"referral-{referral.id}",

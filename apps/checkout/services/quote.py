@@ -58,6 +58,7 @@ def _warehouse_for_items(seller, items):
 
 def _json_pricing(pricing):
     return {
+        "coupon_policy": pricing.get("coupon_policy", {}),
         "currency": pricing["currency"],
         "subtotal": str(pricing["subtotal"]),
         "item_discount": str(pricing["item_discount"]),
@@ -131,6 +132,7 @@ def create_checkout_quote(
     shipping_choices=None,
     collection_warehouse=None,
     billing_address=None,
+    currency=None,
 ):
     if cart.user_id != user.id or cart.status != Cart.Status.ACTIVE:
         raise CheckoutOwnershipError("Use your active customer cart.")
@@ -291,6 +293,54 @@ def create_checkout_quote(
         )
 
     shipping_total = money(shipping_total)
+    shipping_coupon = {"total": "0.00", "sellers": {}}
+    if cart.coupon_id and cart.coupon.applies_to == "shipping":
+        from apps.carts.services.pricing import _discount
+
+        eligible = [
+            row
+            for row in seller_data
+            if not cart.coupon.seller_id or row["seller"].pk == cart.coupon.seller_id
+        ]
+        base = sum((row["shipping_total"] for row in eligible), Decimal("0.00"))
+        discount = _discount(
+            cart.coupon.discount_type,
+            cart.coupon.value,
+            base,
+            cart.coupon.maximum_discount,
+        )
+        allocated = Decimal("0.00")
+        for index, row in enumerate(eligible):
+            share = (
+                discount - allocated
+                if index == len(eligible) - 1
+                else money(discount * row["shipping_total"] / base)
+                if base
+                else Decimal("0.00")
+            )
+            share = min(row["shipping_total"], share)
+            allocated += share
+            row["discount_total"] += share
+            row["grand_total"] -= share
+            shipping_coupon["sellers"][str(row["seller"].pk)] = str(share)
+        shipping_coupon["total"] = str(allocated)
+    pricing_snapshot["shipping_coupon"] = shipping_coupon
+    from .currency import checkout_currency
+
+    pricing_snapshot, seller_data = checkout_currency(
+        pricing_snapshot,
+        seller_data,
+        currency,
+        payment_method,
+        {
+            str(seller.pk): [str(item.pk) for item in rows]
+            for seller, rows in items_by_seller.items()
+        },
+    )
+    shipping_coupon = pricing_snapshot["shipping_coupon"]
+    shipping_total = sum(
+        (row["shipping_total"] for row in seller_data), Decimal("0.00")
+    )
     with transaction.atomic():
         quote = CheckoutQuote.objects.create(
             user=user,
@@ -299,12 +349,17 @@ def create_checkout_quote(
             address_snapshot=address.snapshot(),
             billing_address_snapshot=(billing_address or address).snapshot(),
             pricing_snapshot=pricing_snapshot,
-            currency=pricing["currency"],
-            subtotal=pricing["subtotal"],
-            discount_total=pricing["total_discount"],
-            tax_total=pricing["tax"],
+            currency=pricing_snapshot["currency"],
+            subtotal=Decimal(pricing_snapshot["subtotal"]),
+            discount_total=Decimal(pricing_snapshot["total_discount"])
+            + Decimal(shipping_coupon["total"]),
+            tax_total=Decimal(pricing_snapshot["tax"]),
             shipping_total=shipping_total,
-            grand_total=money(pricing["grand_total"] + shipping_total),
+            grand_total=money(
+                Decimal(pricing_snapshot["grand_total"])
+                + shipping_total
+                - Decimal(shipping_coupon["total"])
+            ),
             payment_method=payment_method,
             expires_at=timezone.now()
             + timedelta(

@@ -15,6 +15,7 @@ from .commerce_policies import (
 )
 from .customer_activity import PersonalRecommendationsView, SearchActivityViewSet
 from .customer_communications import (
+    NewsletterDeliveryAdminViewSet,
     NewsletterTokenView,
     NewsletterView,
     ReviewRepliesViewSet,
@@ -32,6 +33,7 @@ from .delivery_profiles import (
     DeliveryLocationViewSet,
     DeliveryProfileViewSet,
     EmergencyContactViewSet,
+    OwnDeliveryProfileView,
 )
 from .digital import CustomerDownloadViewSet, DigitalAssetViewSet
 from .digital_catalogue import (
@@ -76,6 +78,33 @@ from .social_providers import SocialCallbackView, SocialStartView
 from .tax_policies import NamedTaxViewSet
 
 router = DefaultRouter()
+router.register(
+    "admin/marketplace/newsletter-deliveries",
+    NewsletterDeliveryAdminViewSet,
+    basename="admin-newsletter-deliveries",
+)
+
+router.register(
+    "admin/marketplace/digital-creators",
+    CreatorViewSet,
+    basename="admin-digital-creators",
+)
+router.register(
+    "admin/marketplace/publishing-houses",
+    PublisherViewSet,
+    basename="admin-publishing-houses",
+)
+router.register(
+    "admin/marketplace/digital-metadata",
+    DigitalMetadataViewSet,
+    basename="admin-digital-metadata",
+)
+router.register(
+    "admin/marketplace/digital-order-files",
+    DigitalOrderFileViewSet,
+    basename="admin-digital-order-files",
+)
+
 router.register(
     "marketplace/paid-revisions", PaidRevisionCustomerViewSet, basename="paid-revisions"
 )
@@ -331,6 +360,7 @@ router.register(
 router.register("seller/marketplace/pos", api.PosViewSet, basename="seller-pos")
 
 urlpatterns = [
+    path("delivery/profile/", OwnDeliveryProfileView.as_view()),
     path(
         "marketplace/guest/digital/<uuid:item_id>/request-code/",
         GuestDigitalView.as_view(),

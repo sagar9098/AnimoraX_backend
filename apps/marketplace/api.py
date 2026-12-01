@@ -139,14 +139,28 @@ class ContentViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
     def get_queryset(self):
         qs = (
             models.ContentPage.objects.filter(published=True)
+            .filter(Q(blog_category__isnull=True) | Q(blog_category__is_active=True))
             .prefetch_related("translations")
             .filter(Q(publish_at__isnull=True) | Q(publish_at__lte=timezone.now()))
             .order_by("position", "-publish_at", "-created_at")
         )
         if not business_settings().blog_enabled:
             qs = qs.exclude(kind="blog")
+        category = self.request.query_params.get("category")
+        if category:
+            qs = qs.filter(blog_category__slug=category)
         kind = self.request.query_params.get("kind")
         return qs.filter(kind=kind) if kind else qs
+
+    @action(detail=True, methods=("post",))
+    def visit(self, request, slug=None):
+        from django.db.models import F
+
+        page = self.get_object()
+        models.ContentPage.objects.filter(pk=page.pk).update(
+            click_count=F("click_count") + 1
+        )
+        return Response(status=204)
 
 
 class StoreSettingsView(EnvelopeMixin, GenericAPIView):

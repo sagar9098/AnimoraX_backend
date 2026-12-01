@@ -169,11 +169,11 @@ def test_completed_item_refund_reverses_matching_earnings_once(finance_setup):
     )
     entry, created = record_return_refund(return_request=request)
     repeated, repeated_created = record_return_refund(return_request=request)
-    sale = SellerLedgerEntry.objects.get(
-        seller_order=suborder, entry_type=SellerLedgerEntry.EntryType.SALE
-    )
+    # The preferred seller pays 8% on merchandise, excluding tax and freight.
     expected_commission_reversal = (
-        sale.commission_amount * refund_amount / sale.gross_amount
+        (item.subtotal - item.promotion_discount - item.coupon_discount)
+        / item.quantity
+        * Decimal("0.08")
     ).quantize(Decimal("0.01"))
     assert created is True
     assert repeated_created is False

@@ -1,7 +1,7 @@
 # Explicit route allowlist for delegated administrators. New API routes are
 # unavailable to these accounts until assigned to a permission area here.
 ADMIN_SCOPE_PATHS = {
-    "marketplace": ("admin/marketplace/", "marketplace/choices/"),
+    "marketplace": ("admin/marketplace/", "marketplace/choices/", "uploads/"),
     "dashboard": ("admin/dashboard/",),
     "orders": ("admin/orders/", "invoices/"),
     "products": ("admin/products/", "admin/product-audit-events/"),

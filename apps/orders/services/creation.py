@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -40,7 +41,10 @@ class OrderIdempotencyConflict(OrderCreationError):
 
 
 def _current_pricing_matches(quote, pricing):
-    return quote.pricing_snapshot == _json_pricing(pricing)
+    snapshot = quote.pricing_snapshot.get("base_pricing", quote.pricing_snapshot)
+    return {
+        key: value for key, value in snapshot.items() if key != "shipping_coupon"
+    } == _json_pricing(pricing)
 
 
 def _product_snapshot(product):
@@ -138,7 +142,12 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                 raise CheckoutQuoteConflict(
                     "The checkout quote is expired or already consumed."
                 )
-            if quote.currency != get_store_currency():
+            if (
+                quote.pricing_snapshot.get("exchange", {}).get(
+                    "base_currency", quote.currency
+                )
+                != get_store_currency()
+            ):
                 raise CheckoutQuoteConflict(
                     "The store currency changed. Refresh checkout for a new quote."
                 )
@@ -181,8 +190,10 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                 raise CheckoutQuoteConflict(
                     "Cart price changed; create a new checkout quote."
                 )
-            from apps.marketplace.policies import validate_purchase_policy
-            from apps.marketplace.policies import business_settings
+            from apps.marketplace.policies import (
+                business_settings,
+                validate_purchase_policy,
+            )
 
             if (
                 hasattr(user, "guestcheckoutsession")
@@ -216,6 +227,10 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                         "id": str(cart.coupon_id),
                         "code": cart.coupon.code,
                         "cost_bearer": cart.coupon.cost_bearer,
+                        "applies_to": cart.coupon.applies_to,
+                        "shipping_discount": quote.pricing_snapshot.get(
+                            "shipping_coupon", {}
+                        ),
                     }
                     if cart.coupon_id
                     else {}
@@ -359,7 +374,12 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                     coupon=cart.coupon,
                     user=user,
                     order_reference=order.order_number,
-                    discount_amount=quote.pricing_snapshot["coupon_discount"],
+                    discount_amount=Decimal(quote.pricing_snapshot["coupon_discount"])
+                    + Decimal(
+                        quote.pricing_snapshot.get("shipping_coupon", {}).get(
+                            "total", "0"
+                        )
+                    ),
                 )
             quote.status = CheckoutQuote.Status.CONSUMED
             quote.consumed_at = timezone.now()

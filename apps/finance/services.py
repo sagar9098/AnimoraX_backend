@@ -79,7 +79,19 @@ def record_sale(*, seller_order):
                 "commission": str(item_commission),
             }
         )
-    platform_coupon_credit = sum((item.coupon_discount for item in seller_order.items.all()), Decimal("0.00")) if seller_order.order.coupon_snapshot.get("cost_bearer") == "platform" else Decimal("0.00")
+    platform_coupon_credit = (
+        sum(
+            (item.coupon_discount for item in seller_order.items.all()), Decimal("0.00")
+        )
+        if seller_order.order.coupon_snapshot.get("cost_bearer") == "platform"
+        else Decimal("0.00")
+    )
+    if seller_order.order.coupon_snapshot.get("cost_bearer") == "platform":
+        platform_coupon_credit += Decimal(
+            seller_order.order.coupon_snapshot.get("shipping_discount", {})
+            .get("sellers", {})
+            .get(str(seller_order.seller_id), "0")
+        )
     gross = seller_order.grand_total + platform_coupon_credit
     net = gross - commission
     effective_rate = (
@@ -102,7 +114,10 @@ def record_sale(*, seller_order):
             net_amount=net,
             commission_rate=effective_rate,
             description=f"Sale {seller_order.seller_order_number}",
-            metadata={"rules": rule_snapshot, "platform_coupon_credit": str(platform_coupon_credit)},
+            metadata={
+                "rules": rule_snapshot,
+                "platform_coupon_credit": str(platform_coupon_credit),
+            },
             occurred_at=seller_order.updated_at,
         )
     except IntegrityError:
@@ -110,7 +125,9 @@ def record_sale(*, seller_order):
     return entry, True
 
 
+@transaction.atomic
 def record_return_refund(*, return_request):
+    SellerOrder.objects.select_for_update().get(pk=return_request.seller_order_id)
     key = f"return-refund:{return_request.id}"
     existing = SellerLedgerEntry.objects.filter(idempotency_key=key).first()
     if existing:
@@ -122,16 +139,38 @@ def record_return_refund(*, return_request):
         raise FinanceConflict("Only completed refunded returns affect earnings.")
     sale, _ = record_sale(seller_order=return_request.seller_order)
     refund_total = return_request.items.aggregate(total=Sum("refund_amount"))["total"]
+    from apps.returns.models import ReturnItem
+
     tax_total = Decimal("0.00")
+    coupon_reversal = Decimal("0.00")
+    commission_reversal = Decimal("0.00")
+    rules = {row["order_item"]: row for row in sale.metadata.get("rules", [])}
     for returned in return_request.items.select_related("order_item"):
         item = returned.order_item
-        tax_total += (item.tax_amount * returned.quantity / item.quantity).quantize(
-            MONEY, rounding=ROUND_HALF_UP
+        prior = ReturnItem.objects.filter(
+            order_item=item, return_request__finance_ledger_entries__entry_type="refund"
+        ).exclude(return_request=return_request).aggregate(total=Sum("quantity"))[
+            "total"
+        ] or Decimal(0)
+        current = min(item.quantity, prior + returned.quantity)
+
+        def difference(amount, current=current, prior=prior, quantity=item.quantity):
+            amount = Decimal(amount)
+            return (amount * current / quantity).quantize(
+                MONEY, rounding=ROUND_HALF_UP
+            ) - (amount * prior / quantity).quantize(MONEY, rounding=ROUND_HALF_UP)
+
+        tax_total += difference(item.tax_amount)
+        commission_reversal += difference(
+            rules.get(str(item.pk), {}).get("commission", "0")
         )
-    commission_reversal = (
-        sale.commission_amount * refund_total / sale.gross_amount
-    ).quantize(MONEY, rounding=ROUND_HALF_UP)
-    net_reversal = refund_total - commission_reversal
+        if (
+            return_request.seller_order.order.coupon_snapshot.get("cost_bearer")
+            == "platform"
+        ):
+            coupon_reversal += difference(item.coupon_discount)
+    gross_reversal = refund_total + coupon_reversal
+    net_reversal = gross_reversal - commission_reversal
     try:
         entry = SellerLedgerEntry.objects.create(
             seller=return_request.seller_order.seller,
@@ -140,13 +179,16 @@ def record_return_refund(*, return_request):
             entry_type=SellerLedgerEntry.EntryType.REFUND,
             idempotency_key=key,
             currency=return_request.refund.currency,
-            gross_amount=-refund_total,
+            gross_amount=-gross_reversal,
             tax_amount=-tax_total,
             commission_amount=-commission_reversal,
             net_amount=-net_reversal,
             commission_rate=sale.commission_rate,
             description=f"Return refund {return_request.id}",
-            metadata={"refund": str(return_request.refund_id)},
+            metadata={
+                "refund": str(return_request.refund_id),
+                "platform_coupon_reversal": str(coupon_reversal),
+            },
             occurred_at=return_request.completed_at,
         )
     except IntegrityError:

@@ -143,6 +143,8 @@ class WalletEntry(Record):
 
 
 class ContentPage(Record):
+    noindex = models.BooleanField(default=False)
+    nofollow = models.BooleanField(default=False)
     blog_category = models.ForeignKey(
         "marketplace.BlogCategory", on_delete=models.PROTECT, null=True, blank=True
     )
@@ -439,7 +441,11 @@ class Broadcast(Record):
     body = models.TextField(max_length=5000)
     audience = models.CharField(
         max_length=12,
-        choices=(("customers", "Customers"), ("sellers", "Sellers")),
+        choices=(
+            ("customers", "Customers"),
+            ("sellers", "Sellers"),
+            ("newsletter", "Newsletter subscribers"),
+        ),
         default="customers",
     )
     channel = models.CharField(
@@ -726,6 +732,7 @@ from .customer_models import (  # noqa: E402,F401
     CustomerSearchActivity,
     GuestCheckoutSession,
     GuestDigitalVerification,
+    NewsletterDelivery,
     NewsletterSubscriber,
     PayoutProfile,
     ReviewReply,

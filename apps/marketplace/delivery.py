@@ -215,7 +215,7 @@ class DeliveryManagementViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
                     shipment=shipment,
                     staff=data["staff"],
                     assigned_by=request.user,
-                    currency=shipment.seller_order.order.currency,
+                    currency=get_store_currency(),
                     delivery_fee=business_settings().delivery_fee_per_order,
                     cash_due=shipment.seller_order.grand_total
                     if shipment.seller_order.order.payment_method == "cod"

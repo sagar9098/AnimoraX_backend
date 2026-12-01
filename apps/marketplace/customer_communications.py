@@ -23,7 +23,7 @@ from apps.engagement.serializers import (
 )
 
 from .api import AdminResource, EnvelopeMixin
-from .models import NewsletterSubscriber, ReviewReply
+from .models import NewsletterDelivery, NewsletterSubscriber, ReviewReply
 
 
 class SubscriptionThrottle(SimpleRateThrottle):
@@ -172,6 +172,24 @@ class SubscribersAdminViewSet(AdminResource):
         subscriber.token_version += 1
         subscriber.save()
         return Response(self.get_serializer(subscriber).data)
+
+
+class NewsletterDeliverySerializer(serializers.ModelSerializer):
+    subscriber_email = serializers.EmailField(source="subscriber.email", read_only=True)
+    campaign_subject = serializers.CharField(source="broadcast.subject", read_only=True)
+
+    class Meta:
+        model = NewsletterDelivery
+        fields = "__all__"
+
+
+class NewsletterDeliveryAdminViewSet(AdminResource):
+    serializer_class = NewsletterDeliverySerializer
+    queryset = NewsletterDelivery.objects.select_related(
+        "subscriber", "broadcast"
+    ).order_by("-created_at", "-pk")
+    http_method_names = ("get", "head", "options")
+    search_fields = ("subscriber__email", "broadcast__subject", "status")
 
 
 class ReplySerializer(serializers.ModelSerializer):

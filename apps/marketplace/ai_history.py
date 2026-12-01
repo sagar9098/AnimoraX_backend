@@ -25,6 +25,27 @@ def ai_identity(request):
     return salted_hmac("ai-usage", identity, secret=settings.SECRET_KEY).hexdigest()
 
 
+def shopping_context(request, conversation_id):
+    if not conversation_id:
+        return []
+    if not request.user.is_authenticated:
+        raise ValidationError("Sign in to resume a saved conversation.")
+    config, _ = IntegrationSettings.objects.get_or_create(pk=1)
+    if not config.ai_history_enabled:
+        raise ValidationError("Conversation history is disabled.")
+    conversation = AIConversation.objects.filter(
+        pk=conversation_id, user=request.user
+    ).first()
+    if not conversation:
+        raise ValidationError("Choose a conversation owned by this account.")
+    messages = list(
+        conversation.messages.order_by("-sequence", "-created_at", "-pk")[:10]
+    )
+    return [
+        {"role": row.role, "content": row.content[:2000]} for row in reversed(messages)
+    ]
+
+
 @contextmanager
 def account_ai_usage(request, section):
     now = timezone.now()

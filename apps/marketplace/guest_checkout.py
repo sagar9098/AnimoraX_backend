@@ -51,6 +51,7 @@ class GuestCheckoutThrottle(SimpleRateThrottle):
 
 
 class GuestQuoteSerializer(serializers.Serializer):
+    currency = serializers.RegexField(r"^[A-Z]{3}$", required=False)
     email = serializers.EmailField(max_length=254)
     address = AddressSerializer()
     billing_address = AddressSerializer(required=False, allow_null=True)
@@ -289,6 +290,7 @@ class GuestCheckoutView(EnvelopeMixin, APIView):
                 billing_address=billing,
                 payment_method=data["payment_method"],
                 shipping_choices=data["shipping_choices"],
+                currency=data.get("currency"),
             )
         except CheckoutError as error:
             raise ValidationError(str(error)) from error

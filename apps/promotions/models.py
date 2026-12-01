@@ -138,8 +138,23 @@ class Promotion(models.Model):
 
 
 class Coupon(models.Model):
-    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="targeted_coupons")
-    cost_bearer = models.CharField(max_length=12, choices=(("seller", "Seller"), ("platform", "Platform")), default="seller")
+    applies_to = models.CharField(
+        max_length=16,
+        choices=(("merchandise", "Merchandise"), ("shipping", "Shipping")),
+        default="merchandise",
+    )
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="targeted_coupons",
+    )
+    cost_bearer = models.CharField(
+        max_length=12,
+        choices=(("seller", "Seller"), ("platform", "Platform")),
+        default="seller",
+    )
     seller = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,

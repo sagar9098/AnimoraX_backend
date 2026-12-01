@@ -1,5 +1,6 @@
 import csv
 import io
+from decimal import Decimal
 
 import pytest
 from django.contrib.auth.models import Group
@@ -171,7 +172,7 @@ def test_assignment_is_private_and_cod_confirmation_required(delivery_data):
         )
         assert completed.status_code == 200, completed.data
     balance = data["staff_client"].get("/api/v1/delivery/balance/").data["data"]
-    assert str(balance["earned"]) == "25"
+    assert Decimal(balance["earned"]) == Decimal("25.00")
     payout_url = "/api/v1/delivery/withdrawals/"
     for _ in range(2):
         payout = data["staff_client"].post(

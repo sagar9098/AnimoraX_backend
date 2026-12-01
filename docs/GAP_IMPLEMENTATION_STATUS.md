@@ -1,3 +1,5 @@
+> Latest status: see REMAINING_FEATURES.md. The older gap list below is historical.
+
 # Web feature implementation status — 2026-12-01
 
 This follows `DATABASE_GAP_AUDIT.md`. It records implemented behavior and remaining

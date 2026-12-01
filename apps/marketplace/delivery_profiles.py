@@ -1,11 +1,14 @@
 from django.db import transaction
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.generics import get_object_or_404
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsAdmin, IsDeliveryPartnerOrAdmin, IsSellerOrAdmin
 from apps.common import api_serializers as serializers
 from apps.common.media import claim_media_assets
 
-from .api import AdminResource
+from .api import AdminResource, EnvelopeMixin
 from .models import (
     DeliveryLocation,
     DeliveryProfile,
@@ -144,3 +147,27 @@ class EmergencyContactViewSet(AdminResource):
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
+
+
+class OwnDeliveryProfileView(EnvelopeMixin, APIView):
+    permission_classes = (IsDeliveryPartnerOrAdmin,)
+
+    def get(self, request):
+        row = get_object_or_404(DeliveryProfile, staff=request.user)
+        return Response({"is_online": row.is_online, "is_active": row.is_active})
+
+    def patch(self, request):
+        class AvailabilitySerializer(serializers.Serializer):
+            is_online = serializers.BooleanField()
+
+        form = AvailabilitySerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        with transaction.atomic():
+            row = get_object_or_404(
+                DeliveryProfile.objects.select_for_update(), staff=request.user
+            )
+            if not row.is_active:
+                raise ValidationError("This delivery profile is inactive.")
+            row.is_online = form.validated_data["is_online"]
+            row.save(update_fields=("is_online", "updated_at"))
+        return Response({"is_online": row.is_online, "is_active": row.is_active})

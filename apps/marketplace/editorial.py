@@ -198,17 +198,96 @@ class ProductTranslationViewSet(AdminResource):
         )
 
 
+class ContentTranslationDraftSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=200, required=False)
+    body = serializers.CharField(max_length=100000, required=False, allow_blank=True)
+    excerpt = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    seo_title = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    seo_description = serializers.CharField(
+        max_length=320, required=False, allow_blank=True
+    )
+
+
 class ContentTranslationSerializer(serializers.ModelSerializer):
     class Meta:
         model = ContentTranslation
         fields = "__all__"
-        read_only_fields = ("created_at", "updated_at")
+        read_only_fields = (
+            "draft_data",
+            "draft_publish_at",
+            "created_at",
+            "updated_at",
+        )
 
 
 class ContentTranslationViewSet(AdminResource):
     queryset = ContentTranslation.objects.all()
     serializer_class = ContentTranslationSerializer
     search_fields = ("title", "locale")
+
+    @action(detail=True, methods=("post",), url_path="save-draft")
+    @transaction.atomic
+    def save_draft(self, request, pk=None):
+        class ScheduleSerializer(ContentTranslationDraftSerializer):
+            publish_at = serializers.DateTimeField(required=False, allow_null=True)
+            base_updated_at = serializers.DateTimeField()
+
+        form = ScheduleSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        row = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
+        data = dict(form.validated_data)
+        if data.pop("base_updated_at") != row.updated_at:
+            raise ValidationError("The translation changed. Reload it first.")
+        row.draft_publish_at = data.pop("publish_at", None)
+        if row.draft_publish_at and row.draft_publish_at <= timezone.now():
+            raise ValidationError("Choose a future publication time.")
+        if not data:
+            raise ValidationError("Supply translated draft fields.")
+        row.draft_data = data
+        row.save(update_fields=("draft_data", "draft_publish_at", "updated_at"))
+        return Response(self.get_serializer(row).data)
+
+    @action(detail=True, methods=("post",), url_path="publish-draft")
+    @transaction.atomic
+    def publish_draft(self, request, pk=None):
+        class PublishSerializer(serializers.Serializer):
+            base_updated_at = serializers.DateTimeField()
+
+        form = PublishSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        row = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
+        if form.validated_data["base_updated_at"] != row.updated_at:
+            raise ValidationError("The translation changed. Reload it first.")
+        publish_translation(row)
+        return Response(self.get_serializer(row).data)
+
+
+def publish_translation(row):
+    if not row.draft_data:
+        raise ValidationError("Save a translated draft first.")
+    form = ContentTranslationDraftSerializer(data=row.draft_data)
+    form.is_valid(raise_exception=True)
+    for field, value in form.validated_data.items():
+        setattr(row, field, value)
+    row.draft_data = {}
+    row.draft_publish_at = None
+    row.save()
+
+
+def publish_due_translations(limit=100):
+    count = 0
+    ids = (
+        ContentTranslation.objects.filter(draft_publish_at__lte=timezone.now())
+        .order_by("draft_publish_at")
+        .values_list("pk", flat=True)[:limit]
+    )
+    for pk in list(ids):
+        with transaction.atomic():
+            row = ContentTranslation.objects.select_for_update().get(pk=pk)
+            if row.draft_publish_at and row.draft_publish_at <= timezone.now():
+                publish_translation(row)
+                count += 1
+    return count
 
 
 class BlogCategorySerializer(serializers.ModelSerializer):

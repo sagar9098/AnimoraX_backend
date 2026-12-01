@@ -176,11 +176,24 @@ class NotificationSerializer(serializers.ModelSerializer):
 class NotificationTemplateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         from urllib.parse import urlsplit
-        for field in ("email_logo_url", "email_banner_url", "email_button_url"):
+
+        for field in (
+            "email_logo_url",
+            "email_banner_url",
+            "email_button_url",
+            "email_facebook_url",
+            "email_instagram_url",
+            "email_youtube_url",
+            "email_privacy_url",
+            "email_terms_url",
+        ):
             value = attrs.get(field, "")
-            if value and (urlsplit(value).scheme != "https" or urlsplit(value).username):
+            if value and (
+                urlsplit(value).scheme != "https" or urlsplit(value).username
+            ):
                 raise serializers.ValidationError({field: "Use a public HTTPS URL."})
         return attrs
+
     class Meta:
         model = NotificationTemplate
         fields = "__all__"

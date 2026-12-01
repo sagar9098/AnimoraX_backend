@@ -53,6 +53,16 @@ class CurrencyRateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"rate": "The base currency rate must be 1."}
             )
+        enabled = attrs.get(
+            "checkout_enabled", getattr(self.instance, "checkout_enabled", False)
+        )
+        precision = attrs.get(
+            "decimal_places", getattr(self.instance, "decimal_places", 2)
+        )
+        if enabled and precision != 2:
+            raise serializers.ValidationError(
+                "Online checkout requires two decimal places."
+            )
         return attrs
 
 

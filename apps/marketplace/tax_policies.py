@@ -40,7 +40,8 @@ def tax_components(category, resolver):
             "code": tax.code,
             "name": tax.name,
             "rate": tax.rate,
-            "included": tax.is_included,
+            "included": tax.is_included or tax.payer == "seller",
+            "payer": tax.payer,
         }
         for _, tax in selected.values()
     ]
@@ -97,6 +98,7 @@ def price_tax_line(line, coupon_share, components):
                 "name": tax["name"],
                 "rate": str(tax["rate"]),
                 "included": tax["included"],
+                "payer": tax.get("payer", "customer"),
                 "amount": str(amount),
             }
         )

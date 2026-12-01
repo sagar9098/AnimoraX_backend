@@ -1,6 +1,13 @@
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 
 FIELDS = (
+    "email_show_social",
+    "email_show_pages",
+    "email_facebook_url",
+    "email_instagram_url",
+    "email_youtube_url",
+    "email_privacy_url",
+    "email_terms_url",
     "email_logo_url",
     "email_banner_url",
     "email_button_text",
@@ -60,6 +67,28 @@ def notification_html(notification):
         and presentation.get("email_button_text")
         else ""
     )
+    links = []
+    for visible, fields in (
+        (
+            "email_show_social",
+            (
+                ("Facebook", "email_facebook_url"),
+                ("Instagram", "email_instagram_url"),
+                ("YouTube", "email_youtube_url"),
+            ),
+        ),
+        (
+            "email_show_pages",
+            (("Privacy", "email_privacy_url"), ("Terms", "email_terms_url")),
+        ),
+    ):
+        if presentation.get(visible, True):
+            links.extend(
+                (presentation[key], label)
+                for label, key in fields
+                if presentation.get(key, "").startswith("https://")
+            )
+    footer_links = format_html_join(" | ", '<a href="{}">{}</a>', links)
     return format_html(
         (
             "<!doctype html><html><body><main "
@@ -67,7 +96,7 @@ def notification_html(notification):
             "rgin:24px "
             'auto;padding:24px;line-height:1.6">{}{}<h1>{}</h1><p '
             'style="white-space:pre-wrap">{}</p>{}<footer>{}</foote'
-            "r></main></body></html>"
+            "r><nav>{}</nav></main></body></html>"
         ),
         logo,
         banner,
@@ -75,4 +104,5 @@ def notification_html(notification):
         notification.body,
         button,
         presentation.get("email_footer", ""),
+        footer_links,
     )

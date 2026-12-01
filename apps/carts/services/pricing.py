@@ -210,11 +210,15 @@ def calculate_cart_total(cart, destination=None):
         if cart.coupon.seller_id and not eligible_lines:
             raise CouponInvalid("This coupon applies only to its issuing store.")
         validate_coupon(cart.coupon, coupon_base, cart.user)
-        coupon_discount = _discount(
-            cart.coupon.discount_type,
-            cart.coupon.value,
-            coupon_base,
-            cart.coupon.maximum_discount,
+        coupon_discount = (
+            Decimal("0.00")
+            if cart.coupon.applies_to == "shipping"
+            else _discount(
+                cart.coupon.discount_type,
+                cart.coupon.value,
+                coupon_base,
+                cart.coupon.maximum_discount,
+            )
         )
 
     tax_total = Decimal("0.00")
@@ -230,12 +234,8 @@ def calculate_cart_total(cart, destination=None):
                 allocated_coupon += coupon_share
         else:
             coupon_share = Decimal("0.00")
-        taxable = max(
-            Decimal("0.00"),
-            line["net_before_coupon"] - coupon_share,
-        )
         tax_category = line["item"].variant.product.category.tax_category
-        from apps.marketplace.tax_policies import tax_components, price_tax_line
+        from apps.marketplace.tax_policies import price_tax_line, tax_components
 
         price_tax_line(line, coupon_share, tax_components(tax_category, resolver))
         tax_total += line["tax"]
@@ -252,6 +252,15 @@ def calculate_cart_total(cart, destination=None):
 
     grand_total = money(subtotal - total_discount + tax_total)
     return {
+        "coupon_policy": {
+            "id": str(cart.coupon_id),
+            "applies_to": cart.coupon.applies_to,
+            "value": str(Decimal(cart.coupon.value).quantize(Decimal("0.01"))),
+            "discount_type": cart.coupon.discount_type,
+            "cost_bearer": cart.coupon.cost_bearer,
+        }
+        if cart.coupon_id
+        else {},
         "currency": get_store_currency(),
         "subtotal": subtotal,
         "item_discount": item_discount_total,

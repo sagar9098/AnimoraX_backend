@@ -1,42 +1,48 @@
-# Remaining reference comparison — 2026-12-01
+# Remaining functionality ? 2026-12-01
 
-Scope: web storefront, seller panel and admin; mobile apps excluded. This updates
-the original 23-area database audit using the implementation status and current
-source. It is not a complete runtime acceptance test or a percentage parity score.
+## Implemented in the latest update
 
-## Remaining work: eight grouped areas
+- AI conversations: bounded multi-turn context, private saved history/deletion,
+  paginated UI and stable message sequence on MySQL.
+- Digital catalogue: admin/store-scoped creator, publisher, metadata and after-sale
+  file management; seller isolation and scanned-file ownership checks.
+- Customer activity/recommendation page and delivery availability, location and
+  emergency-contact controls.
+- Editorial: public visit counting, inactive-category filtering, per-page crawler
+  controls, private translated drafts and scheduled publication.
+- Newsletter campaigns for confirmed subscribers with unsubscribe links,
+  per-recipient claims and recorded delivery outcomes; no automatic replay of
+  uncertain sends. Email templates have social/policy links and visibility flags.
+- Taxes: customer/seller payer setting, included-tax handling and snapshots.
+- Shipping/free-delivery coupons, seller/platform funding snapshots, per-item
+  refund commission reversal and platform-coupon credit reversal.
+- Optional online checkout currency with locked exchange-rate/base-price snapshot,
+  balanced seller/item totals and currency-scoped payouts/report controls.
+  Alternate checkout requires an enabled two-decimal currency and online payment.
+  Wallet/COD remain in base currency; rewards/delivery fees keep base-currency units.
 
-| Area | What remains |
-| --- | --- |
-| Paid order changes | Current flow fully refunds then creates a separately payable replacement. Editing the original paid order with only the extra charge or partial difference refund is absent. |
-| Taxes and coupons | Tax-payer configuration, shipping/free-delivery coupon types and complete discount-funding reconciliation across refunds. Named inclusive/exclusive taxes and targeted coupons already exist. |
-| Currency checkout | Currency conversion currently changes displayed prices; checkout/payment stay in the base currency. |
-| Editorial/blog | Click counters, scheduled translated drafts, granular crawler controls and category publication filtering. Basic drafts, translations and revision history exist. |
-| Digital catalogue administration | Full delegated-admin editing of seller digital metadata and after-sale files. Seller editing and guest OTP downloads exist. |
-| Customer/staff interfaces | Complete web screens for activity/recommendations, delivery location/emergency contacts and AI conversation history. Several backing APIs exist. |
-| AI conversations | Multi-turn context in shopping prompts. Queued product-image generation exists; it requires a configured worker and provider. |
-| Email marketing | Newsletter campaign delivery and structured social/page-link visibility settings. Subscription confirmation/unsubscribe and basic branded templates exist. |
+## Still incomplete ? do not advertise as finished
 
-## Two optional modules absent
+Paid order changes currently use full-refund-and-repurchase. Editing a captured
+order with only an additional gateway charge or a partial difference refund is
+not implemented. This needs payment/invoice/refund reconciliation beyond the
+existing one-payment-per-order model.
 
-- Auction bidding, entry fees, winners and associated settlements.
-- Full tenant-domain website Builder. Configurable homepage sections/themes exist.
+Auction and a full tenant-domain Builder are also absent. Their complete module
+source was not supplied in the reference archive. Mobile apps remain excluded.
 
-The supplied archive has schema/config references for these modules but lacks
-their full module source. They should not be represented as verified core features.
+## Verification and operations
 
-## Acceptance work, separate from missing functionality
-
-Real merchant payments/refunds, carrier rates/labels, outbound email, AI, ERP and
-analytics require configured accounts and acceptance tests. Adapter/model presence
-does not establish successful live integration. Complete visual acceptance of new
-journeys also remains outstanding.
-
-Core products, cart, checkout, payments, orders, shipping and seller/admin already
-exist. Adding duplicate tables or more modules is not needed to establish that.
-
-## Cleanup evidence
-
-MySQL `animorax`: 69 products, 70 orders; zero pending migrations at cleanup.
-SQLite databases/backups/importer removed; MySQL data and all migrations retained.
-See `cleanup-20261201.json` and `GAP_IMPLEMENTATION_STATUS.md`.
+- Latest MySQL targeted access/feature suite: 11 passed.
+- Broader changed-area suite: 23 passed; its remaining assertion compared decimal
+  string formatting (`25` versus MySQL `25.00`). Corrected to compare numeric value;
+  the affected delivery tests then passed in the 11-test suite.
+- Frontend TypeScript, ESLint and 48 unit tests passed before the final minor UI
+  wiring. Final TypeScript/lint are checked before pushing this update.
+- New MySQL migrations applied; no local data was replaced or reseeded.
+- Existing `process_marketplace_events` worker now also publishes scheduled
+  translated drafts and sends due newsletter campaigns. Schedule it once per
+  minute with real outbound email configured. No campaign was sent by this work.
+- Real merchant/carrier/email/AI/ERP acceptance and complete browser acceptance
+  remain unverified. Tests used isolated MySQL and mocked/local transports.
+- Overall parity is not 100%; no percentage is established by table counts.

@@ -1,7 +1,7 @@
 from django.db import transaction
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from apps.accounts.permissions import IsSellerOrAdmin
+from apps.accounts.permissions import IsAdmin, IsSellerOrAdmin
 from apps.common import api_serializers as serializers
 from apps.common.media import claim_media_assets
 
@@ -14,11 +14,33 @@ from .models import (
 )
 
 
+class DigitalAccess:
+    def get_permissions(self):
+        permission = (
+            IsAdmin
+            if self.request.path.startswith("/api/v1/admin/")
+            else IsSellerOrAdmin
+        )
+        return [permission()]
+
+
 class CreatorSerializer(serializers.ModelSerializer):
     class Meta:
         model = DigitalCreator
-        exclude = ("seller",)
+        fields = "__all__"
+        extra_kwargs = {"seller": {"required": False}}
         read_only_fields = ("created_at", "updated_at")
+
+    def validate(self, attrs):
+        request = self.context["request"]
+        owner = attrs.get("seller", getattr(self.instance, "seller", request.user))
+        if not IsAdmin().has_permission(request, self.context["view"]):
+            if owner.pk != request.user.pk:
+                raise PermissionDenied("Use your own store.")
+        if self.instance and owner.pk != self.instance.seller_id:
+            raise ValidationError("Creators cannot move between stores.")
+        attrs["seller"] = owner
+        return attrs
 
 
 class PublisherSerializer(serializers.ModelSerializer):
@@ -26,7 +48,7 @@ class PublisherSerializer(serializers.ModelSerializer):
         model = PublishingHouse
 
 
-class CreatorViewSet(AdminResource):
+class CreatorViewSet(DigitalAccess, AdminResource):
     permission_classes = (IsSellerOrAdmin,)
     serializer_class = CreatorSerializer
     model = DigitalCreator
@@ -35,10 +57,15 @@ class CreatorViewSet(AdminResource):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return self.model.objects.none()
-        return self.model.objects.filter(seller=self.request.user)
+        qs = self.model.objects.all()
+        return (
+            qs
+            if IsAdmin().has_permission(self.request, self)
+            else qs.filter(seller=self.request.user)
+        )
 
     def perform_create(self, serializer):
-        serializer.save(seller=self.request.user)
+        serializer.save()
 
 
 class PublisherViewSet(CreatorViewSet):
@@ -54,7 +81,11 @@ class DigitalMetadataSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         product = attrs.get("product", getattr(self.instance, "product", None))
-        if product.seller_id != self.context["request"].user.pk:
+        if product.seller_id != self.context[
+            "request"
+        ].user.pk and not IsAdmin().has_permission(
+            self.context["request"], self.context["view"]
+        ):
             raise PermissionDenied("Choose your own product.")
         for field in ("authors", "publishing_houses"):
             if any(row.seller_id != product.seller_id for row in attrs.get(field, [])):
@@ -66,7 +97,7 @@ class DigitalMetadataSerializer(serializers.ModelSerializer):
         return attrs
 
 
-class DigitalMetadataViewSet(AdminResource):
+class DigitalMetadataViewSet(DigitalAccess, AdminResource):
     permission_classes = (IsSellerOrAdmin,)
     serializer_class = DigitalMetadataSerializer
     search_fields = ("product__name", "isbn")
@@ -74,9 +105,14 @@ class DigitalMetadataViewSet(AdminResource):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return DigitalProductMetadata.objects.none()
-        return DigitalProductMetadata.objects.filter(
-            product__seller=self.request.user
-        ).prefetch_related("authors", "publishing_houses")
+        qs = DigitalProductMetadata.objects.prefetch_related(
+            "authors", "publishing_houses"
+        )
+        return (
+            qs
+            if IsAdmin().has_permission(self.request, self)
+            else qs.filter(product__seller=self.request.user)
+        )
 
 
 class DigitalOrderFileSerializer(serializers.ModelSerializer):
@@ -89,8 +125,14 @@ class DigitalOrderFileSerializer(serializers.ModelSerializer):
         item = attrs.get("order_item", getattr(self.instance, "order_item", None))
         asset = attrs.get("asset", getattr(self.instance, "asset", None))
         user = self.context["request"].user
-        if item.seller_order.seller_id != user.pk or asset.owner_id != user.pk:
-            raise PermissionDenied("Choose your own sold product and uploaded file.")
+        if item.seller_order.seller_id != user.pk and not IsAdmin().has_permission(
+            self.context["request"], self.context["view"]
+        ):
+            raise PermissionDenied("Choose your own sold product.")
+        if asset.owner_id not in {user.pk, item.seller_order.seller_id}:
+            raise PermissionDenied(
+                "Use a file uploaded by this store or this administrator."
+            )
         if not item.variant_id or item.variant.requires_shipping:
             raise ValidationError("Assign files only to a digital order item.")
         if asset.purpose != "digital_product" or asset.status != "clean":
@@ -100,7 +142,7 @@ class DigitalOrderFileSerializer(serializers.ModelSerializer):
         return attrs
 
 
-class DigitalOrderFileViewSet(AdminResource):
+class DigitalOrderFileViewSet(DigitalAccess, AdminResource):
     permission_classes = (IsSellerOrAdmin,)
     serializer_class = DigitalOrderFileSerializer
     http_method_names = ("get", "post", "patch", "head", "options")
@@ -108,8 +150,11 @@ class DigitalOrderFileViewSet(AdminResource):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return DigitalOrderFile.objects.none()
-        return DigitalOrderFile.objects.filter(
-            order_item__seller_order__seller=self.request.user
+        qs = DigitalOrderFile.objects.all()
+        return (
+            qs
+            if IsAdmin().has_permission(self.request, self)
+            else qs.filter(order_item__seller_order__seller=self.request.user)
         )
 
     def save_file(self, serializer):
@@ -122,7 +167,7 @@ class DigitalOrderFileViewSet(AdminResource):
             )
             if not serializer.instance or asset.pk != serializer.instance.asset_id:
                 claim_media_assets(
-                    owner=self.request.user,
+                    owner=asset.owner,
                     asset_ids=[asset.pk],
                     purpose="digital_product",
                     claim_type="digital_order_file",

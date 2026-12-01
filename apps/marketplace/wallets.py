@@ -123,13 +123,15 @@ def reward_delivered_order(order):
         return
     if WalletEntry.objects.filter(reference=f"reward-order-{order.id}").exists():
         return
-    points = int(
-        (order.subtotal - order.discount_total) * config.loyalty_points_per_currency
+    snapshot = order.pricing_snapshot.get("base_pricing", order.pricing_snapshot)
+    base = Decimal(snapshot.get("subtotal", order.subtotal)) - Decimal(
+        snapshot.get("total_discount", order.discount_total)
     )
+    points = max(0, int(base * config.loyalty_points_per_currency))
     if points:
         wallet_change(
             user=order.user,
-            currency=order.currency,
+            currency=get_store_currency(),
             points=points,
             kind="loyalty",
             reference=f"reward-order-{order.id}",

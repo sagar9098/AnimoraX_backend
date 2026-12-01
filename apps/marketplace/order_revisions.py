@@ -139,7 +139,11 @@ def revise_order(*, order_id, actor, items, reason, idempotency_key, reconciled=
             raise ValidationError("An archived item cannot be reordered.")
         add_cart_item(cart=cart, variant=variant, quantity=row["quantity"])
     quote = create_checkout_quote(
-        user=order.user, cart=cart, address=address, payment_method=order.payment_method
+        user=order.user,
+        cart=cart,
+        address=address,
+        payment_method=order.payment_method,
+        currency=order.currency,
     )
     quote.address_snapshot = order.address_snapshot
     quote.billing_address_snapshot = order.billing_address_snapshot

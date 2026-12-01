@@ -118,12 +118,20 @@ class ReviewMedia(models.Model):
 
 
 class NotificationTemplate(models.Model):
+    email_show_social = models.BooleanField(default=True)
+    email_show_pages = models.BooleanField(default=True)
+    email_facebook_url = models.URLField(max_length=500, blank=True)
+    email_instagram_url = models.URLField(max_length=500, blank=True)
+    email_youtube_url = models.URLField(max_length=500, blank=True)
+    email_privacy_url = models.URLField(max_length=500, blank=True)
+    email_terms_url = models.URLField(max_length=500, blank=True)
     email_logo_url = models.URLField(max_length=500, blank=True)
     email_banner_url = models.URLField(max_length=500, blank=True)
     email_button_text = models.CharField(max_length=80, blank=True)
     email_button_url = models.URLField(max_length=500, blank=True)
     email_footer = models.CharField(max_length=500, blank=True)
     email_show_branding = models.BooleanField(default=True)
+
     class Channel(models.TextChoices):
         IN_APP = "in_app", "In app"
         EMAIL = "email", "Email"

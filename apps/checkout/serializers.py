@@ -112,6 +112,7 @@ class CheckoutQuoteSerializer(serializers.ModelSerializer):
 
 
 class CheckoutQuoteRequestSerializer(serializers.Serializer):
+    currency = serializers.RegexField(r"^[A-Z]{3}$", required=False)
     shipping_choices = serializers.DictField(
         child=serializers.CharField(max_length=64), required=False, default=dict
     )

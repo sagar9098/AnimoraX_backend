@@ -117,3 +117,22 @@ class GuestDigitalVerification(Record):
 
     def __str__(self):
         return str(self.order_item_id)
+
+
+class NewsletterDelivery(Record):
+    broadcast = models.ForeignKey("marketplace.Broadcast", on_delete=models.PROTECT)
+    subscriber = models.ForeignKey(NewsletterSubscriber, on_delete=models.PROTECT)
+    status = models.CharField(
+        max_length=16,
+        choices=(("sending", "Sending"), ("sent", "Sent"), ("failed", "Needs review")),
+        default="sending",
+    )
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("broadcast", "subscriber"),
+                name="newsletter_campaign_recipient_unique",
+            )
+        ]

@@ -8,6 +8,7 @@ from .models import Record
 
 
 class CurrencyRate(Record):
+    checkout_enabled = models.BooleanField(default=False)
     base_currency = models.CharField(
         max_length=3, validators=[RegexValidator(r"^[A-Z]{3}$")]
     )
