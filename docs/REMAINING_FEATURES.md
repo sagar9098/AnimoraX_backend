@@ -46,3 +46,14 @@ source was not supplied in the reference archive. Mobile apps remain excluded.
 - Real merchant/carrier/email/AI/ERP acceptance and complete browser acceptance
   remain unverified. Tests used isolated MySQL and mocked/local transports.
 - Overall parity is not 100%; no percentage is established by table counts.
+
+## Refund reconciliation hardening
+
+- Refund idempotency keys bind the payment, amount, reason and manual reference.
+- Uncertain transport/invalid provider outcomes stay pending and reserve the
+  refundable balance. A new key cannot trigger a second refund of that balance.
+- Paid revisions retain the pending refund link after an uncertain outcome;
+  verified provider completion can be finalized without repeating the refund.
+- MySQL checks: payment/paid-revision regression 16 passed, recovery suite 4 passed.
+  These batches overlap. No real merchant refund was initiated by these tests.
+- This does not implement difference-only extra charges or in-place paid edits.

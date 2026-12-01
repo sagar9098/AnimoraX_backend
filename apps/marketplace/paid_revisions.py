@@ -18,7 +18,7 @@ from apps.orders.models import (
     SellerOrder,
 )
 from apps.orders.services.cancellation import cancel_customer_order
-from apps.payments.models import Payment
+from apps.payments.models import Payment, Refund
 from apps.payments.services.processor import PaymentError, create_refund
 
 from .api import AdminResource, EnvelopeMixin
@@ -220,9 +220,11 @@ class PaidRevisionCustomerViewSet(
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return PaidOrderRevision.objects.none()
-        queryset = PaidOrderRevision.objects.filter(
-            original_order__user=self.request.user
-        ).select_related("revision").order_by("-created_at", "-pk")
+        queryset = (
+            PaidOrderRevision.objects.filter(original_order__user=self.request.user)
+            .select_related("revision")
+            .order_by("-created_at", "-pk")
+        )
         original_order = self.request.query_params.get("original_order")
         if original_order:
             order_id = serializers.UUIDField().run_validation(original_order)
@@ -323,7 +325,11 @@ class PaidRevisionAdminViewSet(AdminResource):
                 manual_reference=data["manual_reference"],
             )
         except PaymentError as error:
+            uncertain_refund = Refund.objects.filter(
+                idempotency_key=f"paid-revision-refund-{row.pk}", payment=payment
+            ).first()
             PaidOrderRevision.objects.filter(pk=row.pk).update(
+                refund=uncertain_refund,
                 status="manual_review",
                 note="Refund attempt needs provider-side review before any retry.",
             )

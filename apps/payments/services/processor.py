@@ -470,14 +470,25 @@ def retry_payment(*, user, payment_id, idempotency_key):
     return initialized, True
 
 
+def _match_refund_request(refund, payment_id, amount, reason, manual_reference):
+    if (
+        str(refund.payment_id) != str(payment_id)
+        or refund.amount != Decimal(str(amount)).quantize(Decimal("0.01"))
+        or refund.reason != reason
+        or refund.manual_reference != manual_reference
+    ):
+        raise PaymentConflict("This refund key was already used for another request.")
+    return refund, False
+
+
 def create_refund(
     *, payment_id, amount, reason, idempotency_key, actor, manual_reference=""
 ):
     existing = Refund.objects.filter(idempotency_key=idempotency_key).first()
     if existing:
-        if existing.payment_id != payment_id:
-            raise PaymentConflict("The idempotency key was used for another payment.")
-        return existing, False
+        return _match_refund_request(
+            existing, payment_id, amount, reason, manual_reference
+        )
     with transaction.atomic():
         payment = (
             Payment.objects.select_for_update()
@@ -486,7 +497,9 @@ def create_refund(
         )
         existing = Refund.objects.filter(idempotency_key=idempotency_key).first()
         if existing:
-            return existing, False
+            return _match_refund_request(
+                existing, payment_id, amount, reason, manual_reference
+            )
         if payment.status not in {
             Payment.Status.CAPTURED,
             Payment.Status.PARTIALLY_REFUNDED,
@@ -519,38 +532,42 @@ def create_refund(
             refund,
         )
     except PaymentProviderError as error:
-        refund.status = Refund.Status.FAILED
+        refund.status = Refund.Status.PENDING
         refund.failure_code = error.code
         refund.save(update_fields=("status", "failure_code", "updated_at"))
         _transaction_once(
             payment,
             PaymentTransaction.Type.REFUND,
             f"refund-failed-{refund.id}",
-            status=PaymentTransaction.Status.FAILED,
+            status=PaymentTransaction.Status.PENDING,
             amount=refund.amount,
             currency=refund.currency,
             error_code=error.code,
         )
-        raise PaymentGatewayUnavailable("The provider rejected the refund.") from error
+        raise PaymentGatewayUnavailable(
+            "The refund outcome is unconfirmed. Review the provider before retrying."
+        ) from error
     except Exception as error:
-        refund.status = Refund.Status.FAILED
+        refund.status = Refund.Status.PENDING
         refund.failure_code = "provider_unavailable"
         refund.save(update_fields=("status", "failure_code", "updated_at"))
         _transaction_once(
             payment,
             PaymentTransaction.Type.REFUND,
             f"refund-failed-{refund.id}",
-            status=PaymentTransaction.Status.FAILED,
+            status=PaymentTransaction.Status.PENDING,
             amount=refund.amount,
             currency=refund.currency,
             error_code="provider_unavailable",
         )
-        raise PaymentGatewayUnavailable("The provider rejected the refund.") from error
+        raise PaymentGatewayUnavailable(
+            "The refund outcome is unconfirmed. Review the provider before retrying."
+        ) from error
     if (
         result.amount != refund.amount
         or result.currency.upper() != refund.currency.upper()
     ):
-        refund.status = Refund.Status.FAILED
+        refund.status = Refund.Status.PENDING
         refund.failure_code = "invalid_provider_response"
         refund.save(update_fields=("status", "failure_code", "updated_at"))
         raise PaymentGatewayUnavailable("The provider returned an invalid refund.")
