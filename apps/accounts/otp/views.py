@@ -32,6 +32,9 @@ class OTPSendView(GenericAPIView):
 
     @extend_schema(responses={status.HTTP_201_CREATED: OTPSendResponseSerializer})
     def post(self, request):
+        from apps.marketplace.bot_protection import verify_bot
+
+        verify_bot(request, "otp_send")
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 

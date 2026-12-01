@@ -4,17 +4,24 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('accounts', '0008_sellerprofile_kyc_document_asset_and_more'),
+        ("accounts", "0008_sellerprofile_kyc_document_asset_and_more"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='AdminWorkspaceSettings',
+            name="AdminWorkspaceSettings",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('workspace_slug', models.SlugField(blank=True, max_length=48)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("workspace_slug", models.SlugField(blank=True, max_length=48)),
             ],
         ),
     ]

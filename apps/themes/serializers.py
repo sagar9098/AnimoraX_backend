@@ -1,7 +1,8 @@
 from django.db import transaction
 from django.db.models import Max
 from drf_spectacular.utils import extend_schema_field
-from rest_framework import serializers
+
+from apps.common import api_serializers as serializers
 
 from .models import (
     Theme,

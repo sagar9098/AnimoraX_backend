@@ -1,6 +1,5 @@
-from rest_framework import serializers
-
 from apps.carts.models import Cart
+from apps.common import api_serializers as serializers
 
 from .models import Address, CheckoutQuote, CheckoutSellerQuote
 
@@ -21,6 +20,8 @@ class AddressSerializer(serializers.ModelSerializer):
             "postal_code",
             "country_code",
             "is_default",
+            "latitude",
+            "longitude",
             "created_at",
             "updated_at",
         )
@@ -93,6 +94,7 @@ class CheckoutQuoteSerializer(serializers.ModelSerializer):
             "cart",
             "address",
             "address_snapshot",
+            "billing_address_snapshot",
             "pricing_snapshot",
             "currency",
             "subtotal",
@@ -114,7 +116,12 @@ class CheckoutQuoteRequestSerializer(serializers.Serializer):
         child=serializers.CharField(max_length=64), required=False, default=dict
     )
     address = serializers.PrimaryKeyRelatedField(queryset=Address.objects.all())
-    payment_method = serializers.ChoiceField(choices=("online", "cod"))
+    billing_address = serializers.PrimaryKeyRelatedField(
+        queryset=Address.objects.all(), required=False, allow_null=True
+    )
+    payment_method = serializers.ChoiceField(
+        choices=("online", "cod", "wallet", "offline")
+    )
 
     def active_cart(self):
         request = self.context["request"]

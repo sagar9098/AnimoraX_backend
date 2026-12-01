@@ -118,6 +118,12 @@ class ReviewMedia(models.Model):
 
 
 class NotificationTemplate(models.Model):
+    email_logo_url = models.URLField(max_length=500, blank=True)
+    email_banner_url = models.URLField(max_length=500, blank=True)
+    email_button_text = models.CharField(max_length=80, blank=True)
+    email_button_url = models.URLField(max_length=500, blank=True)
+    email_footer = models.CharField(max_length=500, blank=True)
+    email_show_branding = models.BooleanField(default=True)
     class Channel(models.TextChoices):
         IN_APP = "in_app", "In app"
         EMAIL = "email", "Email"

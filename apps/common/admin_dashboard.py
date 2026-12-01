@@ -11,13 +11,13 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.accounts.permissions import IsAdmin
 from apps.catalogue.pagination import CataloguePageNumberPagination
+from apps.common import api_serializers as serializers
 from apps.engagement.models import SupportTicket
 from apps.orders.models import Order, OrderStatus
 from apps.orders.serializers import OrderSerializer

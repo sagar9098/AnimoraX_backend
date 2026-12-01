@@ -1,12 +1,11 @@
-from django.conf import settings
-from django.core.cache import cache
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework.generics import GenericAPIView, ListAPIView
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .cache import CATEGORY_TREE_CACHE_KEY
+from apps.common.api_cache import cached_read
+
 from .models import (
     Attribute,
     Brand,
@@ -31,6 +30,7 @@ from .serializers import (
 from .services.category_tree import build_active_category_tree
 
 
+@cached_read(list="catalogue")
 class PublicCatalogueListView(ListAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -62,6 +62,7 @@ class ReturnPolicyListView(PublicCatalogueListView):
     queryset = ReturnPolicy.objects.filter(is_active=True)
 
 
+@cached_read(get="category_tree")
 class CategoryTreeView(GenericAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -69,14 +70,7 @@ class CategoryTreeView(GenericAPIView):
 
     @extend_schema(responses=CategoryTreeResponseSerializer)
     def get(self, request):
-        categories = cache.get(CATEGORY_TREE_CACHE_KEY)
-        if categories is None:
-            categories = build_active_category_tree()
-            cache.set(
-                CATEGORY_TREE_CACHE_KEY,
-                categories,
-                timeout=getattr(settings, "PUBLIC_CACHE_TIMEOUT", 300),
-            )
+        categories = build_active_category_tree()
         return Response(
             {
                 "status": "success",
@@ -85,6 +79,7 @@ class CategoryTreeView(GenericAPIView):
         )
 
 
+@cached_read(get="category_schema")
 class CategorySchemaView(GenericAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]

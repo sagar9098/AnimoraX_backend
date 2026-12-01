@@ -3,15 +3,19 @@ from io import BytesIO
 
 from django.conf import settings
 from django.http import HttpResponse
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
-from rest_framework import serializers
 from rest_framework.generics import GenericAPIView
-from rest_framework.parsers import JSONParser, MultiPartParser
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
 
 from apps.accounts.permissions import IsAdmin
+from apps.common import api_serializers as serializers
+from apps.common.api_cache import cached_read
+from apps.common.parsers import StrictJSONParser as JSONParser
 
 from .currency import STORE_CURRENCIES
 from .models import StorefrontBranding
@@ -79,6 +83,7 @@ class BrandingSerializer(serializers.Serializer):
             ) from error
 
 
+@cached_read(get="branding")
 class PublicBrandingView(GenericAPIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
@@ -118,6 +123,7 @@ class BrandingLogoView(GenericAPIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
 
+    @extend_schema(responses={(200, "image/png"): OpenApiTypes.BINARY})
     def get(self, request):
         response = HttpResponse(logo_bytes(get_branding()), content_type="image/png")
         response["X-Content-Type-Options"] = "nosniff"

@@ -206,10 +206,10 @@ class SettlementLine(models.Model):
     settlement = models.ForeignKey(
         Settlement, on_delete=models.PROTECT, related_name="lines"
     )
-    ledger_entry = models.OneToOneField(
+    ledger_entry = models.ForeignKey(
         SellerLedgerEntry,
         on_delete=models.PROTECT,
-        related_name="settlement_line",
+        related_name="settlement_lines",
     )
     amount = models.DecimalField(max_digits=14, decimal_places=2)
 

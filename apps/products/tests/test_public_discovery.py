@@ -258,11 +258,11 @@ def test_recommendation_placeholder_is_bounded_and_category_aware(
     assert invalid.status_code == 400
 
 
-def test_recommendations_reject_malformed_product_id_with_not_found(
+def test_recommendations_reject_malformed_product_id_with_validation_error(
     discovery_catalogue,
 ):
     response = APIClient().get(
         "/api/v1/products/recommendations/?product=does-not-exist&limit=4"
     )
 
-    assert response.status_code == 404
+    assert response.status_code == 400

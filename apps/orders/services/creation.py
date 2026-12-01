@@ -109,6 +109,9 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
         return existing, False
     try:
         with transaction.atomic():
+            from apps.accounts.models import User
+
+            User.objects.select_for_update().get(pk=user.pk)
             try:
                 quote = (
                     CheckoutQuote.objects.select_for_update()
@@ -178,6 +181,18 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                 raise CheckoutQuoteConflict(
                     "Cart price changed; create a new checkout quote."
                 )
+            from apps.marketplace.policies import validate_purchase_policy
+            from apps.marketplace.policies import business_settings
+
+            if (
+                hasattr(user, "guestcheckoutsession")
+                and not business_settings().guest_checkout_enabled
+            ):
+                raise CheckoutQuoteConflict("Guest checkout is currently disabled.")
+
+            validate_purchase_policy(
+                method=quote.payment_method, merchandise_total=pricing["grand_total"]
+            )
             pricing_lines = {line["item"].id: line for line in pricing["lines"]}
             order = Order.objects.create(
                 user=user,
@@ -191,10 +206,16 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                 grand_total=quote.grand_total,
                 payment_method=quote.payment_method,
                 address_snapshot=quote.address_snapshot,
+                billing_address_snapshot=quote.billing_address_snapshot
+                or quote.address_snapshot,
+                guest_email=getattr(
+                    getattr(user, "guestcheckoutsession", None), "email", ""
+                ),
                 coupon_snapshot=(
                     {
                         "id": str(cart.coupon_id),
                         "code": cart.coupon.code,
+                        "cost_bearer": cart.coupon.cost_bearer,
                     }
                     if cart.coupon_id
                     else {}
@@ -202,6 +223,18 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                 pricing_snapshot=quote.pricing_snapshot,
             )
             seller_orders = {}
+            from apps.marketplace.models import Referral
+
+            referral_ids = [
+                p["id"]
+                for line in quote.pricing_snapshot.get("lines", [])
+                for p in line.get("applied_promotions", [])
+                if p.get("referral")
+            ]
+            if referral_ids:
+                Referral.objects.filter(
+                    pk__in=referral_ids, customer=user, discount_order__isnull=True
+                ).update(discount_order=order)
             for index, seller_quote in enumerate(quote.seller_quotes.all(), 1):
                 shipping_quote = seller_quote.shipping_quote
                 provider_snapshot = {}
@@ -252,6 +285,7 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                     promotion_discount=line["promotion_discount"],
                     coupon_discount=line["coupon_discount"],
                     tax_rate=line["tax_rate"],
+                    tax_components=line.get("tax_components", []),
                     tax_amount=line["tax"],
                     total=line["total"],
                 )
@@ -295,7 +329,11 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                     actor=user,
                     note="Seller order created.",
                 )
-            if order.payment_method == "cod":
+            if order.payment_method == "wallet":
+                from apps.marketplace.wallets import pay_order_from_wallet
+
+                pay_order_from_wallet(order)
+            if order.payment_method in {"cod", "wallet", "pos_cash"}:
                 for reservation, seller in reservations:
                     consume_reservation(reservation=reservation, actor=seller)
                 order.status = OrderStatus.CONFIRMED

@@ -11,6 +11,7 @@ from apps.catalogue.pagination import CataloguePageNumberPagination
 from .models import ReturnRequest
 from .serializers import (
     IdempotencySerializer,
+    RefundProcessSerializer,
     ReturnRequestCreateSerializer,
     ReturnRequestSerializer,
     ReviewSerializer,
@@ -158,7 +159,7 @@ class ReturnReviewActionsMixin:
 
     @action(detail=True, methods=("post",), url_path="process-refund")
     def refund(self, request, pk=None):
-        serializer = IdempotencySerializer(data=request.data)
+        serializer = RefundProcessSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
             result, _ = process_return_refund(

@@ -91,11 +91,20 @@ def _http_delivery(notification, *, channel, transport):
 
 
 def deliver_notification(notification, *, transport=post_json, email_sender=send_mail):
+    if notification.channel == NotificationTemplate.Channel.PUSH:
+        from apps.marketplace.ai import integration_settings
+
+        if integration_settings().push_enabled:
+            from apps.marketplace.push import deliver_push
+
+            return deliver_push(notification)
     if notification.channel == NotificationTemplate.Channel.IN_APP:
         return NotificationDeliveryResult(
             provider_reference=f"in-app-{uuid.uuid4().hex}"
         )
     if notification.channel == NotificationTemplate.Channel.EMAIL:
+        from .email_presentation import notification_html
+        html = notification_html(notification)
         if not notification.user.email:
             raise NotificationDeliveryError("recipient_unavailable")
         sent = email_sender(
@@ -104,6 +113,7 @@ def deliver_notification(notification, *, transport=post_json, email_sender=send
             settings.DEFAULT_FROM_EMAIL,
             [notification.user.email],
             fail_silently=False,
+            **({"html_message": html} if html else {}),
         )
         if sent != 1:
             raise NotificationDeliveryError("provider_rejected")

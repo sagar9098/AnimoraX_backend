@@ -1,6 +1,7 @@
 from drf_spectacular.helpers import lazy_serializer
 from drf_spectacular.utils import extend_schema_field
-from rest_framework import serializers
+
+from apps.common import api_serializers as serializers
 
 from .models import (
     Attribute,

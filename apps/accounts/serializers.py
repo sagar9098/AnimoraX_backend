@@ -2,8 +2,8 @@ from django.contrib.auth import password_validation
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from rest_framework import serializers
 
+from apps.common import api_serializers as serializers
 from apps.common.media import claim_media_assets
 from apps.common.models import MediaAsset
 
@@ -233,6 +233,7 @@ class SellerKycReviewSerializer(serializers.Serializer):
 
 
 class RegistrationRequestSerializer(serializers.ModelSerializer):
+    referral_code = serializers.UUIDField(write_only=True, required=False)
     otp_request_id = serializers.UUIDField(write_only=True)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     password_confirm = serializers.CharField(
@@ -245,6 +246,7 @@ class RegistrationRequestSerializer(serializers.ModelSerializer):
         fields = (
             "email",
             "otp_request_id",
+            "referral_code",
             "password",
             "password_confirm",
             "first_name",

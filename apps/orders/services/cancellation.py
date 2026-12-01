@@ -30,30 +30,55 @@ def _payment(order):
         return None
 
 
-def cancellation_blocker(order):
-    if order.status == OrderStatus.CANCELLED:
+def cancellation_blocker(order, *, allow_refunded=False):
+    payment = _payment(order)
+    refunded = bool(
+        allow_refunded
+        and payment
+        and payment.status == Payment.Status.REFUNDED
+        and payment.refunded_amount == payment.amount
+    )
+    if order.status == OrderStatus.CANCELLED and not refunded:
         return "This order is already cancelled."
-    if order.status not in ELIGIBLE_ORDER_STATUSES:
+    eligible = ELIGIBLE_ORDER_STATUSES | (
+        {OrderStatus.REFUNDED, OrderStatus.REVISION_PENDING, OrderStatus.CANCELLED}
+        if refunded
+        else set()
+    )
+    if order.status not in eligible:
         return "This order has progressed beyond the cancellation window."
     seller_orders = list(order.seller_orders.all())
     if any(
-        seller_order.status not in ELIGIBLE_SELLER_ORDER_STATUSES
+        seller_order.status
+        not in (
+            ELIGIBLE_SELLER_ORDER_STATUSES
+            | (
+                {
+                    OrderStatus.REFUNDED,
+                    OrderStatus.REVISION_PENDING,
+                    OrderStatus.CANCELLED,
+                }
+                if refunded
+                else set()
+            )
+        )
         for seller_order in seller_orders
     ):
         return "A seller has already started fulfilment."
     if any(seller_order.shipments.all() for seller_order in seller_orders):
         return "A shipment already exists for this order."
-    payment = _payment(order)
-    if payment and payment.status not in {
-        Payment.Status.FAILED,
-        Payment.Status.CANCELLED,
-    }:
+    if (
+        payment
+        and order.payment_method != "wallet"
+        and payment.status not in {Payment.Status.FAILED, Payment.Status.CANCELLED}
+        and not refunded
+    ):
         return "An active or captured online payment requires assisted cancellation."
     return ""
 
 
 @transaction.atomic
-def cancel_customer_order(*, user, order_id, reason):
+def cancel_customer_order(*, user, order_id, reason, allow_refunded=False):
     try:
         order = (
             Order.objects.select_for_update()
@@ -70,7 +95,7 @@ def cancel_customer_order(*, user, order_id, reason):
         raise OrderCancellationError("Use an order owned by this customer.") from error
     if order.status == OrderStatus.CANCELLED:
         return order, False
-    blocker = cancellation_blocker(order)
+    blocker = cancellation_blocker(order, allow_refunded=allow_refunded)
     if blocker:
         raise OrderCancellationError(blocker)
 
@@ -102,7 +127,14 @@ def cancel_customer_order(*, user, order_id, reason):
         )
 
     payment = _payment(order)
-    if payment and payment.status != Payment.Status.CANCELLED:
+    if order.payment_method == "wallet":
+        from apps.marketplace.wallets import cancel_wallet_payment
+
+        cancel_wallet_payment(order)
+    if payment and payment.status not in {
+        Payment.Status.CANCELLED,
+        Payment.Status.REFUNDED,
+    }:
         payment.status = Payment.Status.CANCELLED
         payment.save(update_fields=("status", "updated_at"))
         PaymentTransaction.objects.get_or_create(

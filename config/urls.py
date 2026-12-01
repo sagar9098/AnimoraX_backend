@@ -8,6 +8,7 @@ from apps.installation.views import PublicLicenceStateView
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/", include("apps.common.urls")),
+    path("api/v1/", include("apps.marketplace.urls")),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/catalogue/", include("apps.catalogue.urls")),
     path(

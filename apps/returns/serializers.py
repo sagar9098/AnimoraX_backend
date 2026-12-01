@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from rest_framework import serializers
+from apps.common import api_serializers as serializers
 
 from .models import (
     ReturnEvidence,
@@ -170,3 +170,9 @@ class ReviewSerializer(serializers.Serializer):
 
 class IdempotencySerializer(serializers.Serializer):
     idempotency_key = serializers.CharField(max_length=128)
+
+
+class RefundProcessSerializer(IdempotencySerializer):
+    manual_reference = serializers.CharField(
+        max_length=128, required=False, default="", allow_blank=True
+    )

@@ -3,7 +3,6 @@ import uuid
 from django.db.models import Q
 from django.http import HttpResponse
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -12,6 +11,7 @@ from rest_framework.throttling import UserRateThrottle
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from apps.accounts.roles import ADMIN_ROLE
+from apps.common import api_serializers as serializers
 
 from .models import Invoice
 from .pdf import render_invoice_pdf

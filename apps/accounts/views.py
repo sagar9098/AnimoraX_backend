@@ -36,11 +36,17 @@ from .services.session import InvalidRefreshToken, blacklist_refresh_token
 
 
 class LoginView(TokenObtainPairView):
+    from .token_serializers import LoginInputSerializer
+
+    serializer_class = LoginInputSerializer
     authentication_classes = []
     permission_classes = [AllowAny]
 
     @extend_schema(responses={status.HTTP_200_OK: TokenResponseSerializer})
     def post(self, request, *args, **kwargs):
+        from apps.marketplace.bot_protection import verify_bot
+
+        verify_bot(request, "login")
         response = super().post(request, *args, **kwargs)
         response.data = {
             "status": "success",
@@ -52,6 +58,9 @@ class LoginView(TokenObtainPairView):
 
 
 class RefreshTokenView(TokenRefreshView):
+    from .token_serializers import RefreshInputSerializer
+
+    serializer_class = RefreshInputSerializer
     authentication_classes = []
     permission_classes = [AllowAny]
 
@@ -74,6 +83,9 @@ class RegistrationView(GenericAPIView):
 
     @extend_schema(responses={status.HTTP_201_CREATED: RegistrationResponseSerializer})
     def post(self, request):
+        from apps.marketplace.bot_protection import verify_bot
+
+        verify_bot(request, "register")
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -111,6 +123,9 @@ class PasswordResetView(GenericAPIView):
 
     @extend_schema(responses={status.HTTP_200_OK: MessageResponseSerializer})
     def post(self, request):
+        from apps.marketplace.bot_protection import verify_bot
+
+        verify_bot(request, "password_reset")
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -271,6 +286,9 @@ class LogoutView(GenericAPIView):
                 {"refresh": "The refresh token is invalid or expired."}
             ) from error
 
+        from apps.marketplace.models import PushDevice
+
+        PushDevice.objects.filter(user=request.user).update(is_active=False)
         return Response(
             {
                 "status": "success",

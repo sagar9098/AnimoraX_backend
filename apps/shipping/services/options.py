@@ -7,7 +7,15 @@ from .provider_selector import NoShippingProviderAvailable, select_shipping_quot
 
 
 def checkout_shipping_options(
-    *, warehouse, destination, weight, declared_value, currency, choice="", **kwargs
+    *,
+    warehouse,
+    destination,
+    weight,
+    declared_value,
+    currency,
+    choice="",
+    items=None,
+    **kwargs,
 ):
     """Recalculate carrier prices; buyer choices are identifiers, never amounts."""
     from apps.shipping.providers.base import ShippingRequest
@@ -18,7 +26,9 @@ def checkout_shipping_options(
         warehouse=warehouse, destination=destination, weight=weight
     )
     candidates = _candidate_providers(request)
-    configured = ShippingMethod.objects.filter(seller=warehouse.seller)
+    configured = ShippingMethod.objects.filter(
+        seller=warehouse.seller, is_active=True, zone__is_active=True
+    )
     methods = list(
         configured.filter(is_active=True, zone__is_active=True)
         .select_related("zone", "provider")
@@ -52,6 +62,37 @@ def checkout_shipping_options(
             except NoShippingProviderAvailable:
                 continue
             amount = carrier_quote.rate
+            if method and method.kind == ShippingMethod.Kind.CATEGORY:
+                from apps.marketplace.models import CategoryShippingRate
+
+                category_ids = {
+                    item.variant.product.category_id
+                    for item in items or []
+                    if item.variant.requires_shipping
+                }
+                rules = {
+                    rule.category_id: rule
+                    for rule in CategoryShippingRate.objects.filter(
+                        seller=warehouse.seller,
+                        currency=currency,
+                        is_active=True,
+                        category_id__in=category_ids,
+                    )
+                }
+                if not category_ids or set(rules) != category_ids:
+                    continue
+                amount = Decimal("0.00")
+                counted = set()
+                for item in items:
+                    if not item.variant.requires_shipping:
+                        continue
+                    rule = rules[item.variant.product.category_id]
+                    if rule.multiply_quantity:
+                        amount += rule.amount * item.quantity
+                    elif rule.category_id not in counted:
+                        amount += rule.amount
+                        counted.add(rule.category_id)
+                amount = amount.quantize(Decimal("0.01"))
             if method and method.kind == ShippingMethod.Kind.FREE:
                 amount = Decimal("0.00")
             elif method and method.kind == ShippingMethod.Kind.FLAT:

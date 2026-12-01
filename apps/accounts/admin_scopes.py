@@ -1,6 +1,7 @@
 # Explicit route allowlist for delegated administrators. New API routes are
 # unavailable to these accounts until assigned to a permission area here.
 ADMIN_SCOPE_PATHS = {
+    "marketplace": ("admin/marketplace/", "marketplace/choices/"),
     "dashboard": ("admin/dashboard/",),
     "orders": ("admin/orders/", "invoices/"),
     "products": ("admin/products/", "admin/product-audit-events/"),
@@ -15,7 +16,14 @@ ADMIN_SCOPE_PATHS = {
 }
 
 SELF_SERVICE_PATHS = {"auth/profile/", "auth/logout/", "auth/admin-password/"}
-PUBLIC_READ_PREFIXES = ("catalogue/", "products/", "storefront/", "themes/")
+PUBLIC_READ_PREFIXES = (
+    "catalogue/",
+    "products/",
+    "storefront/",
+    "themes/",
+    "marketplace/config/",
+    "marketplace/choices/",
+)
 
 
 def delegated_request_allowed(request, scopes):

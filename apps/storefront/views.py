@@ -1,5 +1,3 @@
-from django.conf import settings
-from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -12,8 +10,8 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 from apps.accounts.permissions import IsCustomer
 from apps.accounts.roles import CUSTOMER_ROLE
 from apps.catalogue.pagination import CataloguePageNumberPagination
+from apps.common.api_cache import cached_read
 
-from .cache import homepage_cache_version
 from .models import HomepageSection, RecentlyViewed, Wishlist, WishlistItem
 from .serializers import (
     HomepageSectionSerializer,
@@ -48,6 +46,7 @@ class SuccessEnvelopeMixin:
         )
 
 
+@cached_read(list="homepage")
 class HomepageSectionViewSet(
     SuccessEnvelopeMixin,
     mixins.ListModelMixin,
@@ -77,18 +76,8 @@ class HomepageSectionViewSet(
         return platform, audience
 
     def list(self, request, *args, **kwargs):
-        platform, audience = self._selection()
-        cache_key = (
-            f"storefront:homepage:{homepage_cache_version()}:{platform}:{audience}"
-        )
-        data = cache.get(cache_key)
-        if data is None:
-            data = self.get_serializer(self.get_queryset(), many=True).data
-            cache.set(
-                cache_key,
-                data,
-                timeout=getattr(settings, "HOMEPAGE_CACHE_TIMEOUT", 60),
-            )
+        self._selection()
+        data = self.get_serializer(self.get_queryset(), many=True).data
         return Response({"status": "success", "data": data})
 
     def get_queryset(self):
@@ -204,6 +193,12 @@ class RecentlyViewedViewSet(
                 product=serializer.validated_data["product"],
                 defaults={},
             )
+            if not created:
+                from django.db.models import F
+
+                RecentlyViewed.objects.filter(pk=view.pk).update(
+                    view_count=F("view_count") + 1
+                )
             stale_ids = list(
                 RecentlyViewed.objects.filter(user=request.user)
                 .order_by("-viewed_at")

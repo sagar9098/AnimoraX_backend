@@ -119,6 +119,10 @@ def validate_live_stock(variant, quantity):
 
 
 def validate_variant(variant, quantity, *, check_stock=True):
+    from apps.marketplace.policies import store_can_sell
+
+    if not store_can_sell(variant.product.seller_id):
+        raise InvalidCartProduct("This store is currently closed or unavailable.")
     if not variant.is_active or variant.product.status != Product.Status.APPROVED:
         raise InvalidCartProduct(
             "Only active variants of approved products can be used."

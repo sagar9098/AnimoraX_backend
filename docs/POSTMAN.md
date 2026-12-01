@@ -90,3 +90,11 @@ try {
 
 The role applies to schema export in this shell and includes the author-only
 routes in the collection. It does not change a running server.
+
+## Marketplace business tools
+
+The collection now includes database-backed business configuration, wallets,
+funding, rewards, comparison, store follows, restock alerts, conversations, CMS,
+withdrawals, POS, digital downloads, offline payment review, reports, AI and
+Google sign-in endpoints. See [MARKETPLACE.md](MARKETPLACE.md) for setup and
+external-provider verification requirements. Generated collection: 631 requests.

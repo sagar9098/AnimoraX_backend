@@ -139,11 +139,13 @@ def dispatch_template(*, user, template_code, context):
     notifications = []
     with transaction.atomic():
         for template in templates:
+            from .email_presentation import template_presentation
+
             notification = Notification.objects.create(
                 user=user,
                 template=template,
                 channel=template.channel,
-                context=context,
+                context={**context, "email_presentation": template_presentation(template)},
                 subject=_render(template.subject_template, context),
                 body=_render(template.body_template, context),
             )

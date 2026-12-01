@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.marketplace.policies import business_settings
 from apps.orders.models import (
     OrderStatus,
     OrderStatusHistory,
@@ -409,6 +410,11 @@ def _create_with_fallback(shipment, preferred_provider=None, override_reason="")
                 else None
             )
             locked.status = normalized_status
+            if (
+                locked.delivery_verification_required
+                and normalized_status == Shipment.Status.DELIVERED
+            ):
+                locked.status = Shipment.Status.OUT_FOR_DELIVERY
             locked.provider_shipment_id = result.provider_shipment_id
             locked.tracking_number = result.tracking_number
             locked.provider_snapshot = {
@@ -497,6 +503,7 @@ def create_shipment(*, seller, seller_order_id, idempotency_key):
             shipment = Shipment.objects.create(
                 seller_order=seller_order,
                 idempotency_key=idempotency_key,
+                delivery_verification_required=business_settings().delivery_verification_required,
             )
     except IntegrityError:
         existing = Shipment.objects.filter(seller_order_id=seller_order_id).first()
@@ -535,6 +542,15 @@ def apply_tracking_event(
             ).first()
             if existing:
                 return shipment, existing, False
+        if (
+            normalized_status == Shipment.Status.DELIVERED
+            and shipment.delivery_verification_required
+            and not shipment.delivery_verified_at
+        ):
+            normalized_status = Shipment.Status.OUT_FOR_DELIVERY
+            description = (
+                "Carrier reported delivery; awaiting customer delivery verification."
+            )
         event = ShipmentTrackingEvent.objects.create(
             shipment=shipment,
             provider_event_id=provider_event_id,

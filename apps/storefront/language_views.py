@@ -1,10 +1,10 @@
 from drf_spectacular.utils import extend_schema
-from rest_framework import serializers
 from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.accounts.permissions import IsAdmin
+from apps.common import api_serializers as serializers
 
 from .locales import SUPPORTED_LOCALES
 from .models import StorefrontLanguageSettings

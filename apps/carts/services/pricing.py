@@ -1,6 +1,6 @@
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.catalogue.services.tax import TaxResolver
@@ -33,11 +33,27 @@ def _discount(discount_type, value, amount, maximum=None, multiplier=1):
 
 
 def active_promotions(now=None):
+    from apps.marketplace.policies import business_settings
+
     now = now or timezone.now()
+    clock = timezone.localtime(now).time()
     return (
-        Promotion.objects.filter(is_active=True)
+        Promotion.objects.filter(is_active=True, approval_status="approved")
+        .exclude(
+            Q(kind="clearance")
+            if not business_settings().clearance_enabled
+            else Q(pk__isnull=True)
+        )
         .filter(Q(starts_at__isnull=True) | Q(starts_at__lte=now))
         .filter(Q(ends_at__isnull=True) | Q(ends_at__gte=now))
+        .filter(
+            Q(daily_start__isnull=True, daily_end__isnull=True)
+            | Q(daily_start__lte=clock, daily_end__gte=clock)
+            | (
+                Q(daily_start__gt=F("daily_end"))
+                & (Q(daily_start__lte=clock) | Q(daily_end__gte=clock))
+            )
+        )
         .prefetch_related("categories", "products", "sellers")
     )
 
@@ -93,6 +109,8 @@ def _line_promotion_discount(item, line_subtotal, promotions):
 
 
 def validate_coupon(coupon, amount, user=None, now=None):
+    if coupon.customer_id and (not user or user.pk != coupon.customer_id):
+        raise CouponInvalid("This coupon is reserved for another customer.")
     now = now or timezone.now()
     if not coupon.is_active:
         raise CouponInvalid("This coupon is inactive.")
@@ -134,8 +152,25 @@ def calculate_cart_total(cart, destination=None):
     lines = []
     subtotal = Decimal("0.00")
     item_discount_total = Decimal("0.00")
+    from apps.marketplace.policies import business_settings
+
+    wholesale_enabled = business_settings().wholesale_enabled
     for item in items:
         unit_price = money(item.variant.selling_price)
+        from apps.marketplace.models import WholesalePrice
+
+        if wholesale_enabled:
+            tier = (
+                WholesalePrice.objects.filter(
+                    variant=item.variant,
+                    is_active=True,
+                    minimum_quantity__lte=item.quantity,
+                )
+                .order_by("-minimum_quantity")
+                .first()
+            )
+            if tier:
+                unit_price = min(unit_price, money(tier.unit_price))
         line_subtotal = money(unit_price * item.quantity)
         discount, applied = _line_promotion_discount(
             item,
@@ -156,10 +191,24 @@ def calculate_cart_total(cart, destination=None):
             }
         )
     subtotal = money(subtotal)
+    from apps.marketplace.referrals import apply_customer_referral_discount
+
+    item_discount_total += apply_customer_referral_discount(cart, lines)
     item_discount_total = money(item_discount_total)
-    coupon_base = subtotal - item_discount_total
+    eligible_lines = [
+        line
+        for line in lines
+        if not cart.coupon_id
+        or not cart.coupon.seller_id
+        or line["item"].variant.product.seller_id == cart.coupon.seller_id
+    ]
+    coupon_base = money(
+        sum((line["net_before_coupon"] for line in eligible_lines), Decimal("0"))
+    )
     coupon_discount = Decimal("0.00")
     if cart.coupon_id:
+        if cart.coupon.seller_id and not eligible_lines:
+            raise CouponInvalid("This coupon applies only to its issuing store.")
         validate_coupon(cart.coupon, coupon_base, cart.user)
         coupon_discount = _discount(
             cart.coupon.discount_type,
@@ -170,9 +219,9 @@ def calculate_cart_total(cart, destination=None):
 
     tax_total = Decimal("0.00")
     allocated_coupon = Decimal("0.00")
-    for index, line in enumerate(lines):
-        if coupon_base and coupon_discount:
-            if index == len(lines) - 1:
+    for line in lines:
+        if coupon_base and coupon_discount and line in eligible_lines:
+            if line is eligible_lines[-1]:
                 coupon_share = coupon_discount - allocated_coupon
             else:
                 coupon_share = money(
@@ -186,16 +235,21 @@ def calculate_cart_total(cart, destination=None):
             line["net_before_coupon"] - coupon_share,
         )
         tax_category = line["item"].variant.product.category.tax_category
-        tax_rate = resolver.rate_for(tax_category)
-        tax = money(taxable * tax_rate / Decimal("100"))
-        line["tax_rate"] = tax_rate
-        tax_total += tax
-        line["coupon_discount"] = coupon_share
-        line["tax"] = tax
-        line["total"] = money(taxable + tax)
+        from apps.marketplace.tax_policies import tax_components, price_tax_line
+
+        price_tax_line(line, coupon_share, tax_components(tax_category, resolver))
+        tax_total += line["tax"]
 
     tax_total = money(tax_total)
+    subtotal = money(sum((line["subtotal"] for line in lines), Decimal(0)))
+    item_discount_total = money(
+        sum((line["promotion_discount"] for line in lines), Decimal(0))
+    )
+    coupon_discount = money(
+        sum((line["coupon_discount"] for line in lines), Decimal(0))
+    )
     total_discount = money(item_discount_total + coupon_discount)
+
     grand_total = money(subtotal - total_discount + tax_total)
     return {
         "currency": get_store_currency(),

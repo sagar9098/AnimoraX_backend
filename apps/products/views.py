@@ -17,6 +17,7 @@ from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 from apps.accounts.permissions import IsAdmin, IsSeller
 from apps.catalogue.models import Brand, Category, CategoryAttribute
 from apps.catalogue.pagination import CataloguePageNumberPagination
+from apps.common.api_cache import cached_read
 from apps.common.models import MediaAsset
 from apps.common.views import download_media_asset
 from apps.inventory.models import Inventory
@@ -497,6 +498,12 @@ class SellerProductVariantViewSet(
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@cached_read(
+    retrieve="product_detail",
+    filters="product_filters",
+    search_assistance="suggestions",
+    recommendations="recommendations",
+)
 class PublicProductViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
     authentication_classes = ()
     permission_classes = (AllowAny,)
@@ -519,7 +526,11 @@ class PublicProductViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
     ordering_fields = ("created_at", "name", "minimum_price")
     ordering = ("-created_at", "id")
     queryset = (
-        with_public_rating(Product.objects.filter(status=Product.Status.APPROVED))
+        with_public_rating(
+            Product.objects.filter(
+                status=Product.Status.APPROVED, seller__is_active=True
+            )
+        )
         .annotate(
             minimum_price=Min(
                 "variants__selling_price",
@@ -560,13 +571,32 @@ class PublicProductViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
         )
     )
 
+    def get_queryset(self):
+        from apps.marketplace.policies import business_settings
+
+        config = business_settings()
+        qs = super().get_queryset()
+        return (
+            qs.filter(seller_id=config.inhouse_seller_id)
+            if config.business_model == "single"
+            else qs
+        )
+
     def list(self, request, *args, **kwargs):
-        response = super().list(request, *args, **kwargs)
+        from apps.common.api_cache import response_cache
+
+        parent = super().list
+        response = response_cache(
+            request, lambda: parent(request, *args, **kwargs), "products_list"
+        )
         query = normalize_query(request.query_params.get("search"))
         if query:
             payload = response.data.get("data", {})
             count = payload.get("count", 0) if isinstance(payload, dict) else 0
             SearchQueryEvent.objects.create(query=query, results_count=count)
+            from apps.marketplace.customer_activity import record_search
+
+            record_search(request.user, query)
         return response
 
     @action(detail=False, methods=("get",), url_path="search-assistance")
@@ -780,7 +810,16 @@ class AdminProductReviewViewSet(
         return download_media_asset(image.asset)
 
     def _review(self, request, approve):
-        reason = str(request.data.get("reason", ""))
+        from apps.common import api_serializers as serializers
+
+        class ReviewInput(serializers.Serializer):
+            reason = serializers.CharField(
+                max_length=2000, required=False, default="", allow_blank=True
+            )
+
+        form = ReviewInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        reason = form.validated_data["reason"]
         try:
             product = review_product(
                 product=self.get_object(),

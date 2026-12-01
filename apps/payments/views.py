@@ -3,7 +3,7 @@ import os
 from django.db import IntegrityError, transaction
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, inline_serializer
-from rest_framework import mixins, serializers, status
+from rest_framework import mixins, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import (
     NotFound,
@@ -18,6 +18,7 @@ from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from apps.accounts.permissions import IsAdmin, IsCustomer
 from apps.catalogue.pagination import CataloguePageNumberPagination
+from apps.common import api_serializers as serializers
 
 from .models import Payment, PaymentProvider
 from .serializers import (
@@ -171,9 +172,24 @@ class PaymentConfigurationView(APIView):
                 provider.webhook_secret_env_var,
             ]
             if provider.adapter_code in {
+                "bkash",
+                "sslcommerz",
+                "liqpay",
+                "paytabs",
+                "paytm",
+                "senangpay",
+            }:
+                required = [provider.key_secret_env_var]
+            if provider.adapter_code in {
                 PaymentProvider.Adapter.RAZORPAY,
                 PaymentProvider.Adapter.PAYPAL,
                 PaymentProvider.Adapter.PHONEPE,
+                PaymentProvider.Adapter.SSLCOMMERZ,
+                PaymentProvider.Adapter.PAYTABS,
+                PaymentProvider.Adapter.PAYMOB,
+                PaymentProvider.Adapter.PAYTM,
+                PaymentProvider.Adapter.LIQPAY,
+                PaymentProvider.Adapter.SENANGPAY,
             }:
                 required.append(provider.key_id_env_var)
             configured = all(name and os.environ.get(name) for name in required)
@@ -183,6 +199,16 @@ class PaymentConfigurationView(APIView):
                 PaymentProvider.Adapter.STRIPE,
                 PaymentProvider.Adapter.PAYPAL,
                 PaymentProvider.Adapter.PHONEPE,
+                PaymentProvider.Adapter.PAYSTACK,
+                PaymentProvider.Adapter.FLUTTERWAVE,
+                PaymentProvider.Adapter.MERCADOPAGO,
+                PaymentProvider.Adapter.BKASH,
+                PaymentProvider.Adapter.SSLCOMMERZ,
+                PaymentProvider.Adapter.PAYTABS,
+                PaymentProvider.Adapter.PAYMOB,
+                PaymentProvider.Adapter.PAYTM,
+                PaymentProvider.Adapter.LIQPAY,
+                PaymentProvider.Adapter.SENANGPAY,
             }:
                 configured = configured and bool(
                     provider.configuration.get("return_url")
@@ -211,12 +237,21 @@ class PaymentConfigurationView(APIView):
 
         providers = [
             public_provider(provider)
-            for provider in PaymentProvider.objects.filter(is_active=True)
+            for provider in PaymentProvider.objects.filter(is_active=True).exclude(
+                adapter_code__in=("wallet", "internal_cash")
+            )
         ]
         default_provider = next(
             (provider for provider in providers if provider["is_default"]),
             None,
         )
+        from apps.marketplace.policies import business_settings
+
+        if not business_settings().online_payment_enabled:
+            providers = [{**provider, "enabled": False} for provider in providers]
+            default_provider = next(
+                (provider for provider in providers if provider["is_default"]), None
+            )
         data = {
             "enabled": any(provider["enabled"] for provider in providers),
             "provider": default_provider,
@@ -247,7 +282,13 @@ class PaymentWebhookView(APIView):
             or request.headers.get("Stripe-Signature")
             or request.headers.get("Phonepe-Checksum-Signature")
             or request.headers.get("PayPal-Transmission-Sig")
+            or request.headers.get("Paystack-Signature")
+            or request.headers.get("X-Paystack-Signature")
+            or request.headers.get("Flutterwave-Signature")
+            or request.headers.get("Verif-Hash")
+            or request.headers.get("X-Signature")
             or request.headers.get("Authorization")
+            or request.query_params.get("hmac")
             or ""
         )
         event_id = (
@@ -261,7 +302,10 @@ class PaymentWebhookView(APIView):
                 raw_body=request.body,
                 signature=signature,
                 event_id=event_id,
-                headers=dict(request.headers),
+                headers={
+                    **dict(request.headers),
+                    "X-Mp-Data-Id": request.query_params.get("data.id", ""),
+                },
             )
         except WebhookSignatureError as error:
             raise PermissionDenied(str(error)) from error
@@ -282,7 +326,9 @@ class PaymentWebhookView(APIView):
 class AdminPaymentProviderViewSet(SuccessEnvelopeMixin, ModelViewSet):
     permission_classes = (IsAdmin,)
     serializer_class = PaymentProviderSerializer
-    queryset = PaymentProvider.objects.all()
+    queryset = PaymentProvider.objects.exclude(
+        adapter_code__in=("wallet", "internal_cash")
+    )
 
     def _save(self, serializer):
         with transaction.atomic():
@@ -347,6 +393,7 @@ class AdminRefundView(GenericAPIView):
         try:
             refund, created = create_refund(
                 actor=request.user,
+                manual_reference=serializer.validated_data["manual_reference"],
                 payment_id=serializer.validated_data["payment"],
                 amount=serializer.validated_data["amount"],
                 reason=serializer.validated_data["reason"],

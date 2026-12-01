@@ -1,0 +1,444 @@
+from decimal import Decimal
+from urllib.parse import urlparse
+
+from apps.accounts.models import User
+from apps.common import api_serializers as serializers
+from apps.inventory.models import Warehouse
+from apps.payments.models import PaymentProvider
+from apps.products.models import Product, ProductVariant
+from apps.promotions.models import Coupon, Promotion
+
+from . import models
+
+
+class BusinessSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = models.BusinessSettings
+        exclude = ("id",)
+        read_only_fields = ("updated_at",)
+
+    def validate(self, attrs):
+        if (
+            attrs.get(
+                "referral_customer_discount_type",
+                getattr(self.instance, "referral_customer_discount_type", "fixed"),
+            )
+            == "percentage"
+            and attrs.get(
+                "referral_customer_discount_value",
+                getattr(self.instance, "referral_customer_discount_value", 0),
+            )
+            > 100
+        ):
+            raise serializers.ValidationError(
+                {"referral_customer_discount_value": "Percentage cannot exceed 100."}
+            )
+        business_model = attrs.get(
+            "business_model", getattr(self.instance, "business_model", "multi")
+        )
+        seller = attrs.get(
+            "inhouse_seller", getattr(self.instance, "inhouse_seller", None)
+        )
+        if business_model == "single" and not seller:
+            raise serializers.ValidationError(
+                {"inhouse_seller": "Choose the store owner for single-seller mode."}
+            )
+        if seller and (
+            not seller.is_active or not seller.groups.filter(name="seller").exists()
+        ):
+            raise serializers.ValidationError(
+                {"inhouse_seller": "Choose an active seller account."}
+            )
+        links = attrs.get("social_links", {})
+        if not isinstance(links, dict) or any(
+            not isinstance(v, str) or urlparse(v).scheme != "https"
+            for v in links.values()
+        ):
+            raise serializers.ValidationError(
+                {"social_links": "Social links must be HTTPS URLs."}
+            )
+        return attrs
+
+
+class BroadcastSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = models.Broadcast
+        fields = "__all__"
+        read_only_fields = ("created_at", "updated_at", "started_at", "completed_at")
+
+    def validate(self, attrs):
+        if self.instance and self.instance.started_at and set(attrs) - {"is_active"}:
+            raise serializers.ValidationError(
+                "A started broadcast can only be paused. Create a new "
+                "broadcast to change its content."
+            )
+        return attrs
+
+
+class ContentPageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = models.ContentPage
+        fields = "__all__"
+        read_only_fields = (
+            "created_at",
+            "updated_at",
+            "click_count",
+            "draft_data",
+            "draft_updated_at",
+        )
+
+
+class StoreSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = models.StoreSettings
+        exclude = ("seller",)
+        read_only_fields = ("created_at", "updated_at")
+
+    def validate(self, attrs):
+        start = attrs.get(
+            "vacation_start", getattr(self.instance, "vacation_start", None)
+        )
+        end = attrs.get("vacation_end", getattr(self.instance, "vacation_end", None))
+        if start and end and end <= start:
+            raise serializers.ValidationError(
+                {"vacation_end": "Choose a date after vacation starts."}
+            )
+        return attrs
+
+
+class WalletEntrySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = models.WalletEntry
+        exclude = ("wallet",)
+        read_only_fields = tuple(f.name for f in models.WalletEntry._meta.fields)
+
+
+class WalletSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(source="user.email", read_only=True)
+
+    class Meta:
+        model = models.Wallet
+        fields = ("id", "user", "email", "currency", "balance", "points")
+        read_only_fields = fields
+
+
+class WalletAdjustmentSerializer(serializers.Serializer):
+    user = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(is_active=True)
+    )
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2)
+    reason = serializers.CharField(min_length=3, max_length=300)
+    idempotency_key = serializers.CharField(max_length=80)
+
+
+class PointRedemptionSerializer(serializers.Serializer):
+    points = serializers.IntegerField(min_value=1)
+    idempotency_key = serializers.CharField(max_length=80)
+
+
+class WholesalePriceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = models.WholesalePrice
+        fields = "__all__"
+        read_only_fields = ("created_at", "updated_at")
+
+
+class CouponSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Coupon
+        fields = "__all__"
+        read_only_fields = ("created_at", "updated_at")
+
+    def validate(self, attrs):
+        kind = attrs.get(
+            "discount_type", getattr(self.instance, "discount_type", "fixed")
+        )
+        value = attrs.get("value", getattr(self.instance, "value", 0))
+        if kind == "percentage" and value > 100:
+            raise serializers.ValidationError(
+                {"value": "Percentage cannot exceed 100."}
+            )
+        return attrs
+
+
+class SellerCouponSerializer(CouponSerializer):
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if attrs.get("cost_bearer", "seller") != "seller":
+            raise serializers.ValidationError(
+                {"cost_bearer": "Seller-issued coupons must be funded by the seller."}
+            )
+        attrs["cost_bearer"] = "seller"
+        return attrs
+
+    class Meta(CouponSerializer.Meta):
+        read_only_fields = (*CouponSerializer.Meta.read_only_fields, "seller")
+
+
+class PromotionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Promotion
+        fields = "__all__"
+        read_only_fields = (
+            "owner",
+            "approval_status",
+            "review_note",
+            "created_at",
+            "updated_at",
+        )
+
+    def validate(self, attrs):
+        start = attrs.get("daily_start", getattr(self.instance, "daily_start", None))
+        end = attrs.get("daily_end", getattr(self.instance, "daily_end", None))
+        if bool(start) != bool(end) or start and start == end:
+            raise serializers.ValidationError(
+                "Provide both distinct daily start and end times, or leave both blank."
+            )
+        if self.instance and self.instance.owner_id:
+            products = attrs.get("products", self.instance.products.all())
+            if attrs.get("scope", self.instance.scope) != "product" or any(
+                p.seller_id != self.instance.owner_id for p in products
+            ):
+                raise serializers.ValidationError(
+                    "Seller offers must target only their own products."
+                )
+        kind = attrs.get(
+            "discount_type", getattr(self.instance, "discount_type", "fixed")
+        )
+        value = attrs.get("value", getattr(self.instance, "value", 0))
+        if kind == "percentage" and value > 100:
+            raise serializers.ValidationError(
+                {"value": "Percentage cannot exceed 100."}
+            )
+        start = attrs.get("starts_at", getattr(self.instance, "starts_at", None))
+        end = attrs.get("ends_at", getattr(self.instance, "ends_at", None))
+        if start and end and end <= start:
+            raise serializers.ValidationError(
+                {"ends_at": "Choose an end after the start."}
+            )
+        return attrs
+
+
+class CustomerProductSerializer(serializers.Serializer):
+    product = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.filter(status="approved")
+    )
+
+
+class CustomerVariantSerializer(serializers.Serializer):
+    variant = serializers.PrimaryKeyRelatedField(
+        queryset=ProductVariant.objects.filter(
+            product__status="approved", is_active=True
+        )
+    )
+
+
+class CustomerSellerSerializer(serializers.Serializer):
+    seller = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(
+            is_active=True, seller_profile__kyc_status="approved"
+        )
+    )
+
+
+class MessageSerializer(serializers.ModelSerializer):
+    sender_email = serializers.EmailField(source="sender.email", read_only=True)
+
+    class Meta:
+        model = models.Message
+        fields = (
+            "id",
+            "conversation",
+            "sender",
+            "sender_email",
+            "body",
+            "read_at",
+            "created_at",
+        )
+        read_only_fields = (
+            "id",
+            "conversation",
+            "sender",
+            "sender_email",
+            "read_at",
+            "created_at",
+        )
+
+
+class ConversationSerializer(serializers.ModelSerializer):
+    customer_email = serializers.EmailField(source="customer.email", read_only=True)
+    seller_email = serializers.EmailField(source="seller.email", read_only=True)
+
+    class Meta:
+        model = models.Conversation
+        fields = (
+            "id",
+            "customer",
+            "seller",
+            "customer_email",
+            "seller_email",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+
+class WithdrawalMethodSerializer(serializers.ModelSerializer):
+    def validate_field_schema(self, value):
+        from .payment_fields import validate_field_schema
+
+        return validate_field_schema(value)
+
+    class Meta:
+        model = models.WithdrawalMethod
+        fields = "__all__"
+        read_only_fields = ("created_at", "updated_at")
+
+
+class WithdrawalSerializer(serializers.ModelSerializer):
+    idempotency_key = serializers.CharField(max_length=80)
+
+    def validate(self, attrs):
+        from .payment_fields import validate_payment_details
+
+        method = attrs.get("method", getattr(self.instance, "method", None))
+        if method:
+            attrs["payment_details"] = validate_payment_details(
+                method.field_schema, attrs.get("payment_details", {})
+            )
+        return attrs
+
+    class Meta:
+        model = models.WithdrawalRequest
+        fields = "__all__"
+        read_only_fields = (
+            "seller",
+            "status",
+            "admin_note",
+            "payment_reference",
+            "settlement",
+            "method_snapshot",
+            "currency",
+            "created_at",
+            "updated_at",
+        )
+
+
+class OfflineMethodSerializer(serializers.ModelSerializer):
+    def validate_field_schema(self, value):
+        from .payment_fields import validate_field_schema
+
+        return validate_field_schema(value)
+
+    class Meta:
+        model = models.OfflinePaymentMethod
+        fields = "__all__"
+        read_only_fields = ("created_at", "updated_at")
+
+
+class OfflineSubmissionSerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        from .payment_fields import validate_payment_details
+
+        method = attrs.get("method", getattr(self.instance, "method", None))
+        if method:
+            attrs["payment_details"] = validate_payment_details(
+                method.field_schema, attrs.get("payment_details", {})
+            )
+            attrs["method_snapshot"] = method.field_schema
+        return attrs
+
+    class Meta:
+        model = models.OfflinePaymentSubmission
+        fields = "__all__"
+        read_only_fields = (
+            "status",
+            "reviewed_by",
+            "method_snapshot",
+            "admin_note",
+            "created_at",
+            "updated_at",
+        )
+
+
+class DigitalAssetSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = models.DigitalAsset
+        fields = "__all__"
+        read_only_fields = ("created_at", "updated_at")
+
+    def validate(self, attrs):
+        if (
+            self.instance
+            and "variant" in attrs
+            and attrs["variant"].pk != self.instance.variant_id
+        ):
+            raise serializers.ValidationError(
+                {"variant": "Digital files cannot move to another variant."}
+            )
+        return attrs
+
+
+class TopUpSerializer(serializers.ModelSerializer):
+    idempotency_key = serializers.CharField(max_length=80)
+    country = serializers.RegexField(r"^[A-Z]{2}$", write_only=True)
+    provider = serializers.SlugRelatedField(
+        slug_field="code",
+        queryset=PaymentProvider.objects.filter(is_active=True).exclude(
+            adapter_code="wallet"
+        ),
+    )
+
+    class Meta:
+        model = models.WalletTopUp
+        exclude = ("user",)
+        read_only_fields = (
+            "currency",
+            "bonus",
+            "status",
+            "provider_order_id",
+            "provider_payment_id",
+            "checkout_url",
+            "created_at",
+            "updated_at",
+        )
+
+
+class PosLineSerializer(serializers.Serializer):
+    variant = serializers.PrimaryKeyRelatedField(
+        queryset=ProductVariant.objects.filter(
+            is_active=True, product__status="approved"
+        )
+    )
+    quantity = serializers.DecimalField(
+        max_digits=12, decimal_places=3, min_value=Decimal("0.001")
+    )
+
+
+class PosCreateSerializer(serializers.Serializer):
+    warehouse = serializers.PrimaryKeyRelatedField(
+        queryset=Warehouse.objects.filter(is_active=True)
+    )
+    customer = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(is_active=True, groups__name="customer"),
+        required=False,
+        allow_null=True,
+    )
+    items = PosLineSerializer(many=True, allow_empty=False, max_length=100)
+    cash_received = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=0
+    )
+    idempotency_key = serializers.CharField(max_length=80)
+
+
+class PosSaleSerializer(serializers.ModelSerializer):
+    order_number = serializers.CharField(source="order.order_number", read_only=True)
+    grand_total = serializers.DecimalField(
+        source="order.grand_total", max_digits=14, decimal_places=2, read_only=True
+    )
+    currency = serializers.CharField(source="order.currency", read_only=True)
+
+    class Meta:
+        model = models.PosSale
+        fields = "__all__"
+        read_only_fields = tuple(f.name for f in models.PosSale._meta.fields)

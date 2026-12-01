@@ -21,6 +21,7 @@ class OrderStatus(models.TextChoices):
     PAYMENT_PENDING = "payment_pending", "Payment pending"
     PAYMENT_FAILED = "payment_failed", "Payment failed"
     CONFIRMED = "confirmed", "Confirmed"
+    REVISION_PENDING = "revision_pending", "Revision awaiting payment reconciliation"
     PROCESSING = "processing", "Processing"
     PACKED = "packed", "Packed"
     READY_FOR_PICKUP = "ready_for_pickup", "Ready for pickup"
@@ -72,6 +73,8 @@ class Order(models.Model):
     grand_total = models.DecimalField(max_digits=14, decimal_places=2)
     payment_method = models.CharField(max_length=32)
     address_snapshot = models.JSONField()
+    billing_address_snapshot = models.JSONField(default=dict, blank=True)
+    guest_email = models.EmailField(blank=True)
     coupon_snapshot = models.JSONField(default=dict, blank=True)
     pricing_snapshot = models.JSONField()
     placed_at = models.DateTimeField(auto_now_add=True)
@@ -164,6 +167,7 @@ class SellerOrder(models.Model):
 
 
 class OrderItem(models.Model):
+    tax_components = models.JSONField(default=list, blank=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     seller_order = models.ForeignKey(
         SellerOrder,

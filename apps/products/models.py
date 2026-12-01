@@ -81,6 +81,15 @@ class Product(TimeStampedModel):
         validators=(MinValueValidator(Decimal("0.001")),),
     )
     seo_title = models.CharField(max_length=255, blank=True)
+    youtube_video_id = models.CharField(
+        max_length=11,
+        blank=True,
+        validators=(
+            RegexValidator(
+                r"^[A-Za-z0-9_-]{11}$", "Enter an 11-character YouTube video ID."
+            ),
+        ),
+    )
     seo_description = models.TextField(blank=True)
     status = models.CharField(
         max_length=16,

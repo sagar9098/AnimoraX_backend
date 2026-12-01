@@ -32,11 +32,6 @@ SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 
-if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":  # noqa: F405
-    DATABASES["default"].setdefault("OPTIONS", {})["sslmode"] = os.getenv(  # noqa: F405
-        "DB_SSLMODE", "require"
-    )
-
 if MEDIA_STORAGE_BACKEND != "custom_http":  # noqa: F405
     raise ImproperlyConfigured(
         "MEDIA_STORAGE_BACKEND must be custom_http in production."

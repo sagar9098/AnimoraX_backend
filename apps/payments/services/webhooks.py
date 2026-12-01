@@ -65,8 +65,16 @@ def process_webhook(
     except Exception as error:
         raise WebhookSignatureError("Webhook signature verification failed.") from error
     try:
-        payload = json.loads(raw_body.decode("utf-8"))
-        normalized = adapter.normalize_webhook(payload)
+        payload = (
+            adapter.decode_webhook(raw_body)
+            if hasattr(adapter, "decode_webhook")
+            else json.loads(raw_body.decode("utf-8"))
+        )
+        normalized = (
+            adapter.verified_webhook(provider, payload)
+            if hasattr(adapter, "verified_webhook")
+            else adapter.normalize_webhook(payload)
+        )
         event_type = normalized["event_type"]
     except (
         UnicodeDecodeError,
@@ -100,10 +108,10 @@ def process_webhook(
 
     try:
         if event_type == "payment.captured":
-            payment = Payment.objects.get(
+            payment = Payment.objects.filter(
                 provider=provider,
                 provider_order_id=normalized["provider_order_id"],
-            )
+            ).first()
             event.provider_payment_id = normalized["provider_payment_id"]
             amount = (
                 Decimal(str(normalized["amount"]))
@@ -115,14 +123,39 @@ def process_webhook(
                 if provider.adapter_code == PaymentProvider.Adapter.STRIPE
                 else major_amount(normalized["amount"])
             )
-            capture_from_webhook(
-                payment=payment,
-                provider_payment_id=normalized["provider_payment_id"],
-                amount=amount,
-                currency=normalized["currency"],
-                status=normalized["status"],
-                event_id=event_id,
-            )
+            if payment is None:
+                from rest_framework.exceptions import ValidationError
+
+                from apps.marketplace.funding import capture_topup
+                from apps.marketplace.models import WalletTopUp
+
+                topup = WalletTopUp.objects.filter(
+                    provider=provider, provider_order_id=normalized["provider_order_id"]
+                ).first()
+                if not topup or normalized["status"] != "captured":
+                    raise PaymentConflict(
+                        "No matching payment or wallet funding request."
+                    )
+                try:
+                    capture_topup(
+                        topup_id=topup.id,
+                        amount=amount,
+                        currency=normalized["currency"],
+                        provider_payment_id=normalized["provider_payment_id"],
+                    )
+                except ValidationError as error:
+                    raise PaymentConflict(
+                        "Wallet funding verification failed."
+                    ) from error
+            else:
+                capture_from_webhook(
+                    payment=payment,
+                    provider_payment_id=normalized["provider_payment_id"],
+                    amount=amount,
+                    currency=normalized["currency"],
+                    status=normalized["status"],
+                    event_id=event_id,
+                )
             event.save(update_fields=("provider_payment_id",))
             _finish_event(event, PaymentWebhookEvent.Status.PROCESSED)
         elif event_type == "payment.failed":

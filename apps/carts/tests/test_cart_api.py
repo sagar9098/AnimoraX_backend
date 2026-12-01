@@ -145,6 +145,13 @@ def test_guest_token_is_opaque_private_and_prices_are_backend_owned(cart_setup):
         format="json",
         **cart_headers(token),
     )
+    assert added.status_code == 400
+    added = client.post(
+        "/api/v1/cart/items/",
+        {"variant": str(variant.id), "quantity": "2.000"},
+        format="json",
+        **cart_headers(token),
+    )
     summary = client.get("/api/v1/cart/", **cart_headers(token))
     other_summary = client.get("/api/v1/cart/", **cart_headers(other_token))
 

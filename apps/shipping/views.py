@@ -5,7 +5,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, inline_serializer
-from rest_framework import mixins, serializers, status
+from rest_framework import mixins, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
@@ -16,6 +16,7 @@ from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from apps.accounts.permissions import IsAdmin, IsCustomer, IsSeller
 from apps.catalogue.pagination import CataloguePageNumberPagination
+from apps.common import api_serializers as serializers
 
 from .models import (
     Shipment,
@@ -36,6 +37,7 @@ from .serializers import (
     ShippingQuoteSerializer,
     ShippingServiceAreaSerializer,
 )
+from .services.delivery_verification import issue_delivery_code, verify_delivery_code
 from .services.provider_selector import (
     NoShippingProviderAvailable,
     select_shipping_quote,
@@ -54,6 +56,31 @@ from .services.webhooks import (
     ShippingWebhookSignatureError,
     process_shipping_webhook,
 )
+
+
+class DeliveryCodeSerializer(serializers.Serializer):
+    code = serializers.RegexField(r"^[0-9]{6}$", trim_whitespace=True)
+
+
+class DeliveryVerificationMixin:
+    @extend_schema(request=DeliveryCodeSerializer, responses=ShipmentSerializer)
+    @action(detail=True, methods=("post",), url_path="verify-delivery")
+    def verify_delivery(self, request, pk=None):
+        serializer = DeliveryCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        shipment = self.get_object()
+        try:
+            shipment = verify_delivery_code(
+                shipment_id=shipment.id,
+                actor=request.user,
+                code=serializer.validated_data["code"],
+                is_admin=isinstance(self, AdminShipmentViewSet),
+            )
+        except ShipmentError as error:
+            _raise_shipment_error(error)
+        return Response(
+            {"status": "success", "data": self.get_serializer(shipment).data}
+        )
 
 
 class SuccessEnvelopeMixin:
@@ -253,6 +280,7 @@ class ShipmentQuerysetMixin:
 
 
 class SellerShipmentViewSet(
+    DeliveryVerificationMixin,
     ShipmentQuerysetMixin,
     SuccessEnvelopeMixin,
     mixins.CreateModelMixin,
@@ -318,8 +346,30 @@ class CustomerShipmentViewSet(
     def get_queryset(self):
         return self.base_queryset().filter(seller_order__order__user=self.request.user)
 
+    @extend_schema(
+        request=None,
+        responses=inline_serializer(
+            name="CustomerDeliveryCode",
+            fields={
+                "code": serializers.CharField(),
+                "expires_at": serializers.DateTimeField(),
+            },
+        ),
+    )
+    @action(detail=True, methods=("post",), url_path="delivery-code")
+    def delivery_code(self, request, pk=None):
+        shipment = self.get_object()
+        try:
+            result = issue_delivery_code(shipment_id=shipment.id, customer=request.user)
+        except ShipmentError as error:
+            _raise_shipment_error(error)
+        response = Response({"status": "success", "data": result})
+        response["Cache-Control"] = "no-store"
+        return response
+
 
 class AdminShipmentViewSet(
+    DeliveryVerificationMixin,
     ShipmentQuerysetMixin,
     SuccessEnvelopeMixin,
     ReadOnlyModelViewSet,

@@ -20,6 +20,7 @@ class InvalidRegistrationVerification(Exception):
 
 @transaction.atomic
 def register_customer(**validated_data):
+    referral_code = validated_data.pop("referral_code", None)
     validated_data.pop("password_confirm", None)
     otp_request_id = validated_data.pop("otp_request_id")
     password = validated_data.pop("password")
@@ -48,6 +49,10 @@ def register_customer(**validated_data):
         raise RegistrationConflict from error
     customer_group, _ = Group.objects.get_or_create(name=CUSTOMER_ROLE)
     user.groups.add(customer_group)
+    if referral_code:
+        from apps.marketplace.referrals import attach_referral
+
+        attach_referral(customer=user, referrer_id=referral_code)
     otp_request.consumed_at = timezone.now()
     otp_request.save(update_fields=("consumed_at", "updated_at"))
     return user

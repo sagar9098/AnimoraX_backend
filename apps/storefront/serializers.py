@@ -2,9 +2,9 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import DecimalField, F, Sum
 from django.db.models.functions import Coalesce
 from drf_spectacular.utils import extend_schema_field
-from rest_framework import serializers
 
 from apps.catalogue.models import Brand, Category
+from apps.common import api_serializers as serializers
 from apps.products.models import Product, ProductVariant
 from apps.products.services.ratings import with_public_rating
 

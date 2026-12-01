@@ -1,5 +1,4 @@
-from rest_framework import serializers
-
+from apps.common import api_serializers as serializers
 from apps.storefront.currency import STORE_CURRENCIES
 
 from .models import (

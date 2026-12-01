@@ -79,7 +79,8 @@ def record_sale(*, seller_order):
                 "commission": str(item_commission),
             }
         )
-    gross = seller_order.grand_total
+    platform_coupon_credit = sum((item.coupon_discount for item in seller_order.items.all()), Decimal("0.00")) if seller_order.order.coupon_snapshot.get("cost_bearer") == "platform" else Decimal("0.00")
+    gross = seller_order.grand_total + platform_coupon_credit
     net = gross - commission
     effective_rate = (
         (commission * Decimal("100") / commission_base).quantize(
@@ -101,7 +102,7 @@ def record_sale(*, seller_order):
             net_amount=net,
             commission_rate=effective_rate,
             description=f"Sale {seller_order.seller_order_number}",
-            metadata={"rules": rule_snapshot},
+            metadata={"rules": rule_snapshot, "platform_coupon_credit": str(platform_coupon_credit)},
             occurred_at=seller_order.updated_at,
         )
     except IntegrityError:
@@ -205,16 +206,26 @@ def create_adjustment(
 
 
 def create_settlement(
-    *, seller, period_start, period_end, idempotency_key, actor, currency=None
+    *,
+    seller,
+    period_start,
+    period_end,
+    idempotency_key,
+    actor,
+    currency=None,
+    requested_amount=None,
 ):
-    existing = Settlement.objects.filter(idempotency_key=idempotency_key).first()
-    if existing:
-        if existing.seller_id != seller.id:
-            raise FinanceConflict("The settlement key belongs to another seller.")
-        return existing, False
+    from apps.accounts.models import User
+
     if period_end < period_start:
         raise FinanceConflict("Settlement period is invalid.")
     with transaction.atomic():
+        User.objects.select_for_update().get(pk=seller.id)
+        existing = Settlement.objects.filter(idempotency_key=idempotency_key).first()
+        if existing:
+            if existing.seller_id != seller.id:
+                raise FinanceConflict("The settlement key belongs to another seller.")
+            return existing, False
         entries = list(
             SellerLedgerEntry.objects.select_for_update()
             .filter(
@@ -222,37 +233,58 @@ def create_settlement(
                 currency=currency or get_store_currency(),
                 occurred_at__gte=period_start,
                 occurred_at__lte=period_end,
-                settlement_line__isnull=True,
             )
             .order_by("occurred_at")
         )
-        amount = sum((entry.net_amount for entry in entries), Decimal("0.00"))
-        if amount <= 0:
-            raise FinanceConflict("No positive unsettled balance exists.")
+        balances = []
+        for entry in entries:
+            allocated = entry.settlement_lines.exclude(
+                settlement__status="failed"
+            ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
+            remaining = entry.net_amount - allocated
+            if remaining:
+                balances.append((entry, remaining))
+        available = sum((value for _, value in balances), Decimal("0"))
+        amount = (
+            Decimal(requested_amount).quantize(MONEY)
+            if requested_amount is not None
+            else available
+        )
+        if amount <= 0 or amount > available:
+            raise FinanceConflict("No sufficient positive unsettled balance exists.")
         settlement = Settlement.objects.create(
             seller=seller,
             idempotency_key=idempotency_key,
-            currency=entries[0].currency,
+            currency=currency or get_store_currency(),
             amount=amount,
             period_start=period_start,
             period_end=period_end,
             created_by=actor,
         )
-        SettlementLine.objects.bulk_create(
-            [
+        needed = amount
+        allocations = []
+        # Account for negative adjustments before allocating positive earnings.
+        for entry, balance in sorted(balances, key=lambda pair: pair[1] >= 0):
+            if balance < 0:
+                allocation = balance
+            elif needed > 0:
+                allocation = min(balance, needed)
+            else:
+                continue
+            allocations.append(
                 SettlementLine(
-                    settlement=settlement,
-                    ledger_entry=entry,
-                    amount=entry.net_amount,
+                    settlement=settlement, ledger_entry=entry, amount=allocation
                 )
-                for entry in entries
-            ]
-        )
+            )
+            needed -= allocation
+        if needed != 0:
+            raise FinanceConflict("Settlement allocation did not reconcile.")
+        SettlementLine.objects.bulk_create(allocations)
         SettlementHistory.objects.create(
             settlement=settlement,
             status=settlement.status,
             actor=actor,
-            note="Settlement drafted from unallocated ledger entries.",
+            note="Settlement reserved from available ledger balances.",
         )
         return settlement, True
 
@@ -263,7 +295,10 @@ def transition_settlement(
     with transaction.atomic():
         locked = Settlement.objects.select_for_update().get(pk=settlement.pk)
         allowed = {
-            Settlement.Status.DRAFT: {Settlement.Status.APPROVED},
+            Settlement.Status.DRAFT: {
+                Settlement.Status.APPROVED,
+                Settlement.Status.FAILED,
+            },
             Settlement.Status.APPROVED: {
                 Settlement.Status.PAID,
                 Settlement.Status.FAILED,

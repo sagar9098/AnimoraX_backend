@@ -1,5 +1,6 @@
 from drf_spectacular.utils import extend_schema_field
-from rest_framework import serializers
+
+from apps.common import api_serializers as serializers
 
 from .models import (
     Notification,
@@ -173,6 +174,13 @@ class NotificationSerializer(serializers.ModelSerializer):
 
 
 class NotificationTemplateSerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        from urllib.parse import urlsplit
+        for field in ("email_logo_url", "email_banner_url", "email_button_url"):
+            value = attrs.get(field, "")
+            if value and (urlsplit(value).scheme != "https" or urlsplit(value).username):
+                raise serializers.ValidationError({field: "Use a public HTTPS URL."})
+        return attrs
     class Meta:
         model = NotificationTemplate
         fields = "__all__"

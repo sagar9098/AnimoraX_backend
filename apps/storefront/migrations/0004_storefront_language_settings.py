@@ -4,17 +4,24 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('storefront', '0003_customer_facing_default_homepage'),
+        ("storefront", "0003_customer_facing_default_homepage"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='StorefrontLanguageSettings',
+            name="StorefrontLanguageSettings",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('enabled_locales', models.JSONField(default=list)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("enabled_locales", models.JSONField(default=list)),
             ],
         ),
     ]

@@ -3,7 +3,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
-from rest_framework import serializers, status
+from rest_framework import status
 from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -13,6 +13,7 @@ from rest_framework_simplejwt.token_blacklist.models import (
 )
 
 from apps.catalogue.pagination import CataloguePageNumberPagination
+from apps.common import api_serializers as serializers
 
 from .admin_scopes import ADMIN_SCOPE_PATHS
 from .models import User

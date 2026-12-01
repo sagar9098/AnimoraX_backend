@@ -3,8 +3,8 @@ from decimal import Decimal
 from urllib.parse import urlparse
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from rest_framework import serializers
 
+from apps.common import api_serializers as serializers
 from apps.inventory.models import Warehouse
 
 from .models import (
@@ -224,6 +224,19 @@ class ShipmentTrackingEventSerializer(serializers.ModelSerializer):
 
 
 class ShipmentSerializer(serializers.ModelSerializer):
+    estimate_changes = serializers.SerializerMethodField()
+
+    def get_estimate_changes(self, obj):
+        return list(
+            obj.estimate_changes.values(
+                "id",
+                "previous_estimate",
+                "estimated_delivery_at",
+                "reason",
+                "created_at",
+            )
+        )
+
     label_url = serializers.SerializerMethodField()
     shipment_items = serializers.SerializerMethodField()
 
@@ -269,6 +282,7 @@ class ShipmentSerializer(serializers.ModelSerializer):
             "label_url",
             "label_format",
             "estimated_delivery_at",
+            "estimate_changes",
             "last_tracking_sync_at",
             "last_tracking_event_at",
             "tracking_events",
@@ -276,6 +290,8 @@ class ShipmentSerializer(serializers.ModelSerializer):
             "updated_at",
             "cancelled_at",
             "delivered_at",
+            "delivery_verification_required",
+            "delivery_verified_at",
         )
 
 

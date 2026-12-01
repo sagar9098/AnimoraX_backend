@@ -8,6 +8,7 @@ SIGNATURES = {
     "image/png": ((b"\x89PNG\r\n\x1a\n",), {".png"}),
     "image/webp": ((b"RIFF",), {".webp"}),
     "application/pdf": ((b"%PDF-",), {".pdf"}),
+    "application/zip": ((b"PK\x03\x04", b"PK\x05\x06"), {".zip"}),
 }
 
 

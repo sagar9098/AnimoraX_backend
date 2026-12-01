@@ -1,4 +1,4 @@
-from rest_framework import serializers
+from apps.common import api_serializers as serializers
 
 from .models import MediaAsset
 

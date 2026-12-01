@@ -75,6 +75,7 @@ def _json_pricing(pricing):
                 "promotion_discount": str(line["promotion_discount"]),
                 "coupon_discount": str(line["coupon_discount"]),
                 "tax_rate": str(line["tax_rate"]),
+                "tax_components": line.get("tax_components", []),
                 "tax": str(line["tax"]),
                 "total": str(line["total"]),
                 "applied_promotions": [
@@ -128,11 +129,28 @@ def create_checkout_quote(
     address,
     payment_method,
     shipping_choices=None,
+    collection_warehouse=None,
+    billing_address=None,
 ):
     if cart.user_id != user.id or cart.status != Cart.Status.ACTIVE:
         raise CheckoutOwnershipError("Use your active customer cart.")
     if address.user_id != user.id:
         raise CheckoutOwnershipError("Use an address owned by this customer.")
+    if billing_address and billing_address.user_id != user.id:
+        raise CheckoutOwnershipError("Use your own billing address.")
+    from apps.marketplace.policies import business_settings
+
+    config = business_settings()
+    if config.maintenance_enabled and payment_method != "pos_cash":
+        raise CheckoutUnavailable(config.maintenance_message)
+    if payment_method == "cod" and not config.cod_enabled:
+        raise CheckoutUnavailable("Cash on delivery is disabled.")
+    if payment_method == "online" and not config.online_payment_enabled:
+        raise CheckoutUnavailable("Online payments are disabled.")
+    if payment_method == "wallet" and not config.wallet_enabled:
+        raise CheckoutUnavailable("Wallet payments are disabled.")
+    if payment_method == "offline" and not config.offline_payment_enabled:
+        raise CheckoutUnavailable("Offline payments are disabled.")
     items = list(
         cart.items.filter(saved_for_later=False).select_related(
             "variant__product__seller",
@@ -140,6 +158,15 @@ def create_checkout_quote(
             "variant__product__category__tax_category",
         )
     )
+    from apps.marketplace.models import DigitalAsset
+
+    if (
+        payment_method == "cod"
+        and DigitalAsset.objects.filter(
+            variant_id__in=[item.variant_id for item in items], is_active=True
+        ).exists()
+    ):
+        raise CheckoutUnavailable("Digital products require prepaid payment.")
     if not items:
         raise CheckoutUnavailable("The active cart is empty.")
     try:
@@ -152,6 +179,10 @@ def create_checkout_quote(
     except CouponInvalid as error:
         raise CheckoutUnavailable(str(error)) from error
     pricing_snapshot = _json_pricing(pricing)
+    if pricing["grand_total"] < config.minimum_order_amount:
+        raise CheckoutUnavailable(
+            f"The minimum order amount is {config.minimum_order_amount}."
+        )
     line_by_item = {line["item"].id: line for line in pricing["lines"]}
     items_by_seller = defaultdict(list)
     for item in items:
@@ -160,8 +191,34 @@ def create_checkout_quote(
     seller_data = []
     shipping_total = Decimal("0.00")
     for seller, seller_items in items_by_seller.items():
-        warehouse = _warehouse_for_items(seller, seller_items)
-        dimensions = _shipping_dimensions(seller_items)
+        warehouse = collection_warehouse or _warehouse_for_items(seller, seller_items)
+        if warehouse.seller_id != seller.id or not warehouse.is_active:
+            raise CheckoutUnavailable(
+                "Choose an active warehouse belonging to the seller."
+            )
+        if collection_warehouse:
+            for item in seller_items:
+                stock = Inventory.objects.filter(
+                    warehouse=warehouse, variant=item.variant
+                ).first()
+                if not stock or (
+                    not stock.allow_backorder
+                    and stock.available_quantity < item.quantity
+                ):
+                    raise CheckoutUnavailable(
+                        "The selected warehouse cannot fulfil this counter sale."
+                    )
+        dimensions = (
+            _shipping_dimensions(seller_items)
+            if collection_warehouse is None
+            else {
+                "requires_shipping": False,
+                "weight": 0,
+                "length": None,
+                "width": None,
+                "height": None,
+            }
+        )
         if warehouse.country_code.upper() != address.country_code.upper():
             for item in seller_items:
                 if item.variant.requires_shipping and (
@@ -179,6 +236,13 @@ def create_checkout_quote(
                     )
         seller_lines = [line_by_item[item.id] for item in seller_items]
         merchandise = money(sum(line["subtotal"] for line in seller_lines))
+        from apps.marketplace.models import StoreSettings
+
+        store = StoreSettings.objects.filter(seller=seller).first()
+        if store and merchandise < store.minimum_order_amount:
+            raise CheckoutUnavailable(
+                f"This store requires a minimum order of {store.minimum_order_amount}."
+            )
         discounts = money(
             sum(
                 line["promotion_discount"] + line["coupon_discount"]
@@ -189,9 +253,10 @@ def create_checkout_quote(
         shipping_quote = None
         shipping_options = []
         shipping_amount = Decimal("0.00")
-        if dimensions["requires_shipping"]:
+        if dimensions["requires_shipping"] and collection_warehouse is None:
             try:
                 shipping_quote, shipping_options = checkout_shipping_options(
+                    items=seller_items,
                     warehouse=warehouse,
                     destination=address.snapshot(),
                     weight=dimensions["weight"],
@@ -232,6 +297,7 @@ def create_checkout_quote(
             cart=cart,
             address=address,
             address_snapshot=address.snapshot(),
+            billing_address_snapshot=(billing_address or address).snapshot(),
             pricing_snapshot=pricing_snapshot,
             currency=pricing["currency"],
             subtotal=pricing["subtotal"],

@@ -321,4 +321,5 @@ def test_account_webhook_verifies_own_secret_and_scopes_duplicate_ids(
         )
         assert result.status_code == 200, result.json()
         shipment.refresh_from_db()
-        assert shipment.status == "delivered"
+        assert shipment.status == "out_for_delivery"
+        assert shipment.delivery_verified_at is None

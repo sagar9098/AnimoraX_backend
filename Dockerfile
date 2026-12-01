@@ -11,7 +11,11 @@ RUN groupadd --system animorax \
     && useradd --system --gid animorax --home-dir /app animorax
 
 COPY requirements /app/requirements
-RUN python -m pip install --no-cache-dir -r requirements/production.txt
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential default-libmysqlclient-dev pkg-config \
+    && python -m pip install --no-cache-dir -r requirements/production.txt \
+    && apt-get purge -y --auto-remove build-essential pkg-config \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY . /app
 RUN DJANGO_SETTINGS_MODULE=config.settings.development \

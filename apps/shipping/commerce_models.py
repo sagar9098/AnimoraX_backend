@@ -97,6 +97,7 @@ class ShippingMethod(models.Model):
         LIVE = "live", "Live carrier rate"
         FLAT = "flat", "Flat rate"
         FREE = "free", "Free shipping"
+        CATEGORY = "category", "Category shipping rates"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     seller = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)

@@ -2,14 +2,12 @@ from copy import deepcopy
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Max, Q
 from django.utils import timezone
 
 from .builtins import BUILTIN_THEMES, deep_merge
-from .cache import cache_timeout, resolution_cache_key
 from .models import (
     Theme,
     ThemeAssignment,
@@ -251,15 +249,6 @@ def resolve_theme(
         campaign_id=campaign_id,
         page_id=page_id,
     )
-    key = resolution_cache_key(
-        candidates=candidates,
-        mode=mode,
-        low_end=low_end,
-        reduced_motion=reduced_motion,
-    )
-    cached = cache.get(key)
-    if cached is not None:
-        return cached
     now = timezone.now()
     queryset = _eligible_assignments(now)
     assignment = None
@@ -302,22 +291,6 @@ def resolve_theme(
         if assignment
         else {"id": None, "scope": "built_in_default", "target_id": ""}
     )
-    next_schedule = (
-        ThemeAssignment.objects.filter(
-            state=ThemeAssignment.State.SCHEDULED,
-            starts_at__gt=now,
-        )
-        .filter(
-            Q(
-                *[Q(scope=scope, target_id=target) for scope, target in candidates],
-                _connector=Q.OR,
-            )
-        )
-        .order_by("starts_at")
-        .first()
-    )
-    until = (next_schedule.starts_at - now).total_seconds() if next_schedule else None
-    cache.set(key, payload, timeout=cache_timeout(until))
     return payload
 
 

@@ -18,10 +18,14 @@ def test_only_admin_can_change_or_read_workspace_slug():
     profile = reverse("accounts:profile")
     client = APIClient()
 
-    assert client.patch(workspace, {"slug": "store-ops"}, format="json").status_code == 401
+    assert (
+        client.patch(workspace, {"slug": "store-ops"}, format="json").status_code == 401
+    )
     client.force_authenticate(admin)
     assert client.get(profile).data["data"]["admin_workspace_slug"] == ""
-    assert client.patch(workspace, {"slug": "store-ops"}, format="json").status_code == 200
+    assert (
+        client.patch(workspace, {"slug": "store-ops"}, format="json").status_code == 200
+    )
     assert client.get(profile).data["data"]["admin_workspace_slug"] == "store-ops"
 
     client.force_authenticate(member)

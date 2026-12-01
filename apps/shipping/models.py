@@ -593,6 +593,19 @@ class Shipment(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
+    delivery_verification_required = models.BooleanField(default=False)
+    delivery_verified_at = models.DateTimeField(null=True, blank=True)
+    delivery_verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="verified_deliveries",
+        null=True,
+        blank=True,
+    )
+    delivery_code_hash = models.CharField(max_length=128, blank=True)
+    delivery_code_expires_at = models.DateTimeField(null=True, blank=True)
+    delivery_code_issued_at = models.DateTimeField(null=True, blank=True)
+    delivery_code_attempts = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         ordering = ("-created_at",)

@@ -444,7 +444,9 @@ def mark_return_received(*, return_request, actor):
         return locked
 
 
-def process_return_refund(*, return_request, actor, idempotency_key):
+def process_return_refund(
+    *, return_request, actor, idempotency_key, manual_reference=""
+):
     if return_request.resolution != ReturnRequest.Resolution.REFUND:
         raise ReturnConflict("This return was approved for replacement.")
     if return_request.status not in {
@@ -460,6 +462,7 @@ def process_return_refund(*, return_request, actor, idempotency_key):
     try:
         refund, created = create_refund(
             payment_id=payment.id,
+            manual_reference=manual_reference,
             amount=amount,
             reason=f"Return {return_request.id}: {return_request.reason}"[:255],
             idempotency_key=idempotency_key,

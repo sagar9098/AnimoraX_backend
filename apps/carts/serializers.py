@@ -1,5 +1,4 @@
-from rest_framework import serializers
-
+from apps.common import api_serializers as serializers
 from apps.products.models import Product, ProductVariant
 
 from .models import CartItem

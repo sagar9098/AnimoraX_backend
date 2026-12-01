@@ -5,9 +5,9 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from drf_spectacular.utils import extend_schema_field
-from rest_framework import serializers
 
 from apps.catalogue.models import AttributeValue, CategoryAttribute
+from apps.common import api_serializers as serializers
 from apps.common.media import claim_media_assets
 from apps.common.models import MediaAsset
 
@@ -62,6 +62,7 @@ class SellerProductSerializer(ValidatedProductModelSerializer):
             "maximum_quantity",
             "quantity_step",
             "seo_title",
+            "youtube_video_id",
             "seo_description",
             "status",
             "rejection_reason",
@@ -493,6 +494,25 @@ class ProductDetailSerializer(SellerProductSerializer):
 
 
 class PublicProductDetailSerializer(ProductDetailSerializer):
+    def to_representation(self, instance):
+        from apps.marketplace.editorial import translated_fields
+
+        data = super().to_representation(instance)
+        data.update(
+            translated_fields(
+                instance,
+                self.context.get("request"),
+                (
+                    "name",
+                    "short_description",
+                    "description",
+                    "seo_title",
+                    "seo_description",
+                ),
+            )
+        )
+        return data
+
     brand_name = serializers.SerializerMethodField()
     rating_average = serializers.SerializerMethodField()
     rating_count = serializers.SerializerMethodField()

@@ -107,7 +107,13 @@ def submit_product(*, product, seller, requested_ip):
             raise ProductIncomplete(missing)
 
         previous_status = product.status
-        product.status = Product.Status.PENDING
+        from apps.marketplace.policies import business_settings
+
+        product.status = (
+            Product.Status.PENDING
+            if business_settings().seller_product_approval_required
+            else Product.Status.APPROVED
+        )
         product.submitted_at = timezone.now()
         product.reviewed_at = None
         product.reviewed_by = None

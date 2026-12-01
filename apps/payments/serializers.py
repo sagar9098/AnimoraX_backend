@@ -2,7 +2,7 @@ import re
 from decimal import Decimal
 from urllib.parse import urlparse
 
-from rest_framework import serializers
+from apps.common import api_serializers as serializers
 
 from .models import (
     Payment,
@@ -68,6 +68,7 @@ class RefundSerializer(serializers.ModelSerializer):
 
 
 class PaymentSerializer(serializers.ModelSerializer):
+    provider_name = serializers.CharField(source="provider.name", read_only=True)
     provider_code = serializers.CharField(source="provider.code", read_only=True)
     transactions = PaymentTransactionSerializer(many=True, read_only=True)
     refunds = RefundSerializer(many=True, read_only=True)
@@ -78,6 +79,7 @@ class PaymentSerializer(serializers.ModelSerializer):
             "id",
             "order",
             "provider_code",
+            "provider_name",
             "status",
             "amount",
             "refunded_amount",
@@ -134,6 +136,9 @@ class PublicPaymentConfigurationSerializer(serializers.Serializer):
 
 
 class RefundCreateSerializer(serializers.Serializer):
+    manual_reference = serializers.CharField(
+        max_length=128, required=False, default="", allow_blank=True
+    )
     payment = serializers.UUIDField()
     amount = serializers.DecimalField(
         max_digits=14,
@@ -166,6 +171,15 @@ class PaymentProviderSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "created_at", "updated_at")
 
     def validate(self, attrs):
+        if attrs.get("adapter_code") in {"wallet", "internal_cash"}:
+            raise serializers.ValidationError(
+                {
+                    "adapter_code": (
+                        "Internal payment methods cannot be configured "
+                        "as external gateways."
+                    )
+                }
+            )
         adapter = attrs.get(
             "adapter_code",
             self.instance.adapter_code if self.instance else None,
@@ -175,6 +189,12 @@ class PaymentProviderSerializer(serializers.ModelSerializer):
             PaymentProvider.Adapter.RAZORPAY,
             PaymentProvider.Adapter.PAYPAL,
             PaymentProvider.Adapter.PHONEPE,
+            PaymentProvider.Adapter.SSLCOMMERZ,
+            PaymentProvider.Adapter.PAYTABS,
+            PaymentProvider.Adapter.PAYMOB,
+            PaymentProvider.Adapter.PAYTM,
+            PaymentProvider.Adapter.LIQPAY,
+            PaymentProvider.Adapter.SENANGPAY,
         }:
             required.append("key_id_env_var")
         for field_name in required:
@@ -204,7 +224,13 @@ class PaymentProviderSerializer(serializers.ModelSerializer):
                     )
                 }
             )
-        for url_name in ("base_url", "auth_url", "return_url", "cancel_url"):
+        for url_name in (
+            "base_url",
+            "auth_url",
+            "return_url",
+            "cancel_url",
+            "callback_url",
+        ):
             value = configuration.get(url_name)
             parsed = urlparse(value) if value else None
             if value and not (

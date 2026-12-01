@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db.models import Q
 
 from apps.carts.models import Cart
@@ -29,6 +30,20 @@ class Address(models.Model):
     postal_code = models.CharField(max_length=20)
     country_code = models.CharField(max_length=2, default="IN")
     is_default = models.BooleanField(default=False)
+    latitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(-90), MaxValueValidator(90)],
+    )
+    longitude = models.DecimalField(
+        max_digits=10,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(-180), MaxValueValidator(180)],
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -64,6 +79,8 @@ class Address(models.Model):
             "state": self.state,
             "postal_code": self.postal_code,
             "country_code": self.country_code,
+            "latitude": str(self.latitude) if self.latitude is not None else None,
+            "longitude": str(self.longitude) if self.longitude is not None else None,
         }
 
     def __str__(self):
@@ -93,6 +110,7 @@ class CheckoutQuote(models.Model):
         related_name="checkout_quotes",
     )
     address_snapshot = models.JSONField()
+    billing_address_snapshot = models.JSONField(default=dict, blank=True)
     pricing_snapshot = models.JSONField()
     currency = models.CharField(max_length=3, default="INR")
     subtotal = models.DecimalField(max_digits=14, decimal_places=2)

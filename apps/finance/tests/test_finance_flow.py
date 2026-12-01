@@ -283,5 +283,5 @@ def test_seller_report_is_isolated_and_reconciles_ledger(finance_setup):
     assert downloaded.status_code == 200
     assert downloaded["Content-Type"].startswith("text/csv")
     assert "attachment;" in downloaded["Content-Disposition"]
-    assert b"summary,gross,tax,commission,net" in downloaded.content
+    assert b"summary,currency,gross,tax,commission,net" in downloaded.content
     assert first.seller_order_number.encode() in downloaded.content

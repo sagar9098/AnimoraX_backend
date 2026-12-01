@@ -30,6 +30,9 @@ PURPOSE_CONTENT_TYPES = {
     MediaAsset.Purpose.RETURN_EVIDENCE: DOCUMENT_TYPES,
     MediaAsset.Purpose.SUPPORT_ATTACHMENT: DOCUMENT_TYPES,
     MediaAsset.Purpose.SELLER_KYC: DOCUMENT_TYPES,
+    MediaAsset.Purpose.DIGITAL_PRODUCT: frozenset(
+        {"application/pdf", "application/zip"}
+    ),
 }
 
 

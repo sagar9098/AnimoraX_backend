@@ -39,6 +39,18 @@ class PaymentProvider(models.Model):
         STRIPE = "stripe", "Stripe"
         PAYPAL = "paypal", "PayPal"
         PHONEPE = "phonepe", "PhonePe"
+        PAYSTACK = "paystack", "Paystack"
+        FLUTTERWAVE = "flutterwave", "Flutterwave"
+        MERCADOPAGO = "mercadopago", "Mercado Pago"
+        SSLCOMMERZ = "sslcommerz", "SSLCOMMERZ"
+        BKASH = "bkash", "bKash"
+        PAYTABS = "paytabs", "PayTabs"
+        PAYMOB = "paymob", "Paymob"
+        PAYTM = "paytm", "Paytm"
+        LIQPAY = "liqpay", "LiqPay"
+        SENANGPAY = "senangpay", "senangPay"
+        WALLET = "wallet", "Customer wallet (internal)"
+        INTERNAL_CASH = "internal_cash", "Manual payout (internal)"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=120)
@@ -73,6 +85,12 @@ class PaymentProvider(models.Model):
             self.Adapter.RAZORPAY,
             self.Adapter.PAYPAL,
             self.Adapter.PHONEPE,
+            self.Adapter.SSLCOMMERZ,
+            self.Adapter.PAYTABS,
+            self.Adapter.PAYMOB,
+            self.Adapter.PAYTM,
+            self.Adapter.LIQPAY,
+            self.Adapter.SENANGPAY,
         }:
             required_fields += ("key_id_env_var",)
         for field_name in required_fields:
@@ -89,7 +107,7 @@ class PaymentProvider(models.Model):
         base_url = self.configuration.get("base_url")
         if base_url and urlparse(base_url).scheme != "https":
             errors["configuration"] = "Payment provider base_url must use HTTPS."
-        for url_name in ("auth_url", "return_url", "cancel_url"):
+        for url_name in ("auth_url", "return_url", "cancel_url", "callback_url"):
             value = self.configuration.get(url_name)
             parsed = urlparse(value) if value else None
             if value and not (
@@ -252,6 +270,8 @@ class PaymentTransaction(models.Model):
 
 
 class Refund(models.Model):
+    manual_reference = models.CharField(max_length=128, blank=True)
+
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         PROCESSED = "processed", "Processed"

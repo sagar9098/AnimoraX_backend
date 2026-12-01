@@ -49,6 +49,7 @@ LOCAL_APPS = [
     "apps.products.apps.ProductsConfig",
     "apps.inventory.apps.InventoryConfig",
     "apps.storefront.apps.StorefrontConfig",
+    "apps.marketplace.apps.MarketplaceConfig",
     "apps.promotions.apps.PromotionsConfig",
     "apps.carts.apps.CartsConfig",
     "apps.shipping.apps.ShippingConfig",
@@ -68,6 +69,7 @@ INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "apps.common.query_validation.QueryValidationMiddleware",
     "apps.common.request_context.RequestIdMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -102,13 +104,11 @@ ASGI_APPLICATION = "config.asgi.application"
 
 
 def database_config():
-    engine = os.getenv("DB_ENGINE", "django.db.backends.sqlite3")
+    engine = os.getenv("DB_ENGINE", "django.db.backends.mysql")
+    if engine not in {"django.db.backends.mysql", "config.db.backends.mysql"}:
+        from django.core.exceptions import ImproperlyConfigured
 
-    if engine == "django.db.backends.sqlite3":
-        return {
-            "ENGINE": engine,
-            "NAME": os.getenv("DB_NAME") or BASE_DIR / "db.sqlite3",
-        }
+        raise ImproperlyConfigured("This installation requires MySQL.")
 
     configuration = {
         "ENGINE": engine,
@@ -137,12 +137,15 @@ def database_config():
 DATABASES = {"default": database_config()}
 
 REDIS_URL = os.getenv("REDIS_URL", "")
+API_CACHE_ENABLED = env_bool("API_CACHE_ENABLED", True)
+API_CACHE_WAIT_SECONDS = float(os.getenv("API_CACHE_WAIT_SECONDS", "3"))
+API_CACHE_LOCK_SECONDS = float(os.getenv("API_CACHE_LOCK_SECONDS", "30"))
 CACHES = {
     "default": (
         {
             "BACKEND": "django_redis.cache.RedisCache",
             "LOCATION": REDIS_URL,
-            "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+            "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient", "SOCKET_CONNECT_TIMEOUT": 2, "SOCKET_TIMEOUT": 3, "IGNORE_EXCEPTIONS": False},
             "KEY_PREFIX": os.getenv("CACHE_KEY_PREFIX", "animorax"),
             "TIMEOUT": int(os.getenv("CACHE_DEFAULT_TIMEOUT", "300")),
         }
@@ -189,6 +192,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "accounts.User"
 
 REST_FRAMEWORK = {
+    "DEFAULT_PARSER_CLASSES": ["apps.common.parsers.StrictJSONParser", "rest_framework.parsers.FormParser", "rest_framework.parsers.MultiPartParser"],
     "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "apps.accounts.authentication.ScopedJWTAuthentication",
@@ -230,7 +234,7 @@ ALLOWED_UPLOAD_CONTENT_TYPES = tuple(
     value.strip()
     for value in os.getenv(
         "ALLOWED_UPLOAD_CONTENT_TYPES",
-        "image/jpeg,image/png,image/webp,application/pdf",
+        "image/jpeg,image/png,image/webp,application/pdf,application/zip",
     ).split(",")
     if value.strip()
 )
@@ -316,6 +320,9 @@ EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", False)
 EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@animorax.local")
+
+# Applied to newly created shipments; existing shipments retain their policy.
+DELIVERY_VERIFICATION_REQUIRED = env_bool("DELIVERY_VERIFICATION_REQUIRED", True)
 MEDIA_STORAGE_BACKEND = os.getenv("MEDIA_STORAGE_BACKEND", "local")
 MEDIA_STORAGE_SIGN_ENDPOINT = os.getenv("MEDIA_STORAGE_SIGN_ENDPOINT", "")
 MEDIA_STORAGE_DOWNLOAD_ENDPOINT = os.getenv("MEDIA_STORAGE_DOWNLOAD_ENDPOINT", "")

@@ -5,13 +5,13 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsAdmin, IsSeller
+from apps.common import api_serializers as serializers
 
 from .models import (
     ShippingAccount,
@@ -168,9 +168,7 @@ class ShippingRateViewSet(StoreShippingViewSet):
 class StoreProviderList(APIView):
     permission_classes = (IsAuthenticated,)
 
-    @extend_schema(
-        responses=OpenApiTypes.OBJECT, description="List active carriers."
-    )
+    @extend_schema(responses=OpenApiTypes.OBJECT, description="List active carriers.")
     def get(self, request):
         return Response(
             {

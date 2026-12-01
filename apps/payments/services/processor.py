@@ -470,7 +470,9 @@ def retry_payment(*, user, payment_id, idempotency_key):
     return initialized, True
 
 
-def create_refund(*, payment_id, amount, reason, idempotency_key, actor):
+def create_refund(
+    *, payment_id, amount, reason, idempotency_key, actor, manual_reference=""
+):
     existing = Refund.objects.filter(idempotency_key=idempotency_key).first()
     if existing:
         if existing.payment_id != payment_id:
@@ -498,7 +500,12 @@ def create_refund(*, payment_id, amount, reason, idempotency_key, actor):
         available = payment.amount - committed_refunds
         if amount <= 0 or amount > available:
             raise PaymentConflict("Refund amount exceeds the refundable balance.")
+        if payment.provider.adapter_code == "internal_cash" and not manual_reference:
+            raise PaymentConflict(
+                "Record the completed cash or bank refund transfer reference first."
+            )
         refund = Refund.objects.create(
+            manual_reference=manual_reference,
             payment=payment,
             idempotency_key=idempotency_key,
             amount=amount,

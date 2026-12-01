@@ -17,6 +17,39 @@ class DiscountType(models.TextChoices):
 
 
 class Promotion(models.Model):
+    show_on_home = models.BooleanField(default=False)
+    show_on_store = models.BooleanField(default=True)
+    show_once = models.BooleanField(default=False)
+    daily_start = models.TimeField(null=True, blank=True)
+    daily_end = models.TimeField(null=True, blank=True)
+    kind = models.CharField(
+        max_length=16,
+        choices=(
+            ("standard", "Standard"),
+            ("flash", "Flash sale"),
+            ("featured", "Featured deal"),
+            ("clearance", "Stock clearance"),
+        ),
+        default="standard",
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="owned_promotions",
+    )
+    approval_status = models.CharField(
+        max_length=12,
+        choices=(
+            ("pending", "Pending"),
+            ("approved", "Approved"),
+            ("rejected", "Rejected"),
+        ),
+        default="approved",
+    )
+    review_note = models.CharField(max_length=500, blank=True)
+
     class Scope(models.TextChoices):
         ALL = "all", "All products"
         CATEGORY = "category", "Selected categories"
@@ -105,6 +138,15 @@ class Promotion(models.Model):
 
 
 class Coupon(models.Model):
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="targeted_coupons")
+    cost_bearer = models.CharField(max_length=12, choices=(("seller", "Seller"), ("platform", "Platform")), default="seller")
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="issued_coupons",
+    )
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     code = models.CharField(max_length=64)
     name = models.CharField(max_length=180)

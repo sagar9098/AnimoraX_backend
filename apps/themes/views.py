@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from apps.catalogue.pagination import CataloguePageNumberPagination
+from apps.common.api_cache import cached_read
 
 from .models import (
     Theme,
@@ -93,6 +94,7 @@ class ThemeGalleryView(APIView):
         )
 
 
+@cached_read(get="themes")
 class ThemeResolveView(APIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)

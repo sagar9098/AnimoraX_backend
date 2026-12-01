@@ -111,7 +111,7 @@ def _supplier(seller_order):
 
 def build_invoice_data(seller_order, supply_type):
     order = seller_order.order
-    address = order.address_snapshot or {}
+    address = order.billing_address_snapshot or order.address_snapshot or {}
     lines = []
     taxable_total = ZERO
     components = {"cgst": ZERO, "sgst": ZERO, "igst": ZERO}
@@ -145,6 +145,7 @@ def build_invoice_data(seller_order, supply_type):
                 "discount": str(discount.quantize(CENT)),
                 "taxable": str(taxable),
                 "tax_rate": str(item.tax_rate),
+                "tax_components": item.tax_components,
                 "cgst": str(split["cgst"]),
                 "sgst": str(split["sgst"]),
                 "igst": str(split["igst"]),
@@ -158,7 +159,7 @@ def build_invoice_data(seller_order, supply_type):
             "name": address.get("recipient_name")
             or order.user.get_full_name()
             or order.user.email,
-            "email": order.user.email,
+            "email": order.guest_email or order.user.email,
             "mobile": address.get("mobile_number", ""),
             "address": {
                 "line1": address.get("address_line_1", ""),
@@ -268,7 +269,7 @@ def email_invoices(invoices):
     if not invoices:
         return False
     order = invoices[0].order
-    recipient = order.user.email
+    recipient = order.guest_email or order.user.email
     if not recipient:
         return False
     numbers = ", ".join(invoice.number for invoice in invoices)
@@ -285,6 +286,12 @@ def email_invoices(invoices):
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[recipient],
     )
+    if order.guest_email:
+        from apps.marketplace.guest_checkout import guest_access_token
+
+        session = order.user.guestcheckoutsession
+        origin = (settings.PUBLIC_SITE_URL or "http://localhost:3000").rstrip("/")
+        message.body += f"\nPrivate order access (valid for 30 days): {origin}/guest/orders/{order.id}?access={guest_access_token(session)}\n"
     for invoice in invoices:
         message.attach(
             f"{invoice.number.replace('/', '-')}.pdf",

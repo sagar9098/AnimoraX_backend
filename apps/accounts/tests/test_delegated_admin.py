@@ -37,6 +37,16 @@ def test_delegated_admin_permissions_and_password_change():
         },
         format="json",
     )
+    assert created.status_code == 400, created.data
+    created = full.post(
+        ACCOUNTS,
+        {
+            "email": "delegate@example.test",
+            "password": password,
+            "admin_scopes": ["orders"],
+        },
+        format="json",
+    )
     assert created.status_code == 201, created.data
     assert "password" not in created.data["data"]
     user = User.objects.get(pk=created.data["data"]["id"])

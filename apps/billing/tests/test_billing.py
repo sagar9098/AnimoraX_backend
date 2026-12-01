@@ -84,7 +84,9 @@ def test_checkout_and_order_use_the_destination_tax_rule(
         variant.country_of_origin = "IN"
         variant.hs_code = "610910"
         variant.length = variant.width = variant.height = Decimal("10.00")
-        variant.save(update_fields=("country_of_origin", "hs_code", "length", "width", "height"))
+        variant.save(
+            update_fields=("country_of_origin", "hs_code", "length", "width", "height")
+        )
     category = setup["variants"][0].product.category
     TaxRule.objects.create(
         tax_category=category.tax_category,

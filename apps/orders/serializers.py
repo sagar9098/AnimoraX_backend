@@ -1,6 +1,6 @@
 from django.core.exceptions import ObjectDoesNotExist
-from rest_framework import serializers
 
+from apps.common import api_serializers as serializers
 from apps.shipping.serializers import ShipmentSerializer
 
 from .models import Order, OrderItem, OrderStatusHistory, SellerOrder
@@ -91,6 +91,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "payment_method",
             "payment_id",
             "address_snapshot",
+            "billing_address_snapshot",
             "coupon_snapshot",
             "pricing_snapshot",
             "seller_orders",

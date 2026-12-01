@@ -11,6 +11,7 @@ class MediaAsset(models.Model):
         RETURN_EVIDENCE = "return_evidence", "Return evidence"
         SUPPORT_ATTACHMENT = "support_attachment", "Support attachment"
         SELLER_KYC = "seller_kyc", "Seller KYC"
+        DIGITAL_PRODUCT = "digital_product", "Digital product file"
 
     class Status(models.TextChoices):
         ISSUED = "issued", "Issued"

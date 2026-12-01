@@ -1,0 +1,434 @@
+{
+  "removed": [
+    {
+      "path": "backend\\db.sqlite3",
+      "bytes": 5222400
+    },
+    {
+      "path": "backend\\db.sqlite3.before-demo-seed.bak",
+      "bytes": 2727936
+    },
+    {
+      "path": "backend\\db.sqlite3.before-mysql-20261127-180321.bak",
+      "bytes": 5222400
+    },
+    {
+      "path": "backend\\db.sqlite3.before-mysql-20261127-180357.bak",
+      "bytes": 5222400
+    },
+    {
+      "path": "backend\\db.sqlite3.before-mysql-20261127-180959.bak",
+      "bytes": 5222400
+    },
+    {
+      "path": "backend\\db.sqlite3.before-shipping-20261127-165744.bak",
+      "bytes": 4915200
+    },
+    {
+      "path": "backend\\ops\\migrate_sqlite_to_mysql.py",
+      "bytes": 4083
+    },
+    {
+      "path": "frontend\\tsconfig.tsbuildinfo",
+      "bytes": 329799
+    },
+    {
+      "path": "backend\\.pytest_cache",
+      "bytes": 19722
+    },
+    {
+      "path": "backend\\.ruff_cache",
+      "bytes": 33426
+    },
+    {
+      "path": "backend\\__pycache__",
+      "bytes": 1390
+    },
+    {
+      "path": "backend\\apps\\__pycache__",
+      "bytes": 164
+    },
+    {
+      "path": "backend\\apps\\accounts\\__pycache__",
+      "bytes": 68952
+    },
+    {
+      "path": "backend\\apps\\accounts\\management\\__pycache__",
+      "bytes": 184
+    },
+    {
+      "path": "backend\\apps\\accounts\\management\\commands\\__pycache__",
+      "bytes": 1855
+    },
+    {
+      "path": "backend\\apps\\accounts\\migrations\\__pycache__",
+      "bytes": 22619
+    },
+    {
+      "path": "backend\\apps\\accounts\\otp\\__pycache__",
+      "bytes": 21315
+    },
+    {
+      "path": "backend\\apps\\accounts\\otp\\providers\\__pycache__",
+      "bytes": 14376
+    },
+    {
+      "path": "backend\\apps\\accounts\\otp\\services\\__pycache__",
+      "bytes": 14975
+    },
+    {
+      "path": "backend\\apps\\accounts\\otp\\tests\\__pycache__",
+      "bytes": 146582
+    },
+    {
+      "path": "backend\\apps\\accounts\\services\\__pycache__",
+      "bytes": 7133
+    },
+    {
+      "path": "backend\\apps\\accounts\\tests\\__pycache__",
+      "bytes": 203421
+    },
+    {
+      "path": "backend\\apps\\billing\\__pycache__",
+      "bytes": 57737
+    },
+    {
+      "path": "backend\\apps\\billing\\management\\__pycache__",
+      "bytes": 183
+    },
+    {
+      "path": "backend\\apps\\billing\\management\\commands\\__pycache__",
+      "bytes": 2619
+    },
+    {
+      "path": "backend\\apps\\billing\\migrations\\__pycache__",
+      "bytes": 6324
+    },
+    {
+      "path": "backend\\apps\\billing\\tests\\__pycache__",
+      "bytes": 60690
+    },
+    {
+      "path": "backend\\apps\\carts\\__pycache__",
+      "bytes": 29543
+    },
+    {
+      "path": "backend\\apps\\carts\\migrations\\__pycache__",
+      "bytes": 7523
+    },
+    {
+      "path": "backend\\apps\\carts\\services\\__pycache__",
+      "bytes": 25043
+    },
+    {
+      "path": "backend\\apps\\carts\\tests\\__pycache__",
+      "bytes": 74729
+    },
+    {
+      "path": "backend\\apps\\catalogue\\__pycache__",
+      "bytes": 62469
+    },
+    {
+      "path": "backend\\apps\\catalogue\\migrations\\__pycache__",
+      "bytes": 21444
+    },
+    {
+      "path": "backend\\apps\\catalogue\\services\\__pycache__",
+      "bytes": 11609
+    },
+    {
+      "path": "backend\\apps\\catalogue\\tests\\__pycache__",
+      "bytes": 99464
+    },
+    {
+      "path": "backend\\apps\\checkout\\__pycache__",
+      "bytes": 26486
+    },
+    {
+      "path": "backend\\apps\\checkout\\migrations\\__pycache__",
+      "bytes": 10992
+    },
+    {
+      "path": "backend\\apps\\checkout\\services\\__pycache__",
+      "bytes": 15732
+    },
+    {
+      "path": "backend\\apps\\common\\__pycache__",
+      "bytes": 101404
+    },
+    {
+      "path": "backend\\apps\\common\\management\\__pycache__",
+      "bytes": 182
+    },
+    {
+      "path": "backend\\apps\\common\\management\\commands\\__pycache__",
+      "bytes": 94238
+    },
+    {
+      "path": "backend\\apps\\common\\migrations\\__pycache__",
+      "bytes": 4620
+    },
+    {
+      "path": "backend\\apps\\common\\tests\\__pycache__",
+      "bytes": 172489
+    },
+    {
+      "path": "backend\\apps\\engagement\\__pycache__",
+      "bytes": 86691
+    },
+    {
+      "path": "backend\\apps\\engagement\\management\\__pycache__",
+      "bytes": 186
+    },
+    {
+      "path": "backend\\apps\\engagement\\migrations\\__pycache__",
+      "bytes": 21807
+    },
+    {
+      "path": "backend\\apps\\engagement\\tests\\__pycache__",
+      "bytes": 121230
+    },
+    {
+      "path": "backend\\apps\\finance\\__pycache__",
+      "bytes": 55778
+    },
+    {
+      "path": "backend\\apps\\finance\\migrations\\__pycache__",
+      "bytes": 11483
+    },
+    {
+      "path": "backend\\apps\\finance\\tests\\__pycache__",
+      "bytes": 73723
+    },
+    {
+      "path": "backend\\apps\\installation\\__pycache__",
+      "bytes": 33184
+    },
+    {
+      "path": "backend\\apps\\installation\\management\\__pycache__",
+      "bytes": 188
+    },
+    {
+      "path": "backend\\apps\\installation\\migrations\\__pycache__",
+      "bytes": 2311
+    },
+    {
+      "path": "backend\\apps\\installation\\tests\\__pycache__",
+      "bytes": 43877
+    },
+    {
+      "path": "backend\\apps\\inventory\\__pycache__",
+      "bytes": 41154
+    },
+    {
+      "path": "backend\\apps\\inventory\\management\\__pycache__",
+      "bytes": 185
+    },
+    {
+      "path": "backend\\apps\\inventory\\migrations\\__pycache__",
+      "bytes": 11994
+    },
+    {
+      "path": "backend\\apps\\inventory\\services\\__pycache__",
+      "bytes": 15632
+    },
+    {
+      "path": "backend\\apps\\inventory\\tests\\__pycache__",
+      "bytes": 108824
+    },
+    {
+      "path": "backend\\apps\\licensing\\__pycache__",
+      "bytes": 73221
+    },
+    {
+      "path": "backend\\apps\\licensing\\migrations\\__pycache__",
+      "bytes": 8910
+    },
+    {
+      "path": "backend\\apps\\licensing\\tests\\__pycache__",
+      "bytes": 84662
+    },
+    {
+      "path": "backend\\apps\\marketplace\\__pycache__",
+      "bytes": 571318
+    },
+    {
+      "path": "backend\\apps\\marketplace\\management\\__pycache__",
+      "bytes": 187
+    },
+    {
+      "path": "backend\\apps\\marketplace\\management\\commands\\__pycache__",
+      "bytes": 39903
+    },
+    {
+      "path": "backend\\apps\\marketplace\\migrations\\__pycache__",
+      "bytes": 121120
+    },
+    {
+      "path": "backend\\apps\\marketplace\\tests\\__pycache__",
+      "bytes": 377877
+    },
+    {
+      "path": "backend\\apps\\orders\\__pycache__",
+      "bytes": 29916
+    },
+    {
+      "path": "backend\\apps\\orders\\migrations\\__pycache__",
+      "bytes": 14898
+    },
+    {
+      "path": "backend\\apps\\orders\\services\\__pycache__",
+      "bytes": 24990
+    },
+    {
+      "path": "backend\\apps\\orders\\tests\\__pycache__",
+      "bytes": 143556
+    },
+    {
+      "path": "backend\\apps\\payments\\__pycache__",
+      "bytes": 58769
+    },
+    {
+      "path": "backend\\apps\\payments\\management\\__pycache__",
+      "bytes": 184
+    },
+    {
+      "path": "backend\\apps\\payments\\management\\commands\\__pycache__",
+      "bytes": 2883
+    },
+    {
+      "path": "backend\\apps\\payments\\migrations\\__pycache__",
+      "bytes": 17995
+    },
+    {
+      "path": "backend\\apps\\payments\\providers\\__pycache__",
+      "bytes": 131792
+    },
+    {
+      "path": "backend\\apps\\payments\\services\\__pycache__",
+      "bytes": 38344
+    },
+    {
+      "path": "backend\\apps\\payments\\tests\\__pycache__",
+      "bytes": 320168
+    },
+    {
+      "path": "backend\\apps\\products\\__pycache__",
+      "bytes": 97987
+    },
+    {
+      "path": "backend\\apps\\products\\migrations\\__pycache__",
+      "bytes": 22934
+    },
+    {
+      "path": "backend\\apps\\products\\services\\__pycache__",
+      "bytes": 23797
+    },
+    {
+      "path": "backend\\apps\\products\\tests\\__pycache__",
+      "bytes": 168550
+    },
+    {
+      "path": "backend\\apps\\promotions\\__pycache__",
+      "bytes": 13390
+    },
+    {
+      "path": "backend\\apps\\promotions\\migrations\\__pycache__",
+      "bytes": 14272
+    },
+    {
+      "path": "backend\\apps\\returns\\__pycache__",
+      "bytes": 63251
+    },
+    {
+      "path": "backend\\apps\\returns\\migrations\\__pycache__",
+      "bytes": 13476
+    },
+    {
+      "path": "backend\\apps\\returns\\tests\\__pycache__",
+      "bytes": 66002
+    },
+    {
+      "path": "backend\\apps\\shipping\\__pycache__",
+      "bytes": 98382
+    },
+    {
+      "path": "backend\\apps\\shipping\\management\\__pycache__",
+      "bytes": 184
+    },
+    {
+      "path": "backend\\apps\\shipping\\management\\commands\\__pycache__",
+      "bytes": 7739
+    },
+    {
+      "path": "backend\\apps\\shipping\\migrations\\__pycache__",
+      "bytes": 44511
+    },
+    {
+      "path": "backend\\apps\\shipping\\providers\\__pycache__",
+      "bytes": 28718
+    },
+    {
+      "path": "backend\\apps\\shipping\\services\\__pycache__",
+      "bytes": 76482
+    },
+    {
+      "path": "backend\\apps\\shipping\\tests\\__pycache__",
+      "bytes": 277892
+    },
+    {
+      "path": "backend\\apps\\storefront\\__pycache__",
+      "bytes": 57388
+    },
+    {
+      "path": "backend\\apps\\storefront\\migrations\\__pycache__",
+      "bytes": 17398
+    },
+    {
+      "path": "backend\\apps\\storefront\\tests\\__pycache__",
+      "bytes": 77957
+    },
+    {
+      "path": "backend\\apps\\themes\\__pycache__",
+      "bytes": 96327
+    },
+    {
+      "path": "backend\\apps\\themes\\management\\__pycache__",
+      "bytes": 182
+    },
+    {
+      "path": "backend\\apps\\themes\\management\\commands\\__pycache__",
+      "bytes": 2205
+    },
+    {
+      "path": "backend\\apps\\themes\\migrations\\__pycache__",
+      "bytes": 14626
+    },
+    {
+      "path": "backend\\apps\\themes\\tests\\__pycache__",
+      "bytes": 117726
+    },
+    {
+      "path": "backend\\config\\__pycache__",
+      "bytes": 4834
+    },
+    {
+      "path": "backend\\config\\db\\__pycache__",
+      "bytes": 169
+    },
+    {
+      "path": "backend\\config\\db\\backends\\__pycache__",
+      "bytes": 178
+    },
+    {
+      "path": "backend\\config\\db\\backends\\mysql\\__pycache__",
+      "bytes": 7834
+    },
+    {
+      "path": "backend\\config\\settings\\__pycache__",
+      "bytes": 19437
+    }
+  ],
+  "bytes_removed": 34431020,
+  "preserved": "MySQL data, migrations, source, media, dependencies, MySQL backups, running server files"
+}

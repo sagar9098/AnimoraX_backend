@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.validators import RegexValidator
-from rest_framework import serializers
+
+from apps.common import api_serializers as serializers
 
 from .models import OTPRequest
 
