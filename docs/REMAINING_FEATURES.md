@@ -1,35 +1,58 @@
-# Remaining functionality ? 2026-12-01
+# Remaining functionality - task tracker
 
-## Implemented in the latest update
+Updated: 2026-12-02 (Asia/Calcutta).
 
-- AI conversations: bounded multi-turn context, private saved history/deletion,
-  paginated UI and stable message sequence on MySQL.
-- Digital catalogue: admin/store-scoped creator, publisher, metadata and after-sale
-  file management; seller isolation and scanned-file ownership checks.
-- Customer activity/recommendation page and delivery availability, location and
-  emergency-contact controls.
-- Editorial: public visit counting, inactive-category filtering, per-page crawler
-  controls, private translated drafts and scheduled publication.
-- Newsletter campaigns for confirmed subscribers with unsubscribe links,
-  per-recipient claims and recorded delivery outcomes; no automatic replay of
-  uncertain sends. Email templates have social/policy links and visibility flags.
-- Taxes: customer/seller payer setting, included-tax handling and snapshots.
-- Shipping/free-delivery coupons, seller/platform funding snapshots, per-item
-  refund commission reversal and platform-coupon credit reversal.
-- Optional online checkout currency with locked exchange-rate/base-price snapshot,
-  balanced seller/item totals and currency-scoped payouts/report controls.
-  Alternate checkout requires an enabled two-decimal currency and online payment.
-  Wallet/COD remain in base currency; rewards/delivery fees keep base-currency units.
+Checked tasks mean the described code and interfaces are implemented, with the
+verification recorded below. Live-provider and browser acceptance are separate
+unchecked tasks. This checklist is not a percentage or a full-parity claim.
 
-## Still incomplete ? do not advertise as finished
+## Completed implementation tasks
 
-Paid order changes currently use full-refund-and-repurchase. Editing a captured
-order with only an additional gateway charge or a partial difference refund is
-not implemented. This needs payment/invoice/refund reconciliation beyond the
-existing one-payment-per-order model.
+- [x] Multi-turn AI context, owned conversation history/deletion, paginated UI and
+  stable MySQL message ordering.
+- [x] Digital creators, publishers, metadata and after-sale files: admin/store
+  controls, seller isolation and scanned-file ownership checks.
+- [x] Customer search history/removal and personal recommendation screen.
+- [x] Delivery availability, location updates and emergency-contact controls.
+- [x] Editorial visits, inactive-category filtering and page crawler controls.
+- [x] Private translated drafts and scheduled publication.
+- [x] Confirmed-subscriber newsletter campaigns, unsubscribe links, recipient
+  claims and delivery logs; uncertain sends are not automatically replayed.
+- [x] Email social/policy links and visibility controls.
+- [x] Tax-payer configuration, included-tax handling and order snapshots.
+- [x] Shipping/free-delivery coupons and seller/platform funding snapshots.
+- [x] Per-item refund commission and platform-coupon credit reversal.
+- [x] Opt-in online checkout currency, locked exchange rate, balanced item/seller
+  totals and currency-scoped payout/report controls. Alternate checkout supports
+  enabled two-decimal currencies with online payment; wallet/COD stay in base
+  currency. Rewards and delivery fees retain their base-currency units.
+- [x] Captured-order full-refund/replacement workflow with explicit buyer consent,
+  admin review, stock restoration and separate replacement payment.
+- [x] Refund key matching and uncertain-outcome reservation/recovery safeguards.
+- [x] MySQL migrations for the implemented features applied locally.
 
-Auction and a full tenant-domain Builder are also absent. Their complete module
-source was not supplied in the reference archive. Mobile apps remain excluded.
+## Pending implementation tasks
+
+- [ ] In-place editing of a captured order while preserving its payment,
+  inventory, tax, seller-ledger and invoice history.
+- [ ] Collect only an increased order amount through a verified payment flow.
+- [ ] Refund only a reduced order amount and reconcile the edited order.
+- [ ] Connect buyer/admin difference-settlement interfaces and verify retry,
+  duplicate callback, failure recovery and refund-after-edit scenarios.
+
+## Optional modules still absent
+
+- [ ] Auction bidding, entry fees, winners and settlements.
+- [ ] Full tenant-domain website Builder.
+
+The supplied reference archive lacks complete source for these two modules.
+Mobile applications remain excluded from this work.
+
+## Pending acceptance tasks
+
+- [ ] Live merchant payments/refunds and carrier rate/label acceptance.
+- [ ] Live outbound email, AI and ERP acceptance with configured accounts.
+- [ ] Complete browser acceptance of the new customer, seller and admin journeys.
 
 ## Verification and operations
 
