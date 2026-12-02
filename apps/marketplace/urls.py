@@ -2,9 +2,10 @@ from django.urls import path, re_path
 from rest_framework.routers import DefaultRouter
 
 from . import api
-from .ai import SellerAIView, ShoppingAIView
+from .ai import BlogAIView, SellerAIView, SellerImageAnalysisView, ShoppingAIView
 from .ai_history import AIConversationViewSet, AIUsageAdminViewSet
 from .ai_images import AIImageJobViewSet
+from .ai_sections import ProductSectionView
 from .bulk import CatalogueExportView, CatalogueImportView
 from .catalogue_admin import AdminImageViewSet, AdminProductViewSet, AdminVariantViewSet
 from .commerce_policies import (
@@ -76,7 +77,7 @@ from .site_operations import (
 )
 from .social import GoogleCallbackView, GoogleStartView
 from .social_providers import SocialCallbackView, SocialStartView
-from .tax_policies import NamedTaxViewSet
+from .tax_policies import NamedTaxViewSet, ProductTaxView
 
 router = DefaultRouter()
 router.register(
@@ -385,6 +386,12 @@ urlpatterns = [
         "marketplace/guest/digital/<uuid:item_id>/download/",
         GuestDigitalView.as_view(operation="download"),
     ),
+    path(
+        "admin/marketplace/products/<uuid:product_id>/taxes/", ProductTaxView.as_view()
+    ),
+    path(
+        "seller/marketplace/products/<uuid:product_id>/taxes/", ProductTaxView.as_view()
+    ),
     path("marketplace/orders/<uuid:order_id>/revisions/", OrderRevisionView.as_view()),
     path(
         "marketplace/personal-recommendations/", PersonalRecommendationsView.as_view()
@@ -469,6 +476,28 @@ urlpatterns = [
     ),
     path("marketplace/ai/shopping/", ShoppingAIView.as_view(), name="shopping-ai"),
     path("seller/marketplace/ai/", SellerAIView.as_view(), name="seller-ai"),
+    path(
+        "seller/marketplace/ai/image-analysis/",
+        SellerImageAnalysisView.as_view(),
+        name="seller-image-analysis",
+    ),
+    path("admin/marketplace/ai/blog/", BlogAIView.as_view(), name="blog-ai"),
+    path(
+        "seller/marketplace/products/<uuid:product_id>/ai-sections/",
+        ProductSectionView.as_view(),
+    ),
+    path(
+        "seller/marketplace/products/<uuid:product_id>/ai-sections/apply/",
+        ProductSectionView.as_view(operation="apply"),
+    ),
+    path(
+        "admin/marketplace/products/<uuid:product_id>/ai-sections/",
+        ProductSectionView.as_view(),
+    ),
+    path(
+        "admin/marketplace/products/<uuid:product_id>/ai-sections/apply/",
+        ProductSectionView.as_view(operation="apply"),
+    ),
     path(
         "marketplace/social/google/start/",
         GoogleStartView.as_view(),

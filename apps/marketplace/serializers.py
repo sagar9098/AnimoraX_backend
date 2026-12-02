@@ -18,6 +18,33 @@ class BusinessSettingsSerializer(serializers.ModelSerializer):
         read_only_fields = ("updated_at",)
 
     def validate(self, attrs):
+        tax_mode = attrs.get(
+            "tax_calculation_mode",
+            getattr(self.instance, "tax_calculation_mode", "category"),
+        )
+        tax_category = attrs.get(
+            "order_tax_category", getattr(self.instance, "order_tax_category", None)
+        )
+        if tax_mode == "order" and (not tax_category or not tax_category.is_active):
+            raise serializers.ValidationError(
+                {
+                    "order_tax_category": "Choose an active tax category for order-wide taxation."
+                }
+            )
+        if (
+            tax_mode == "product"
+            and getattr(self.instance, "tax_calculation_mode", "category") != "product"
+        ):
+            if (
+                Product.objects.filter(status="approved")
+                .exclude(taxes__is_active=True)
+                .exists()
+            ):
+                raise serializers.ValidationError(
+                    {
+                        "tax_calculation_mode": "Assign active taxes to all approved products before enabling product-wise taxation."
+                    }
+                )
         if (
             attrs.get(
                 "referral_customer_discount_type",

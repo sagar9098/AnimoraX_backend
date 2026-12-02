@@ -18,6 +18,28 @@ class Record(models.Model):
 
 
 class BusinessSettings(models.Model):
+    reports_enabled = models.BooleanField(default=True)
+    report_exports_enabled = models.BooleanField(default=True)
+    report_row_limit = models.PositiveIntegerField(
+        default=5000, validators=[MinValueValidator(100), MaxValueValidator(50000)]
+    )
+    bulk_catalogue_enabled = models.BooleanField(default=True)
+    tax_calculation_mode = models.CharField(
+        max_length=12,
+        choices=(
+            ("category", "Category taxes"),
+            ("product", "Product taxes"),
+            ("order", "Order-wide taxes"),
+        ),
+        default="category",
+    )
+    order_tax_category = models.ForeignKey(
+        "catalogue.TaxCategory",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="order_tax_policies",
+    )
     clearance_enabled = models.BooleanField(default=False)
     delivery_staff_enabled = models.BooleanField(default=False)
     delivery_fee_per_order = models.DecimalField(
@@ -480,6 +502,18 @@ class BroadcastDelivery(Record):
 
 
 class IntegrationSettings(models.Model):
+    ai_sections_enabled = models.BooleanField(default=False)
+    ai_section_daily_limit = models.PositiveIntegerField(
+        default=50, validators=[MinValueValidator(1), MaxValueValidator(10000)]
+    )
+    ai_blog_enabled = models.BooleanField(default=False)
+    ai_vision_enabled = models.BooleanField(default=False)
+    ai_blog_daily_limit = models.PositiveIntegerField(
+        default=50, validators=[MinValueValidator(1), MaxValueValidator(10000)]
+    )
+    ai_vision_daily_limit = models.PositiveIntegerField(
+        default=20, validators=[MinValueValidator(1), MaxValueValidator(1000)]
+    )
     ai_images_enabled = models.BooleanField(default=False)
     ai_image_model = models.CharField(max_length=120, default="gpt-image-1.5")
     ai_seller_daily_limit = models.PositiveIntegerField(

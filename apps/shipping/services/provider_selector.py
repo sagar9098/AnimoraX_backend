@@ -255,7 +255,7 @@ def select_shipping_quote(
                 continue
             try:
                 adapter = adapter_registry.get(provider.adapter_code)
-                if not adapter.check_health(provider):
+                if adapter.check_health(provider) is False:
                     provider.health_status = ShippingProvider.Health.DOWN
                     provider.last_health_checked_at = timezone.now()
                     provider.last_health_error_code = "health_check_failed"
@@ -277,6 +277,7 @@ def select_shipping_quote(
                         error_code="health_check_failed",
                     )
                     continue
+                result = adapter.get_rate(provider, request)
                 provider.health_status = ShippingProvider.Health.HEALTHY
                 provider.last_health_checked_at = timezone.now()
                 provider.last_health_error_code = ""
@@ -288,7 +289,6 @@ def select_shipping_quote(
                         "updated_at",
                     )
                 )
-                result = adapter.get_rate(provider, request)
             except Exception as error:
                 error_code = getattr(error, "code", "provider_error")
                 _attempt(

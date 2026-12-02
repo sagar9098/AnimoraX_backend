@@ -84,9 +84,9 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
     def check_health(self, provider):
         endpoint = provider.configuration.get("health_endpoint")
         if not endpoint:
-            return True
+            return None
         response = self._call(provider, "health_endpoint", {})
-        return bool(response.get("healthy", True))
+        return isinstance(response, dict) and response.get("healthy") is True
 
     def get_rate(self, provider, request):
         from apps.shipping.services.packages import warehouse_address

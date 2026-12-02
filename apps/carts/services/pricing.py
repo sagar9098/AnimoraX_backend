@@ -146,7 +146,7 @@ def calculate_cart_total(cart, destination=None):
             "variant__product__category__tax_category",
             "variant__product__seller",
         )
-        .prefetch_related("variant__product")
+        .prefetch_related("variant__product__taxes")
         .order_by("created_at", "pk")
     )
     promotions = list(active_promotions())
@@ -155,7 +155,8 @@ def calculate_cart_total(cart, destination=None):
     item_discount_total = Decimal("0.00")
     from apps.marketplace.policies import business_settings
 
-    wholesale_enabled = business_settings().wholesale_enabled
+    business = business_settings()
+    wholesale_enabled = business.wholesale_enabled
     for item in items:
         unit_price = money(item.variant.selling_price)
         from apps.marketplace.models import WholesalePrice
@@ -235,10 +236,13 @@ def calculate_cart_total(cart, destination=None):
                 allocated_coupon += coupon_share
         else:
             coupon_share = Decimal("0.00")
-        tax_category = line["item"].variant.product.category.tax_category
-        from apps.marketplace.tax_policies import price_tax_line, tax_components
+        from apps.marketplace.tax_policies import price_tax_line, product_tax_components
 
-        price_tax_line(line, coupon_share, tax_components(tax_category, resolver))
+        price_tax_line(
+            line,
+            coupon_share,
+            product_tax_components(line["item"].variant.product, resolver, business),
+        )
         tax_total += line["tax"]
 
     tax_total = money(tax_total)

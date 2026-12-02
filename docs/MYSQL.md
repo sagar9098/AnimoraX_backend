@@ -1,61 +1,32 @@
-# MySQL deployment and local migration
+# MySQL setup and backup
 
-AnimoraX maps `DB_ENGINE=django.db.backends.mysql` to its MySQL backend in
-`config.db.backends.mysql`. Use MySQL 8.0.16 or newer with InnoDB. MariaDB is
-not supported by this adapter. Install the backend requirements, including
-`mysqlclient`, then provide DB_NAME, DB_USER, DB_PASSWORD, DB_HOST and DB_PORT
-only in the backend environment. Frontend configuration is unchanged.
+AnimoraX supports MySQL 8.0.16+ with InnoDB. MariaDB and other database engines
+are not supported. Set DB_ENGINE=django.db.backends.mysql and configure DB_NAME,
+DB_USER, DB_PASSWORD, DB_HOST and DB_PORT in the backend environment only.
+Create the database with utf8mb4 and utf8mb4_0900_as_cs collation, then run
+`python manage.py migrate`. Existing migration files remain the schema source.
 
-Create the database with `CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs`.
-The adapter enables strict SQL mode and read-committed isolation. Conditional
-unique constraints are implemented as unique functional CASE indexes, preserving
-the application's default-provider, active-cart and other uniqueness rules.
-The UUID-based variant combination key uses ASCII on MySQL so its full value
-fits the InnoDB index limit without truncating the key.
+## Native backup and guarded restore
 
-For a new installation, run `python manage.py migrate`. Django uses the same
-committed migration files for MySQL and the other supported engines. Run
-`python manage.py makemigrations --check --dry-run` to check model drift and
-`python manage.py migrate --check` to confirm that MySQL has applied every
-migration.
+Install the MySQL 8 client tools and put `mysqldump` and `mysql` on PATH, or set
+MYSQLDUMP_BINARY and MYSQL_BINARY to their executable paths. The backend database
+user needs dump privileges for tables, routines, triggers and events. Avoid schema
+changes while the single-transaction dump runs.
 
-For the local existing
-SQLite installation, `ops/migrate_sqlite_to_mysql.py` was used against the new
-`animorax` database. It backs up SQLite, imports primary keys, relationships,
-password hashes and binary labels, and compares normalized serialized objects
-for all models. MySQL migration history is retained from fresh migrations.
-The script refuses to overwrite application data in a nonempty target.
-`--verify-only` compares source and target without importing again.
-
-Stop application writes before importing. Preserve the original SQLite file and
-the generated `.bak` files for rollback. To roll back locally, stop the backend,
-restore its previous SQLite DB_ENGINE/DB_NAME configuration and restart it;
-new MySQL writes after migration are not copied back automatically.
-
-Local migration used the credentials explicitly supplied by the owner. For
-production installations, configure a dedicated MySQL user in the backend
-environment. Do not publish the local `.env` or database backups.
-
-The existing database backup/restore management commands support SQLite and
-PostgreSQL, not MySQL. For MySQL use the server's normal logical backup tools;
-do not assume those management commands cover this new engine.
-
-## Test API compatibility on MySQL
-
-Run the Django suite with the settings from `.env`. Django creates a separate
-test schema and removes it at the end. Use a local MySQL account that can create
-and drop the test schema. This PowerShell example gives each run a unique name:
-
-```powershell
-$previousDbName = $env:DB_NAME
-$env:DB_NAME = 'animorax_qa_' + [guid]::NewGuid().ToString('N').Substring(0, 10)
-try {
-    python -m pytest -q
-} finally {
-    $env:DB_NAME = $previousDbName
-}
+```
+python manage.py backup_database --output private_media/backups/store.sql
+python manage.py verify_database_backup --backup private_media/backups/store.sql
+python manage.py restore_database --backup private_media/backups/store.sql --target animorax_restore --confirm RESTORE
 ```
 
-Set `DB_ENGINE=django.db.backends.mysql` in `.env` first. To check the running
-server, send `GET /api/v1/health/ready/` and confirm the database status is
-`ok`. The [Postman guide](POSTMAN.md) covers authenticated checks.
+Existing backup files are never overwritten. Credentials are passed through a
+temporary private client option file and removed afterwards. Verification checks
+the manifest, byte count, SHA-256 and completed native-dump markers; it does not
+perform a restore drill or prove application correctness.
+
+Create the restore target first and grant the configured database user access.
+Restore only accepts a separate empty MySQL database on the configured server;
+it refuses the current live database and system databases. After reviewing a
+restored database, change backend DB_NAME deliberately to use it. A failed SQL
+import can leave a partially populated target; choose a new empty target before
+retrying. Never publish SQL backups, credential files or the backend environment.

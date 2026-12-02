@@ -11,3 +11,6 @@ paytmchecksum==1.7.0
 pycryptodome>=3.23,<4
 fpdf2>=2.8,<3
 Pillow>=10.1,<13
+
+openpyxl>=3.1.5,<4
+defusedxml>=0.7.1,<1

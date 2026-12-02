@@ -54,7 +54,13 @@ def account_ai_usage(request, section):
         config, _ = IntegrationSettings.objects.get_or_create(pk=1)
         config = IntegrationSettings.objects.select_for_update().get(pk=config.pk)
         limit = (
-            config.ai_seller_daily_limit
+            config.ai_section_daily_limit
+            if section.startswith("product_ai_")
+            else config.ai_vision_daily_limit
+            if section in {"product_vision", "blog_vision"}
+            else config.ai_blog_daily_limit
+            if section.startswith("blog_")
+            else config.ai_seller_daily_limit
             if section == "product_copy"
             else config.ai_image_daily_limit
             if section == "product_image"

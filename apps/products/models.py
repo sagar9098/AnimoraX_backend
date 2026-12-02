@@ -26,6 +26,10 @@ class TimeStampedModel(models.Model):
 
 
 class Product(TimeStampedModel):
+    taxes = models.ManyToManyField(
+        "marketplace.NamedTax", blank=True, related_name="assigned_products"
+    )
+
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         PENDING = "pending", "Pending review"

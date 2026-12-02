@@ -27,7 +27,7 @@ Production-ready Django REST API for the AnimoraX multi-vendor marketplace.
 | Python | 3.12+ |
 | Django | 5.2.x |
 | Django REST Framework | 3.16.x |
-| PostgreSQL | 16+ recommended; PostgreSQL 17 used by Compose |
+| MySQL | 8.0.16+; MySQL 8.4 used by Compose |
 | Redis | 7+ |
 | Gunicorn | 23.x |
 | API/product release | 1.1.0 |
@@ -45,7 +45,7 @@ config/urls.py         API, schema, Swagger, and Django Admin routes
 loadtests/             Locust workload
 ops/                   Predeploy, backup, and restore scripts
 requirements/          Python dependency sets
-compose.staging.yml    PostgreSQL/Redis/API staging stack
+compose.staging.yml    MySQL/Redis/API staging stack
 Dockerfile             Non-root production API image
 manage.py              Django command entrypoint
 ```
@@ -127,7 +127,7 @@ The complete, commented reference is `.env.example`. Important groups are:
 | Group | Variables |
 | --- | --- |
 | Django | `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS` |
-| PostgreSQL | `DB_ENGINE`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_SSLMODE` |
+| MySQL | `DB_ENGINE`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` |
 | Cache | `REDIS_URL`, `CACHE_KEY_PREFIX`, `CACHE_DEFAULT_TIMEOUT` |
 | Private media | `MEDIA_STORAGE_*`, `MEDIA_SCANNER_*`, `MAX_UPLOAD_SIZE` |
 | Licensing | `LICENSE_SERVER_ROLE`, Ed25519 keys, Envato author settings |
@@ -143,7 +143,7 @@ secret manager in production.
 ## Docker
 
 Docker Engine with Compose v2 is required. The included staging topology runs
-PostgreSQL 17, Redis 7, and the non-root Gunicorn API image.
+MySQL 8.4, Redis 7, and the non-root Gunicorn API image.
 
 Create a private `.env` containing at minimum:
 
@@ -179,7 +179,7 @@ curl http://127.0.0.1:8000/api/v1/health/
 ```
 
 The Compose port is intended to sit behind an HTTPS reverse proxy. Do not expose
-PostgreSQL or Redis publicly. Docker was unavailable on the release workstation,
+MySQL or Redis publicly. Docker was unavailable on the release workstation,
 so image execution must be confirmed in CI or on the deployment host.
 
 ## Verification
@@ -221,7 +221,7 @@ python manage.py cleanup_media_assets
 - Run `process_notifications` frequently enough for the required delivery SLA.
 - Run `cleanup_media_assets` daily.
 - Use `ops/predeploy.ps1` as the release gate.
-- Use `ops/backup.ps1` and `ops/restore.ps1` for PostgreSQL backup/restore drills.
+- Use `ops/backup.ps1` and `ops/restore.ps1` for MySQL backup/restore; see docs/MYSQL.md for client tools and empty-target requirements.
 - Retain request-ID-correlated logs and alert on readiness, HTTP 5xx, payment,
   shipping, scanner, and notification failures.
 - Take and verify a backup before migrations or upgrades.

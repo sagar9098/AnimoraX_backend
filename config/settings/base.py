@@ -145,7 +145,12 @@ CACHES = {
         {
             "BACKEND": "django_redis.cache.RedisCache",
             "LOCATION": REDIS_URL,
-            "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient", "SOCKET_CONNECT_TIMEOUT": 2, "SOCKET_TIMEOUT": 3, "IGNORE_EXCEPTIONS": False},
+            "OPTIONS": {
+                "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": 2,
+                "SOCKET_TIMEOUT": 3,
+                "IGNORE_EXCEPTIONS": False,
+            },
             "KEY_PREFIX": os.getenv("CACHE_KEY_PREFIX", "animorax"),
             "TIMEOUT": int(os.getenv("CACHE_DEFAULT_TIMEOUT", "300")),
         }
@@ -192,7 +197,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "accounts.User"
 
 REST_FRAMEWORK = {
-    "DEFAULT_PARSER_CLASSES": ["apps.common.parsers.StrictJSONParser", "rest_framework.parsers.FormParser", "rest_framework.parsers.MultiPartParser"],
+    "DEFAULT_PARSER_CLASSES": [
+        "apps.common.parsers.StrictJSONParser",
+        "rest_framework.parsers.FormParser",
+        "rest_framework.parsers.MultiPartParser",
+    ],
     "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "apps.accounts.authentication.ScopedJWTAuthentication",
@@ -389,6 +398,7 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "API for the AnimoraX multi-vendor marketplace.",
     "VERSION": "1.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_PERMISSIONS": ["apps.accounts.permissions.IsUnrestrictedAdmin"],
     "ENUM_NAME_OVERRIDES": {
         "ProductStatusEnum": "apps.products.models.PRODUCT_STATUS_CHOICES",
         "OrderStatusEnum": "apps.orders.models.ORDER_STATUS_CHOICES",

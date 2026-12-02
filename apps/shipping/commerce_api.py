@@ -21,6 +21,7 @@ from .models import (
     ShippingRate,
     ShippingZone,
 )
+from .providers.base import ShippingProviderError
 from .providers.registry import registry
 from .serializers import ValidatedShippingModelSerializer
 from .services.accounts import bind_account
@@ -140,8 +141,21 @@ class ShippingAccountViewSet(StoreShippingViewSet):
                 raise ValueError("Missing server credential")
             provider = bind_account(account.provider, account.seller_id, account)
             adapter = registry.get(provider.adapter_code)
-            if not adapter.check_health(provider):
+            healthy = adapter.check_health(provider)
+            if healthy is None:
+                raise ShippingProviderError("health_probe_not_configured")
+            if not healthy:
                 raise serializers.ValidationError({"shipping": "Connection failed."})
+        except ShippingProviderError as error:
+            if error.code == "health_probe_not_configured":
+                raise serializers.ValidationError(
+                    {
+                        "shipping": "Connection not verified. Configure an authenticated health endpoint first."
+                    }
+                ) from error
+            raise serializers.ValidationError(
+                {"shipping": "The store carrier connection could not be verified."}
+            ) from error
         except Exception as error:
             raise serializers.ValidationError(
                 {"shipping": "The store carrier connection could not be verified."}

@@ -182,12 +182,18 @@ class ShippingProviderViewSet(AdminShippingModelViewSet):
         healthy = False
         try:
             healthy = registry.get(provider.adapter_code).check_health(provider)
-            if not healthy:
+            if healthy is None:
+                error_code = "health_probe_not_configured"
+            elif not healthy:
                 error_code = "health_check_failed"
         except Exception as error:
             error_code = getattr(error, "code", "provider_error")
         provider.health_status = (
-            ShippingProvider.Health.HEALTHY if healthy else ShippingProvider.Health.DOWN
+            ShippingProvider.Health.UNKNOWN
+            if healthy is None
+            else ShippingProvider.Health.HEALTHY
+            if healthy
+            else ShippingProvider.Health.DOWN
         )
         provider.last_health_checked_at = timezone.now()
         provider.last_health_error_code = error_code

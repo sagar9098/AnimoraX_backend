@@ -47,6 +47,13 @@ def editable_by_seller(product, seller):
 
 def _missing_submission_requirements(product):
     missing = []
+    from apps.marketplace.policies import business_settings
+
+    if (
+        business_settings().tax_calculation_mode == "product"
+        and not product.taxes.filter(is_active=True).exists()
+    ):
+        missing.append("Select active product taxes before submitting for review.")
     if not product.category.is_active:
         missing.append("The selected category is inactive.")
     if not product.base_unit.is_active:

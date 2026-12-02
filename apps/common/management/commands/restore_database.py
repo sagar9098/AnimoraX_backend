@@ -1,16 +1,20 @@
-import json
 import os
-import sqlite3
-import subprocess
 from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from .verify_database_backup import Command as VerifyCommand
+from apps.common.mysql_backup import (
+    client_options,
+    run_client,
+    validate_restore_target,
+    verify_mysql_backup,
+)
+
+from .backup_database import sha256_file
 
 
 class Command(BaseCommand):
-    help = "Restore a verified backup to an explicitly named target."
+    help = "Restore a verified MySQL dump into a separate existing empty database."
 
     def add_arguments(self, parser):
         parser.add_argument("--backup", required=True)
@@ -21,43 +25,15 @@ class Command(BaseCommand):
         if options["confirm"] != "RESTORE":
             raise CommandError("Pass --confirm RESTORE to authorize restoration.")
         backup = Path(options["backup"]).resolve()
-        VerifyCommand().handle(backup=str(backup))
-        manifest = json.loads(
-            backup.with_suffix(backup.suffix + ".json").read_text(encoding="utf-8")
-        )
-        engine = manifest["engine"]
-        if engine == "django.db.backends.sqlite3":
-            target = Path(options["target"]).resolve()
-            if target.exists():
-                raise CommandError("The SQLite restore target must not already exist.")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with (
-                sqlite3.connect(f"file:{backup}?mode=ro", uri=True) as source,
-                sqlite3.connect(target) as destination,
-            ):
-                source.backup(destination)
-        elif engine == "django.db.backends.postgresql":
-            environment = os.environ.copy()
-            try:
-                subprocess.run(
-                    [
-                        "pg_restore",
-                        "--exit-on-error",
-                        "--no-owner",
-                        "--no-privileges",
-                        "--dbname",
-                        options["target"],
-                        str(backup),
-                    ],
-                    check=True,
-                    env=environment,
-                )
-            except (OSError, subprocess.CalledProcessError) as error:
-                raise CommandError("pg_restore failed.") from error
-        else:
-            raise CommandError("Unsupported backup engine.")
-        self.stdout.write(
-            self.style.SUCCESS(
-                f"Backup restored to explicit target: {options['target']}"
+        verify_mysql_backup(backup, sha256_file)
+        config = validate_restore_target(options["target"])
+        with client_options(config) as defaults, backup.open("rb") as source:
+            run_client(
+                os.getenv("MYSQL_BINARY", "mysql"),
+                defaults,
+                ["--binary-mode", "--default-character-set=utf8mb4", options["target"]],
+                source=source,
             )
+        self.stdout.write(
+            self.style.SUCCESS(f"Backup restored to: {options['target']}")
         )
