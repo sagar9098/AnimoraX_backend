@@ -1,6 +1,7 @@
 """Standalone order-difference gateway receipts; never credits a wallet."""
 
 from copy import copy
+from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from urllib.parse import urlsplit, urlunsplit
@@ -58,8 +59,20 @@ def approve_gateway_change(row, actor, note):
     row.reviewed_by = actor
     row.note = note
     row.status = "awaiting_payment"
+    from .policies import business_settings
+
+    row.payment_deadline = timezone.now() + timedelta(
+        minutes=business_settings().extra_payment_timeout_minutes
+    )
     row.save(
-        update_fields=("stock_holds", "reviewed_by", "note", "status", "updated_at")
+        update_fields=(
+            "stock_holds",
+            "reviewed_by",
+            "note",
+            "status",
+            "payment_deadline",
+            "updated_at",
+        )
     )
     return row
 
@@ -76,6 +89,10 @@ def start_charge(row_id, user, provider):
             .select_related("order")
             .get(pk=row_id, order__user=user)
         )
+        if row.payment_deadline and row.payment_deadline <= timezone.now():
+            raise ValidationError(
+                "This extra-payment deadline expired. Await recovery before editing again."
+            )
         if (
             row.status != "awaiting_payment"
             or row.proposed.get("extra_payment_method") != "gateway"
@@ -129,7 +146,7 @@ def start_charge(row_id, user, provider):
             raise PaymentProviderError("invalid_extra_payment")
         with transaction.atomic():
             locked = OrderExtraCharge.objects.select_for_update().get(pk=charge.pk)
-            if locked.status != "captured":
+            if locked.status in {"initializing", "unknown"}:
                 locked.status = "created"
             locked.provider_order_id = result.provider_order_id
             locked.checkout_url = result.checkout_url
@@ -143,9 +160,9 @@ def start_charge(row_id, user, provider):
             )
         return locked
     except Exception as error:
-        OrderExtraCharge.objects.filter(pk=charge.pk).exclude(status="captured").update(
-            status="unknown"
-        )
+        OrderExtraCharge.objects.filter(pk=charge.pk).exclude(
+            status__in=("captured", "expired")
+        ).update(status="unknown")
         raise ValidationError(
             "The extra-payment outcome needs provider review; "
             "do not start another charge."
@@ -156,8 +173,15 @@ def start_charge(row_id, user, provider):
 def capture_charge(
     *, charge_id, amount, currency, provider_payment_id, provider_order_id
 ):
+    from apps.orders.models import Order
+    from apps.payments.models import Payment
+
     from .order_reductions import finalize_reduction
 
+    initial = OrderExtraCharge.objects.select_related("change").get(pk=charge_id)
+    Payment.objects.select_for_update().get(order_id=initial.change.order_id)
+    Order.objects.select_for_update().get(pk=initial.change.order_id)
+    OrderReduction.objects.select_for_update().get(pk=initial.change_id)
     charge = (
         OrderExtraCharge.objects.select_for_update()
         .select_related("change__order")
@@ -178,7 +202,7 @@ def capture_charge(
                 "This difference was already captured with another reference."
             )
         return charge
-    if charge.status not in ("created", "unknown"):
+    if charge.status not in ("created", "unknown", "expired", "initializing"):
         raise ValidationError("The extra payment is not ready for capture.")
     charge.status = "captured"
     charge.captured_at = timezone.now()
@@ -186,6 +210,22 @@ def capture_charge(
     charge.save(
         update_fields=("status", "provider_payment_id", "captured_at", "updated_at")
     )
+    from .order_recovery import expire_change, refund_expired_charge
+
+    row = OrderReduction.objects.select_for_update().get(pk=charge.change_id)
+    late = row.stock_released_at is not None or row.status in {"expired", "rejected"}
+    if not late and row.payment_deadline and row.payment_deadline <= timezone.now():
+        # The captured row is temporarily marked unknown so expiry can release its holds.
+        charge.status = "unknown"
+        charge.save(update_fields=("status", "updated_at"))
+        expire_change(row.pk)
+        charge.status = "captured"
+        charge.save(update_fields=("status", "updated_at"))
+        row.refresh_from_db()
+        late = bool(row.stock_released_at)
+    if late:
+        transaction.on_commit(lambda: refund_expired_charge(charge.pk), robust=True)
+        return charge
     # Preserve the verified receipt even if applying an invoice/stock change fails.
     try:
         with transaction.atomic():

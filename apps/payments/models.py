@@ -271,6 +271,14 @@ class PaymentTransaction(models.Model):
 
 
 class Refund(models.Model):
+    recovery_extra_charge = models.OneToOneField(
+        "marketplace.OrderExtraCharge",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="recovery_refund",
+    )
+
     supplemental_amount = models.DecimalField(
         max_digits=14, decimal_places=2, default=0, validators=[MinValueValidator(0)]
     )

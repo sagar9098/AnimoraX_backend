@@ -1,0 +1,2 @@
+# Install with crontab after applying migrations. Use cron OR the supervised worker.
+* * * * * cd /opt/animorax/backend && .venv/bin/python manage.py recover_pending_orders --limit 100 >> /var/log/animorax-order-recovery.log 2>&1

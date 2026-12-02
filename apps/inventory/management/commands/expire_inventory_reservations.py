@@ -12,11 +12,17 @@ class Command(BaseCommand):
     help = "Release stock held by active inventory reservations past expiry."
 
     def handle(self, *args, **options):
+        from apps.marketplace.order_recovery import recover_orders
+
+        recover_orders()
+
         reservation_ids = list(
             InventoryReservation.objects.filter(
                 status=InventoryReservation.Status.ACTIVE,
                 expires_at__lte=timezone.now(),
-            ).values_list("id", flat=True)
+            )
+            .filter(order_item__isnull=True)
+            .values_list("id", flat=True)
         )
         expired_count = 0
         for reservation_id in reservation_ids:

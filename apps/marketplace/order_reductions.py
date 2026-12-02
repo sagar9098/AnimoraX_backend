@@ -95,7 +95,9 @@ def request_reduction(
     ):
         raise ValidationError("Reduce quantities only before fulfilment starts.")
     if (
-        order.reductions.exclude(status__in=("completed", "rejected")).exists()
+        order.reductions.exclude(
+            status__in=("completed", "rejected", "expired")
+        ).exists()
         or PaidOrderRevision.objects.filter(original_order=order).exists()
     ):
         raise ValidationError("Resolve the existing revision first.")
@@ -334,6 +336,9 @@ def finalize_reduction(row_id, actor):
     from apps.billing.models import Invoice
     from apps.billing.services import _next_number, build_invoice_data
 
+    order_id = OrderReduction.objects.values_list("order_id", flat=True).get(pk=row_id)
+    Payment.objects.select_for_update().filter(order_id=order_id).first()
+    Order.objects.select_for_update().get(pk=order_id)
     row = (
         OrderReduction.objects.select_for_update()
         .select_related("refund")
@@ -341,6 +346,16 @@ def finalize_reduction(row_id, actor):
     )
     if row.status == "completed":
         return row
+    if row.status in {"rejected", "expired"}:
+        raise ValidationError("This order change is closed.")
+    if row.proposed.get("full_edit"):
+        if row.refund_amount > 0 and (
+            not row.refund_id or row.refund.status != "processed"
+        ):
+            raise ValidationError("Wait for the provider-confirmed order-edit refund.")
+        from .staff_order_edits import apply_staff_edit
+
+        return apply_staff_edit(row, actor)
     if row.refund_amount > 0 and (
         not row.refund_id or row.refund.status != "processed"
     ):
@@ -573,6 +588,17 @@ class OriginalInvoiceMixin:
             ),
             None,
         )
+        if snapshot is not None and row.proposed.get("full_edit"):
+            from apps.accounts.permissions import IsAdmin
+
+            if (
+                not IsAdmin().has_permission(request, self)
+                and row.order.user_id != request.user.pk
+            ):
+                if str(snapshot.get("seller_order")) != row.proposed.get(
+                    "seller_order"
+                ):
+                    snapshot = None
         if snapshot is None:
             from rest_framework.exceptions import NotFound
 

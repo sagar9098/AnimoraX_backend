@@ -245,6 +245,9 @@ class PaidOrderRevision(Record):
 
 
 class OrderReduction(Record):
+    payment_deadline = models.DateTimeField(null=True, blank=True)
+    stock_released_at = models.DateTimeField(null=True, blank=True)
+
     stock_holds = models.JSONField(default=list, blank=True)
     wallet_entry = models.OneToOneField(
         "marketplace.WalletEntry", on_delete=models.PROTECT, null=True, blank=True
@@ -271,6 +274,7 @@ class OrderReduction(Record):
             ("requested", "Requested"),
             ("refunding", "Refund in progress"),
             ("awaiting_payment", "Awaiting additional gateway payment"),
+            ("expired", "Payment deadline expired"),
             ("refund_pending", "Awaiting provider"),
             ("manual_review", "Provider review required"),
             ("completed", "Completed"),
@@ -323,6 +327,7 @@ class OrderExtraCharge(Record):
             ("created", "Created"),
             ("captured", "Captured"),
             ("unknown", "Needs provider review"),
+            ("expired", "Checkout expired"),
         ),
         default="initializing",
     )

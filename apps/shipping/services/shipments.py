@@ -141,7 +141,7 @@ def _shipment_inputs(seller_order):
         )
     if not payload_items:
         raise ShipmentConflict("This seller order does not require shipping.")
-    destination = dict(seller_order.order.address_snapshot)
+    destination = dict(seller_order.delivery_address)
     destination["country_code"] = destination["country_code"].upper()
     rate_request = ShippingRequest(
         warehouse=seller_order.warehouse,

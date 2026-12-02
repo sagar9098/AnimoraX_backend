@@ -77,9 +77,21 @@ from .site_operations import (
 )
 from .social import GoogleCallbackView, GoogleStartView
 from .social_providers import SocialCallbackView, SocialStartView
+from .staff_order_edits import (
+    AdminStaffChangeViewSet,
+    RecoveryAdminView,
+    StaffChangeViewSet,
+    StaffOrderEditView,
+)
 from .tax_policies import NamedTaxViewSet, ProductTaxView
 
 router = DefaultRouter()
+router.register(
+    "seller/marketplace/order-edits", StaffChangeViewSet, basename="staff-order-edits"
+)
+router.register(
+    "admin/orders/edits", AdminStaffChangeViewSet, basename="admin-staff-order-edits"
+)
 router.register(
     "marketplace/order-reductions",
     CustomerReductionViewSet,
@@ -392,6 +404,12 @@ urlpatterns = [
     path(
         "seller/marketplace/products/<uuid:product_id>/taxes/", ProductTaxView.as_view()
     ),
+    path(
+        "admin/orders/seller-orders/<uuid:part_id>/edit/",
+        StaffOrderEditView.as_view(admin_only=True),
+    ),
+    path("seller/orders/<uuid:part_id>/edit/", StaffOrderEditView.as_view()),
+    path("admin/orders/recover-pending/", RecoveryAdminView.as_view()),
     path("marketplace/orders/<uuid:order_id>/revisions/", OrderRevisionView.as_view()),
     path(
         "marketplace/personal-recommendations/", PersonalRecommendationsView.as_view()

@@ -9,6 +9,9 @@ class Command(BaseCommand):
     help = "Queue due broadcasts and available-product restock notifications."
 
     def handle(self, *args, **options):
+        from apps.marketplace.order_recovery import recover_orders
+
+        recovery = recover_orders()
         restocks = 0
         for variant in (
             RestockSubscription.objects.filter(notified_at__isnull=True)
@@ -21,5 +24,5 @@ class Command(BaseCommand):
         self.stdout.write(
             f"Queued {restocks} restock alerts "
             f"and {broadcasts} broadcast notifications; "
-            f"published {translations} translated drafts."
+            f"published {translations} translated drafts; recovery: {recovery}."
         )

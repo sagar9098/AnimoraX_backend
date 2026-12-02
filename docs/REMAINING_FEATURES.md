@@ -11,12 +11,12 @@ percentage score. Remove each task only after its actual completion.
 ## Correctness and operations
 
 - [ ] R01: Restore configured Redis connectivity; PING and TCP timed out during this audit.
-- [ ] R03: Reconcile abandoned/expired extra-payment checkouts and safely release held stock, including late-capture handling.
+- [ ] R03: Remaining payment/settlement edge-case review, deferred by the owner. Scheduled stock recovery, registration, admin on/off and interval controls are implemented.
 
 ## Functionality still partial
 
 - [ ] F01: Native carrier authentication and rate/shipment/label/tracking/return mappings, or a supplied compatible HTTP bridge.
-- [ ] F02: Full scoped admin/seller order editing: add/change variants, remove lines and reconcile totals/payments; current in-place flow only changes existing physical quantities.
+- [ ] F02: Complete remaining staff-edit settlement edge cases (deferred by the owner); items, status, address, amount, invoice and stock editing are implemented.
 - [ ] F03: POS held carts/resume and non-cash payment workflows.
 
 ## Acceptance still pending

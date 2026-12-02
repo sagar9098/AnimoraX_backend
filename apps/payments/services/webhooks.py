@@ -225,7 +225,7 @@ def process_webhook(
             ).first()
             if extra:
                 OrderExtraCharge.objects.filter(pk=extra.pk).exclude(
-                    status="captured"
+                    status__in=("captured", "expired")
                 ).update(status="unknown")
                 _finish_event(event, PaymentWebhookEvent.Status.PROCESSED)
                 return event, True

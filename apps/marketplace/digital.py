@@ -76,6 +76,8 @@ class DigitalAssetViewSet(AdminResource):
 
 
 def paid_entitlement(item):
+    if item.is_removed:
+        return False
     payment = Payment.objects.filter(order=item.seller_order.order).first()
     if not payment or (
         payment.status != "captured"

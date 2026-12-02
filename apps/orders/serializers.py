@@ -40,6 +40,11 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
 
 class SellerOrderSerializer(serializers.ModelSerializer):
+    address_snapshot = serializers.JSONField(source="delivery_address", read_only=True)
+    billing_address_snapshot = serializers.JSONField(
+        source="invoice_address", read_only=True
+    )
+
     currency = serializers.CharField(source="order.currency", read_only=True)
     items = OrderItemSerializer(many=True, read_only=True)
     status_history = OrderStatusHistorySerializer(many=True, read_only=True)
@@ -50,6 +55,8 @@ class SellerOrderSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "seller_order_number",
+            "address_snapshot",
+            "billing_address_snapshot",
             "currency",
             "seller",
             "warehouse",

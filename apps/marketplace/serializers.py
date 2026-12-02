@@ -15,7 +15,7 @@ class BusinessSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.BusinessSettings
         exclude = ("id",)
-        read_only_fields = ("updated_at",)
+        read_only_fields = ("updated_at", "order_recovery_last_run_at")
 
     def validate(self, attrs):
         tax_mode = attrs.get(

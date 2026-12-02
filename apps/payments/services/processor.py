@@ -168,6 +168,8 @@ def _mark_failed(payment_id, error_code, source_key):
             Payment.Status.REFUNDED,
         }:
             return payment
+        if payment.order.stock_expired_at:
+            raise PaymentConflict("This checkout expired. Place a new order instead.")
         if payment.status != Payment.Status.FAILED:
             payment.status = Payment.Status.FAILED
             payment.failure_code = error_code
@@ -308,7 +310,10 @@ def _capture_verified(payment_id, result, source_key):
             Payment.Status.REFUNDED,
         }:
             return payment, False
-        if payment.status not in {
+        expired_order = bool(
+            Order.objects.select_for_update().get(pk=payment.order_id).stock_expired_at
+        )
+        if not expired_order and payment.status not in {
             Payment.Status.CREATED,
             Payment.Status.AUTHORIZED,
         }:
@@ -320,7 +325,8 @@ def _capture_verified(payment_id, result, source_key):
             or result.currency.upper() != payment.currency.upper()
         ):
             raise PaymentConflict("Provider payment details do not match the order.")
-        _consume_active_reservations(payment.order)
+        if not expired_order:
+            _consume_active_reservations(payment.order)
         payment.status = Payment.Status.CAPTURED
         payment.provider_payment_id = result.provider_payment_id
         payment.failure_code = ""
@@ -334,11 +340,18 @@ def _capture_verified(payment_id, result, source_key):
                 "updated_at",
             )
         )
-        _set_order_status(
-            payment.order,
-            OrderStatus.CONFIRMED,
-            "Payment verified server-side and inventory reservations consumed.",
-        )
+        if expired_order:
+            from apps.marketplace.order_recovery import refund_expired_primary
+
+            transaction.on_commit(
+                lambda: refund_expired_primary(payment.pk), robust=True
+            )
+        else:
+            _set_order_status(
+                payment.order,
+                OrderStatus.CONFIRMED,
+                "Payment verified server-side and inventory reservations consumed.",
+            )
         _transaction_once(
             payment,
             PaymentTransaction.Type.VERIFY,
@@ -552,7 +565,7 @@ def create_refund(
 
         active_reduction = (
             OrderReduction.objects.filter(order=payment.order)
-            .exclude(status__in=("completed", "rejected"))
+            .exclude(status__in=("completed", "rejected", "expired"))
             .first()
         )
         if (
@@ -811,7 +824,7 @@ def complete_refund(*, refund_id, source_key, actor=None):
                 "awaiting_payment",
             ),
         ).exists()
-        if not reduction_pending:
+        if not reduction_pending and not refund.recovery_extra_charge_id:
             _set_order_status(
                 payment.order,
                 order_status,
@@ -834,6 +847,17 @@ def complete_refund(*, refund_id, source_key, actor=None):
                 "provider_amount": str(refund.amount - refund.wallet_amount),
             },
         )
+        pending_edit = (
+            OrderReduction.objects.filter(refund=refund, proposed__full_edit=True)
+            .values_list("pk", flat=True)
+            .first()
+        )
+        if pending_edit:
+            from apps.marketplace.order_recovery import finish_edit_after_refund
+
+            transaction.on_commit(
+                lambda: finish_edit_after_refund(pending_edit), robust=True
+            )
         return refund, True
 
 

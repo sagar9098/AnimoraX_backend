@@ -42,6 +42,7 @@ ORDER_STATUS_CHOICES = OrderStatus.choices
 
 
 class Order(models.Model):
+    stock_expired_at = models.DateTimeField(null=True, blank=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     order_number = models.CharField(
         max_length=32,
@@ -104,6 +105,21 @@ class Order(models.Model):
 
 
 class SellerOrder(models.Model):
+    address_snapshot = models.JSONField(default=dict, blank=True)
+    billing_address_snapshot = models.JSONField(default=dict, blank=True)
+
+    @property
+    def delivery_address(self):
+        return self.address_snapshot or self.order.address_snapshot
+
+    @property
+    def invoice_address(self):
+        return (
+            self.billing_address_snapshot
+            or self.order.billing_address_snapshot
+            or self.delivery_address
+        )
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     seller_order_number = models.CharField(
         max_length=40,
@@ -166,7 +182,16 @@ class SellerOrder(models.Model):
         return self.seller_order_number
 
 
+class ActiveOrderItemManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(is_removed=False)
+
+
 class OrderItem(models.Model):
+    is_removed = models.BooleanField(default=False)
+    objects = ActiveOrderItemManager()
+    all_objects = models.Manager()
+
     tax_components = models.JSONField(default=list, blank=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     seller_order = models.ForeignKey(

@@ -111,7 +111,7 @@ def _supplier(seller_order):
 
 def build_invoice_data(seller_order, supply_type):
     order = seller_order.order
-    address = order.billing_address_snapshot or order.address_snapshot or {}
+    address = seller_order.invoice_address or {}
     lines = []
     taxable_total = ZERO
     components = {"cgst": ZERO, "sgst": ZERO, "igst": ZERO}
@@ -206,7 +206,7 @@ def issue_invoice(seller_order):
             return existing, False
         if locked.status in NON_INVOICEABLE:
             return None, False
-        address = locked.order.address_snapshot or {}
+        address = locked.delivery_address or {}
         origin = locked.warehouse
         if (address.get("country_code") or "").upper() != "IN" or (
             origin and origin.country_code.upper() != "IN"

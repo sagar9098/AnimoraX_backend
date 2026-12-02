@@ -18,6 +18,25 @@ class Record(models.Model):
 
 
 class BusinessSettings(models.Model):
+    order_editing_enabled = models.BooleanField(default=True)
+    seller_order_editing_enabled = models.BooleanField(default=True)
+    order_edit_address_enabled = models.BooleanField(default=True)
+    order_edit_prices_enabled = models.BooleanField(default=True)
+    order_edit_status_enabled = models.BooleanField(default=True)
+    extra_payment_recovery_enabled = models.BooleanField(default=True)
+    order_recovery_interval_seconds = models.PositiveIntegerField(
+        default=60, validators=[MinValueValidator(30), MaxValueValidator(3600)]
+    )
+    order_recovery_last_run_at = models.DateTimeField(
+        null=True, blank=True, editable=False
+    )
+    extra_payment_timeout_minutes = models.PositiveIntegerField(
+        default=30, validators=[MinValueValidator(5), MaxValueValidator(10080)]
+    )
+    pending_order_timeout_minutes = models.PositiveIntegerField(
+        default=30, validators=[MinValueValidator(5), MaxValueValidator(10080)]
+    )
+
     reports_enabled = models.BooleanField(default=True)
     report_exports_enabled = models.BooleanField(default=True)
     report_row_limit = models.PositiveIntegerField(
