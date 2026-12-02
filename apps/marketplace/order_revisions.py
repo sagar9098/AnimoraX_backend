@@ -47,7 +47,16 @@ class RevisionSerializer(serializers.Serializer):
 
 
 @transaction.atomic
-def revise_order(*, order_id, actor, items, reason, idempotency_key, reconciled=False):
+def revise_order(
+    *,
+    order_id,
+    actor,
+    items,
+    reason,
+    idempotency_key,
+    reconciled=False,
+    replacement_payment_method=None,
+):
     from apps.accounts.models import User
 
     order = get_object_or_404(
@@ -123,7 +132,7 @@ def revise_order(*, order_id, actor, items, reason, idempotency_key, reconciled=
         Cart.objects.filter(pk=active.pk).update(status="abandoned")
     cart = Cart.objects.create(
         user=order.user,
-        coupon=order.checkout_quote.cart.coupon,
+        coupon=None if reconciled else order.checkout_quote.cart.coupon,
         currency=order.currency,
     )
     # Existing cancellation restores stock with immutable inventory transactions.
@@ -142,7 +151,7 @@ def revise_order(*, order_id, actor, items, reason, idempotency_key, reconciled=
         user=order.user,
         cart=cart,
         address=address,
-        payment_method=order.payment_method,
+        payment_method=replacement_payment_method or order.payment_method,
         currency=order.currency,
     )
     quote.address_snapshot = order.address_snapshot

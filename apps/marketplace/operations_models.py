@@ -190,6 +190,17 @@ class OrderRevision(Record):
 
 
 class PaidOrderRevision(Record):
+    maximum_additional_amount = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0, validators=[MinValueValidator(0)]
+    )
+    settlement_mode = models.CharField(
+        max_length=24,
+        choices=(
+            ("original_refund", "Original-method refund and repurchase"),
+            ("wallet_difference", "Difference via customer wallet"),
+        ),
+        default="original_refund",
+    )
     original_order = models.OneToOneField(
         "orders.Order", on_delete=models.PROTECT, related_name="paid_revision_request"
     )

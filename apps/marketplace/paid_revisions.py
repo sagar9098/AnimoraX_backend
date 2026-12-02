@@ -1,5 +1,7 @@
 """Refund-first replacement: never reinterpret a captured payment amount."""
 
+from decimal import Decimal
+
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import mixins
@@ -55,6 +57,13 @@ class PaidRevisionSerializer(serializers.ModelSerializer):
 
 
 class PaidRevisionCreateSerializer(RevisionSerializer):
+    settlement_mode = serializers.ChoiceField(
+        choices=("original_refund", "wallet_difference"), default="original_refund"
+    )
+    wallet_credit_consent = serializers.BooleanField(default=False)
+    maximum_additional_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=0, default=Decimal("0")
+    )
     original_order = serializers.UUIDField()
     refund_and_repurchase_consent = serializers.BooleanField()
 
@@ -68,10 +77,30 @@ class PaidRevisionCreateSerializer(RevisionSerializer):
 
 
 @transaction.atomic
-def request_paid_revision(*, user, original_order, items, reason, idempotency_key):
+def request_paid_revision(
+    *,
+    user,
+    original_order,
+    items,
+    reason,
+    idempotency_key,
+    settlement_mode="original_refund",
+    wallet_credit_consent=False,
+    maximum_additional_amount=Decimal("0"),
+):
+    if settlement_mode == "wallet_difference" and not wallet_credit_consent:
+        raise ValidationError("Explicit consent to a store-credit refund is required.")
     order = get_object_or_404(
         Order.objects.select_for_update(), pk=original_order, user=user
     )
+    if settlement_mode == "wallet_difference":
+        from apps.storefront.currency import get_store_currency
+
+        from .policies import require_feature
+
+        require_feature("wallet_enabled")
+        if order.currency != get_store_currency():
+            raise ValidationError("Wallet settlement requires the store base currency.")
     seller_orders = list(SellerOrder.objects.select_for_update().filter(order=order))
     previous = PaidOrderRevision.objects.filter(original_order=order).first()
     key_owner = PaidOrderRevision.objects.filter(
@@ -85,7 +114,9 @@ def request_paid_revision(*, user, original_order, items, reason, idempotency_ke
     ]
     if previous:
         if (
-            previous.idempotency_key != idempotency_key
+            previous.maximum_additional_amount != maximum_additional_amount
+            or previous.settlement_mode != settlement_mode
+            or previous.idempotency_key != idempotency_key
             or previous.items != normalized
             or previous.reason != reason
         ):
@@ -104,6 +135,12 @@ def request_paid_revision(*, user, original_order, items, reason, idempotency_ke
         or order.payment_method not in {"online", "offline"}
     ):
         raise ValidationError("A fully captured online or offline order is required.")
+    if Refund.objects.filter(
+        payment=payment, status__in=("pending", "processed")
+    ).exists():
+        raise ValidationError(
+            "Resolve the existing refund before requesting an order revision."
+        )
     if order.status != "confirmed" or any(
         row.status != "confirmed" or row.shipments.exists() for row in seller_orders
     ):
@@ -121,6 +158,8 @@ def request_paid_revision(*, user, original_order, items, reason, idempotency_ke
         items=normalized,
         reason=reason,
         original_status=order.status,
+        settlement_mode=settlement_mode,
+        maximum_additional_amount=maximum_additional_amount,
         idempotency_key=idempotency_key,
     )
     order.status = OrderStatus.REVISION_PENDING
@@ -241,7 +280,9 @@ class PaidRevisionCustomerViewSet(
 
 
 class PaidRevisionReviewSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=("refund", "finalize", "reject"))
+    action = serializers.ChoiceField(
+        choices=("refund", "finalize", "reject", "wallet_settle")
+    )
     note = serializers.CharField(min_length=3, max_length=500)
     manual_reference = serializers.CharField(
         max_length=128, required=False, default="", allow_blank=True
@@ -267,6 +308,17 @@ class PaidRevisionAdminViewSet(AdminResource):
         form.is_valid(raise_exception=True)
         data = form.validated_data
         row = self.get_object()
+        if data["action"] == "wallet_settle":
+            row = settle_wallet_difference(
+                row.pk, request.user, review_note=data["note"]
+            )
+            return Response(PaidRevisionSerializer(row).data)
+        if row.settlement_mode == "wallet_difference" and data["action"] not in {
+            "reject"
+        }:
+            raise ValidationError(
+                "This request consented to wallet settlement. Use its wallet action."
+            )
         if data["action"] == "finalize":
             row = finalize_paid_revision(row.pk, request.user)
             return Response(PaidRevisionSerializer(row).data)
@@ -319,7 +371,7 @@ class PaidRevisionAdminViewSet(AdminResource):
             refund, _ = create_refund(
                 payment_id=payment.pk,
                 amount=payment.amount,
-                reason=row.reason,
+                reason=row.reason[:255],
                 idempotency_key=f"paid-revision-refund-{row.pk}",
                 actor=request.user,
                 manual_reference=data["manual_reference"],
@@ -345,3 +397,110 @@ class PaidRevisionAdminViewSet(AdminResource):
         else:
             row = PaidOrderRevision.objects.get(pk=row.pk)
         return Response(PaidRevisionSerializer(row).data)
+
+
+@transaction.atomic
+def settle_wallet_difference(request_id, actor, review_note=""):
+    from apps.accounts.models import User
+    from apps.payments.services.processor import complete_refund
+    from apps.storefront.currency import get_store_currency
+
+    from .policies import require_feature
+    from .wallets import wallet_change
+
+    require_feature("wallet_enabled")
+    row = (
+        PaidOrderRevision.objects.select_for_update()
+        .select_related("original_order__user")
+        .get(pk=request_id)
+    )
+    if row.settlement_mode != "wallet_difference":
+        raise ValidationError("The buyer did not consent to wallet settlement.")
+    if row.revision_id:
+        return row
+    if row.status != "requested":
+        raise ValidationError("This request is not awaiting wallet settlement.")
+    order = Order.objects.select_for_update().get(pk=row.original_order_id)
+    User.objects.select_for_update().get(pk=order.user_id)
+    payment = Payment.objects.select_for_update().get(order=order)
+    if order.currency != get_store_currency():
+        raise ValidationError(
+            "Wallet differences use the store base currency. "
+            "Use an original-method refund for this order."
+        )
+    if (
+        order.status != "revision_pending"
+        or payment.status != "captured"
+        or payment.refunded_amount
+    ):
+        raise ValidationError("The order's financial state changed. Review it first.")
+    if any(
+        part.status != "revision_pending" or part.shipments.exists()
+        for part in order.seller_orders.select_for_update()
+    ):
+        raise ValidationError("Fulfilment has started. This order cannot be revised.")
+    if Refund.objects.filter(
+        payment=payment, status__in=("pending", "processed")
+    ).exists():
+        raise ValidationError("Resolve the existing refund before wallet settlement.")
+    refund = Refund.objects.create(
+        payment=payment,
+        amount=payment.amount,
+        currency=payment.currency,
+        destination="wallet",
+        reason=row.reason[:255],
+        idempotency_key=f"paid-wallet-refund-{row.pk}",
+        provider_refund_id=f"wallet-credit-{row.pk}",
+    )
+    wallet_change(
+        user=order.user,
+        currency=order.currency,
+        amount=payment.amount,
+        kind="refund",
+        reference=f"paid-wallet-credit-{row.pk}",
+        reason="Buyer-consented paid revision store credit",
+        actor=actor,
+        order=order,
+    )
+    complete_refund(refund_id=refund.pk, source_key=f"wallet-{row.pk}", actor=actor)
+    parsed = RevisionSerializer(
+        data={
+            "items": row.items,
+            "reason": row.reason,
+            "idempotency_key": f"paid-wallet-{row.pk}",
+        }
+    )
+    parsed.is_valid(raise_exception=True)
+    # New order payment debits this credit atomically. If extra funds or stock are
+    # unavailable, every credit, refund, invoice and stock change rolls back.
+    revision = revise_order(
+        order_id=order.pk,
+        actor=actor,
+        reconciled=True,
+        replacement_payment_method="wallet",
+        **parsed.validated_data,
+    )
+    if revision.amount_difference > row.maximum_additional_amount:
+        raise ValidationError(
+            "The price increase exceeds the buyer's approved maximum. "
+            "Reject and request fresh consent."
+        )
+    row.refund = refund
+    row.revision = revision
+    row.reviewed_by = actor
+    row.status = "replacement_ready"
+    row.note = review_note or (
+        "Settled via buyer-consented store credit; "
+        "the wallet paid only the net difference."
+    )
+    row.save(
+        update_fields=(
+            "refund",
+            "revision",
+            "reviewed_by",
+            "status",
+            "note",
+            "updated_at",
+        )
+    )
+    return row

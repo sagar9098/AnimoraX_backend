@@ -270,6 +270,14 @@ class PaymentTransaction(models.Model):
 
 
 class Refund(models.Model):
+    destination = models.CharField(
+        max_length=16,
+        choices=(
+            ("original", "Original payment method"),
+            ("wallet", "Customer wallet"),
+        ),
+        default="original",
+    )
     manual_reference = models.CharField(max_length=128, blank=True)
 
     class Status(models.TextChoices):

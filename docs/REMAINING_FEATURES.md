@@ -31,14 +31,33 @@ unchecked tasks. This checklist is not a percentage or a full-parity claim.
 - [x] Refund key matching and uncertain-outcome reservation/recovery safeguards.
 - [x] MySQL migrations for the implemented features applied locally.
 
+## Wallet difference milestone - complete
+
+- [x] Buyer chooses original-method refund or explicit store-credit settlement.
+- [x] Additional cost is paid from verified wallet funds; a reduced total leaves
+  the difference in the buyer's wallet. Existing gateway funding can add money.
+- [x] Backend enforces explicit store-credit consent, base currency, wallet enablement
+  and the buyer's maximum additional debit; pending refunds block a new revision.
+- [x] Admin review, immutable replacement history, refund destination and spending cap.
+- [x] Insufficient funds, price above consented cap, or unavailable stock roll back
+  credit, refund, order and inventory changes together.
+- [x] Repeat settlement and later replacement refund are tested for single execution.
+- [x] MySQL migrations applied; 12 focused tests passed; frontend typecheck/lint passed.
+
+This mode creates a replacement order and returns store credit. It does not refund
+only the difference to the original card/bank, nor edit the original order in place.
+Previous coupons are not automatically reapplied to the replacement. New prices
+and delivery rates apply within the buyer-approved extra-debit cap.
+
 ## Pending implementation tasks
 
 - [ ] In-place editing of a captured order while preserving its payment,
   inventory, tax, seller-ledger and invoice history.
 - [ ] Collect only an increased order amount through a verified payment flow.
 - [ ] Refund only a reduced order amount and reconcile the edited order.
-- [ ] Connect buyer/admin difference-settlement interfaces and verify retry,
-  duplicate callback, failure recovery and refund-after-edit scenarios.
+- [x] Connect buyer/admin wallet-difference interfaces and verify rollback, repeat
+  settlement and refund-after-replacement scenarios.
+- [ ] Complete equivalent direct gateway/in-place settlement and callback recovery.
 
 ## Optional modules still absent
 

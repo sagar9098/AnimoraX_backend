@@ -519,6 +519,9 @@ def create_refund(
             )
         refund = Refund.objects.create(
             manual_reference=manual_reference,
+            destination="wallet"
+            if payment.provider.adapter_code == "wallet"
+            else "original",
             payment=payment,
             idempotency_key=idempotency_key,
             amount=amount,
@@ -625,7 +628,9 @@ def complete_refund(*, refund_id, source_key, actor=None):
         _set_order_status(
             payment.order,
             order_status,
-            "Provider-confirmed refund processed.",
+            "Store-credit refund processed."
+            if refund.destination == "wallet"
+            else "Provider-confirmed refund processed.",
             actor=actor,
         )
         _transaction_once(

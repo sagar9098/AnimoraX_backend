@@ -57,6 +57,7 @@ class RefundSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "amount",
+            "destination",
             "currency",
             "reason",
             "status",
