@@ -14,6 +14,7 @@ from apps.common.models import MediaAsset
 from apps.common.views import download_media_asset
 from apps.orders.models import OrderItem
 from apps.payments.models import Payment
+from apps.payments.services.processor import settled_amount
 
 from .api import AdminResource, EnvelopeMixin
 from .models import DigitalAsset, DigitalDownload
@@ -76,7 +77,13 @@ class DigitalAssetViewSet(AdminResource):
 
 def paid_entitlement(item):
     payment = Payment.objects.filter(order=item.seller_order.order).first()
-    if not payment or payment.status != "captured":
+    if not payment or (
+        payment.status != "captured"
+        and not (
+            payment.status == "partially_refunded"
+            and settled_amount(payment) == item.seller_order.order.grand_total
+        )
+    ):
         return False
     if item.seller_order.status in {"cancelled", "refunded", "partially_refunded"}:
         return False

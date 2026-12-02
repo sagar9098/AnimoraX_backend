@@ -1,0 +1,677 @@
+"""Before-fulfilment quantity reductions with original-method partial refunds."""
+
+import json
+from copy import deepcopy
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
+from django.forms.models import model_to_dict
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from drf_spectacular.utils import extend_schema
+from rest_framework import mixins
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+from rest_framework.viewsets import GenericViewSet
+
+from apps.accounts.permissions import IsCustomer
+from apps.common import api_serializers as serializers
+from apps.inventory.services.stock import (
+    adjust_inventory,
+    consume_reservation,
+    reserve_inventory_for_checkout,
+)
+from apps.orders.models import Order, OrderStatusHistory
+from apps.payments.models import Payment, Refund
+from apps.payments.services.processor import PaymentError, create_refund, settled_amount
+
+from .api import AdminResource, EnvelopeMixin
+from .models import OrderReduction, PaidOrderRevision
+from .order_revisions import RevisionSerializer
+
+
+def money(value):
+    return Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def plain(value):
+    return json.loads(json.dumps(value, cls=DjangoJSONEncoder))
+
+
+def freeze(order, status, actor, note):
+    order.status = status
+    order.save(update_fields=("status", "updated_at"))
+    for part in order.seller_orders.select_for_update():
+        part.status = status
+        part.save(update_fields=("status", "updated_at"))
+    OrderStatusHistory.objects.create(
+        order=order, status=status, actor=actor, note=note
+    )
+
+
+@transaction.atomic
+def request_reduction(
+    *,
+    user,
+    order_id,
+    items,
+    reason,
+    idempotency_key,
+    wallet_extra_consent=False,
+    maximum_additional_amount=Decimal("0"),
+):
+    from apps.billing.models import Invoice
+    from apps.carts.services.cart import CartError, validate_variant
+
+    order = get_object_or_404(Order.objects.select_for_update(), pk=order_id, user=user)
+    requested = {str(row["order_item"]): str(row["quantity"]) for row in items}
+    previous = OrderReduction.objects.filter(idempotency_key=idempotency_key).first()
+    if previous:
+        if (
+            previous.order_id != order.pk
+            or previous.proposed["requested"] != requested
+            or previous.reason != reason
+            or previous.proposed.get("wallet_extra_consent", False)
+            != wallet_extra_consent
+            or Decimal(previous.proposed.get("maximum_additional_amount", "0"))
+            != maximum_additional_amount
+        ):
+            raise ValidationError(
+                "This reduction key was already used for another request."
+            )
+        return previous
+    if order.status != "confirmed" or any(
+        part.status != "confirmed" or part.shipments.exists()
+        for part in order.seller_orders.all()
+    ):
+        raise ValidationError("Reduce quantities only before fulfilment starts.")
+    if (
+        order.reductions.exclude(status__in=("completed", "rejected")).exists()
+        or PaidOrderRevision.objects.filter(original_order=order).exists()
+    ):
+        raise ValidationError("Resolve the existing revision first.")
+    payment = get_object_or_404(Payment.objects.select_for_update(), order=order)
+    if (
+        payment.status not in ("captured", "partially_refunded")
+        or settled_amount(payment) != order.grand_total
+    ):
+        raise ValidationError("The order needs a fully reconciled payment.")
+    if Refund.objects.filter(payment=payment, status="pending").exists():
+        raise ValidationError("Resolve the pending refund first.")
+    if order.seller_orders.filter(finance_ledger_entries__isnull=False).exists():
+        raise ValidationError("Posted earnings require an assisted return instead.")
+    lines = []
+    for part in order.seller_orders.select_related("warehouse", "seller"):
+        lines.extend(
+            part.items.select_related(
+                "variant__product__base_unit",
+                "inventory_reservation__inventory__warehouse",
+            )
+        )
+    if not lines:
+        raise ValidationError("This order has no editable items.")
+    if set(requested) != {str(item.pk) for item in lines}:
+        raise ValidationError(
+            "Supply every existing item. Keep a positive quantity; "
+            "removal uses the replacement flow."
+        )
+    proposed = []
+    changed = False
+    for item in lines:
+        quantity = Decimal(requested[str(item.pk)])
+        if not item.variant or not item.variant.requires_shipping:
+            raise ValidationError(
+                "In-place reductions currently support physical products."
+            )
+        try:
+            validate_variant(item.variant, quantity, check_stock=False)
+        except CartError as error:
+            raise ValidationError(str(error)) from error
+        if (
+            not item.inventory_reservation
+            or item.inventory_reservation.status != "consumed"
+        ):
+            raise ValidationError("The original inventory must be reconciled first.")
+        changed |= quantity != item.quantity
+        ratio = quantity / item.quantity
+        data = {
+            key: str(money(getattr(item, key) * ratio))
+            for key in (
+                "subtotal",
+                "promotion_discount",
+                "coupon_discount",
+                "tax_amount",
+            )
+        }
+        components = [
+            {**component, "amount": str(money(Decimal(component["amount"]) * ratio))}
+            for component in item.tax_components
+        ]
+        if components:
+            data["tax_amount"] = str(
+                sum((Decimal(row["amount"]) for row in components), Decimal(0))
+            )
+        data.update(id=str(item.pk), quantity=str(quantity), tax_components=components)
+        data["total"] = str(
+            money(
+                Decimal(data["subtotal"])
+                - Decimal(data["promotion_discount"])
+                - Decimal(data["coupon_discount"])
+                + Decimal(data["tax_amount"])
+            )
+        )
+        if quantity > item.quantity:
+            data["promotion_discount"] = str(item.promotion_discount)
+            data["coupon_discount"] = str(item.coupon_discount)
+            net = (
+                Decimal(data["subtotal"])
+                - item.promotion_discount
+                - item.coupon_discount
+            )
+            if components:
+                for component in components:
+                    component["amount"] = str(
+                        money(net * Decimal(component["rate"]) / 100)
+                    )
+                data["tax_amount"] = str(
+                    sum(
+                        (Decimal(component["amount"]) for component in components),
+                        Decimal(0),
+                    )
+                )
+            else:
+                data["tax_amount"] = str(money(net * item.tax_rate / 100))
+            data["total"] = str(money(net + Decimal(data["tax_amount"])))
+        proposed.append(data)
+    if not changed:
+        raise ValidationError("Change at least one quantity.")
+    subtotal = sum((Decimal(row["subtotal"]) for row in proposed), Decimal(0))
+    coupon = order.checkout_quote.cart.coupon
+    if coupon and subtotal < coupon.minimum_order_amount:
+        raise ValidationError(
+            "The reduced order would not meet its coupon minimum. "
+            "Use the replacement flow."
+        )
+    freight_discount = order.discount_total - sum(
+        (item.promotion_discount + item.coupon_discount for item in lines), Decimal(0)
+    )
+    total = (
+        sum((Decimal(row["total"]) for row in proposed), order.shipping_total)
+        - freight_discount
+    )
+    refund_amount = money(order.grand_total - total)
+    if refund_amount < 0:
+        from apps.storefront.currency import get_store_currency
+
+        from .policies import require_feature
+
+        require_feature("wallet_enabled")
+        if order.currency != get_store_currency() or not wallet_extra_consent:
+            raise ValidationError(
+                "Extra charges require explicit wallet consent "
+                "in the store base currency."
+            )
+        if -refund_amount > maximum_additional_amount:
+            raise ValidationError(
+                "The extra charge exceeds the buyer's approved maximum."
+            )
+    elif any(Decimal(requested[str(item.pk)]) > item.quantity for item in lines):
+        raise ValidationError(
+            "Do not combine an increased quantity with a price reduction; "
+            "submit separate changes."
+        )
+    row = OrderReduction.objects.create(
+        order=order,
+        requested_by=user,
+        reason=reason,
+        idempotency_key=idempotency_key,
+        before_snapshot=plain(
+            {
+                "order": model_to_dict(order),
+                "items": [model_to_dict(item) for item in lines],
+                "invoices": [
+                    {"id": str(invoice.pk), **model_to_dict(invoice)}
+                    for invoice in Invoice.objects.filter(order=order)
+                ],
+            }
+        ),
+        proposed={
+            "requested": requested,
+            "wallet_extra_consent": wallet_extra_consent,
+            "maximum_additional_amount": str(maximum_additional_amount),
+            "items": proposed,
+            "grand_total": str(total),
+        },
+        refund_amount=refund_amount,
+    )
+    freeze(
+        order,
+        "revision_pending",
+        user,
+        "Quantity change awaiting payment reconciliation.",
+    )
+    return row
+
+
+def updated_pricing(snapshot, items, *, base=False):
+    result = deepcopy(snapshot)
+    by_variant = {str(item.variant_id): item for item in items}
+    for line in result.get("lines", []):
+        item = by_variant.get(line["variant_id"])
+        if not item:
+            raise ValidationError("The pricing snapshot no longer matches the order.")
+        ratio = item.quantity / Decimal(line["quantity"])
+        line["quantity"] = str(item.quantity)
+        for field in ("subtotal", "promotion_discount", "coupon_discount", "total"):
+            line[field] = (
+                str(money(Decimal(line[field]) * ratio))
+                if base
+                else str(getattr(item, field))
+            )
+        line["tax"] = (
+            str(money(Decimal(line["tax"]) * ratio)) if base else str(item.tax_amount)
+        )
+        if base:
+            for component in line.get("tax_components", []):
+                component["amount"] = str(money(Decimal(component["amount"]) * ratio))
+        else:
+            line["tax_components"] = item.tax_components
+        promotions = line.get("applied_promotions", [])
+        allocated = Decimal(0)
+        for index, promotion in enumerate(promotions):
+            amount = (
+                Decimal(line["promotion_discount"]) - allocated
+                if index == len(promotions) - 1
+                else min(
+                    Decimal(line["promotion_discount"]) - allocated,
+                    money(Decimal(promotion["amount"]) * ratio),
+                )
+            )
+            promotion["amount"] = str(amount)
+            allocated += amount
+    for name, field in (
+        ("subtotal", "subtotal"),
+        ("item_discount", "promotion_discount"),
+        ("coupon_discount", "coupon_discount"),
+        ("tax", "tax"),
+        ("grand_total", "total"),
+    ):
+        result[name] = str(
+            sum((Decimal(line[field]) for line in result.get("lines", [])), Decimal(0))
+        )
+    result["total_discount"] = str(
+        Decimal(result["item_discount"]) + Decimal(result["coupon_discount"])
+    )
+    if "base_pricing" in result:
+        result["base_pricing"] = updated_pricing(
+            result["base_pricing"], items, base=True
+        )
+    return result
+
+
+@transaction.atomic
+def finalize_reduction(row_id, actor):
+    from apps.billing.models import Invoice
+    from apps.billing.services import _next_number, build_invoice_data
+
+    row = (
+        OrderReduction.objects.select_for_update()
+        .select_related("refund")
+        .get(pk=row_id)
+    )
+    if row.status == "completed":
+        return row
+    if row.refund_amount > 0 and (
+        not row.refund_id or row.refund.status != "processed"
+    ):
+        raise ValidationError("Wait for a verified partial refund.")
+    if row.refund_amount < 0 and not row.wallet_entry_id:
+        raise ValidationError("The extra charge has not been settled.")
+    order = Order.objects.select_for_update().get(pk=row.order_id)
+    if order.status != "revision_pending":
+        raise ValidationError("The order state changed. Review it before finalizing.")
+    if row.wallet_entry_id and (
+        row.wallet_entry.amount != row.refund_amount
+        or row.wallet_entry.wallet.user_id != order.user_id
+        or row.wallet_entry.wallet.currency != order.currency
+    ):
+        raise ValidationError("The extra payment does not match this order change.")
+    targets = {line["id"]: line for line in row.proposed["items"]}
+    subtotal = discount = tax = Decimal(0)
+    for part in order.seller_orders.select_for_update():
+        old_lines = list(part.items.all())
+        part_discount = part.discount_total - sum(
+            (item.promotion_discount + item.coupon_discount for item in old_lines),
+            Decimal(0),
+        )
+        part_subtotal = part_tax = Decimal(0)
+        for item in part.items.select_for_update().select_related(
+            "inventory_reservation__inventory__warehouse", "variant"
+        ):
+            target = targets[str(item.pk)]
+            quantity = Decimal(target["quantity"])
+            if quantity != item.quantity:
+                old = item.inventory_reservation
+                adjust_inventory(
+                    warehouse=old.inventory.warehouse,
+                    variant=item.variant,
+                    actor=part.seller,
+                    deltas={"on_hand_quantity": old.quantity},
+                    reference=order.order_number,
+                    note="Restore allocation before applying approved quantity change.",
+                    idempotency_key=f"reduce-restore-{row.pk}-{item.pk}",
+                )
+                reservation = reserve_inventory_for_checkout(
+                    inventory=old.inventory,
+                    quantity=quantity,
+                    customer=order.user,
+                    idempotency_key=f"reduce-reserve-{row.pk}-{item.pk}",
+                    reference_id=str(item.pk),
+                    expires_at=None,
+                )
+                consume_reservation(reservation=reservation, actor=part.seller)
+                item.inventory_reservation = reservation
+            item.quantity = quantity
+            for field in (
+                "subtotal",
+                "promotion_discount",
+                "coupon_discount",
+                "tax_amount",
+                "total",
+            ):
+                setattr(item, field, Decimal(target[field]))
+            item.tax_components = target["tax_components"]
+            item.save(
+                update_fields=(
+                    "inventory_reservation",
+                    "quantity",
+                    "subtotal",
+                    "promotion_discount",
+                    "coupon_discount",
+                    "tax_amount",
+                    "total",
+                    "tax_components",
+                )
+            )
+            part_subtotal += item.subtotal
+            part_discount += item.promotion_discount + item.coupon_discount
+            part_tax += item.tax_amount
+        part.merchandise_subtotal, part.discount_total, part.tax_total = (
+            part_subtotal,
+            part_discount,
+            part_tax,
+        )
+        part.grand_total = (
+            part_subtotal - part_discount + part_tax + part.shipping_total
+        )
+        part.save(
+            update_fields=(
+                "merchandise_subtotal",
+                "discount_total",
+                "tax_total",
+                "grand_total",
+                "updated_at",
+            )
+        )
+        subtotal += part_subtotal
+        discount += part_discount
+        tax += part_tax
+    order.subtotal, order.discount_total, order.tax_total = subtotal, discount, tax
+    order.grand_total = subtotal - discount + tax + order.shipping_total
+    payment = Payment.objects.select_for_update().get(order=order)
+    if settled_amount(payment) != order.grand_total:
+        raise ValidationError(
+            "The verified payment does not reconcile with the proposed order."
+        )
+    order.pricing_snapshot = updated_pricing(
+        order.pricing_snapshot,
+        [item for part in order.seller_orders.all() for item in part.items.all()],
+    )
+    order.save(
+        update_fields=(
+            "subtotal",
+            "discount_total",
+            "tax_total",
+            "grand_total",
+            "pricing_snapshot",
+            "updated_at",
+        )
+    )
+    for invoice in Invoice.objects.select_for_update().filter(order=order):
+        data = build_invoice_data(invoice.seller_order, invoice.supply_type)
+        totals = data["totals"]
+        for party in ("supplier", "customer"):
+            if party in invoice.data:
+                data[party] = invoice.data[party]
+        invoice.financial_year, invoice.number = _next_number(
+            invoice.seller, timezone.now()
+        )
+        invoice.data = {**data, "number": invoice.number}
+        for field, key in (
+            ("taxable_total", "taxable"),
+            ("cgst_total", "cgst"),
+            ("sgst_total", "sgst"),
+            ("igst_total", "igst"),
+            ("tax_total", "tax"),
+            ("shipping_total", "shipping"),
+            ("grand_total", "grand_total"),
+        ):
+            setattr(invoice, field, Decimal(totals[key]))
+        invoice.issued_at = timezone.now()
+        invoice.emailed_at = None
+        invoice.email_attempts = 0
+        invoice.email_error = ""
+        invoice.save()
+    freeze(
+        order,
+        "confirmed",
+        actor,
+        "Verified quantity-change settlement reconciled; original order ID retained.",
+    )
+    row.status = "completed"
+    row.reviewed_by = actor
+    row.save(update_fields=("status", "reviewed_by", "updated_at"))
+    return row
+
+
+class ReductionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrderReduction
+        fields = "__all__"
+
+
+class ReductionCreateSerializer(RevisionSerializer):
+    wallet_extra_consent = serializers.BooleanField(default=False)
+    maximum_additional_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=0, default=Decimal("0")
+    )
+    order_id = serializers.UUIDField()
+
+
+class ReductionReviewSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=("approve", "finalize", "reject"))
+    note = serializers.CharField(min_length=3, max_length=500)
+    manual_reference = serializers.CharField(
+        max_length=128, required=False, default="", allow_blank=True
+    )
+
+
+class OriginalInvoiceMixin:
+    @action(detail=True, methods=("get",), url_path="original-invoice")
+    def original_invoice(self, request, pk=None):
+        from django.http import HttpResponse
+
+        from apps.billing.models import Invoice
+        from apps.billing.pdf import render_invoice_pdf
+
+        row = self.get_object()
+        invoice_id = serializers.UUIDField().run_validation(
+            request.query_params.get("invoice")
+        )
+        snapshot = next(
+            (
+                entry
+                for entry in row.before_snapshot.get("invoices", [])
+                if str(entry.get("id")) == str(invoice_id)
+            ),
+            None,
+        )
+        if snapshot is None:
+            from rest_framework.exceptions import NotFound
+
+            raise NotFound("This revision has no such original invoice.")
+        invoice = Invoice()
+        for field in Invoice._meta.concrete_fields:
+            if field.name in snapshot:
+                value = snapshot[field.name]
+                parser = (
+                    field.target_field.to_python
+                    if field.is_relation
+                    else field.to_python
+                )
+                setattr(
+                    invoice, field.attname, parser(value) if value is not None else None
+                )
+        response = HttpResponse(
+            render_invoice_pdf(invoice), content_type="application/pdf"
+        )
+        response["Content-Disposition"] = (
+            f'attachment; filename="original-invoice-{invoice_id}.pdf"'
+        )
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class CustomerReductionViewSet(
+    OriginalInvoiceMixin,
+    EnvelopeMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    GenericViewSet,
+):
+    permission_classes = (IsCustomer,)
+    serializer_class = ReductionSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return OrderReduction.objects.none()
+        qs = OrderReduction.objects.filter(order__user=self.request.user).order_by(
+            "-created_at", "-pk"
+        )
+        order_id = self.request.query_params.get("order")
+        if order_id:
+            qs = qs.filter(order_id=serializers.UUIDField().run_validation(order_id))
+        return qs
+
+    @extend_schema(
+        request=ReductionCreateSerializer, responses={202: ReductionSerializer}
+    )
+    def create(self, request):
+        form = ReductionCreateSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        row = request_reduction(user=request.user, **form.validated_data)
+        return Response(self.get_serializer(row).data, status=202)
+
+
+class AdminReductionViewSet(OriginalInvoiceMixin, AdminResource):
+    serializer_class = ReductionSerializer
+    queryset = OrderReduction.objects.select_related("order", "refund").order_by(
+        "-created_at", "-pk"
+    )
+    http_method_names = ("get", "post", "head", "options")
+
+    def create(self, request, *args, **kwargs):
+        raise ValidationError("The buyer must request a quantity reduction first.")
+
+    @action(detail=True, methods=("post",))
+    @extend_schema(request=ReductionReviewSerializer, responses=ReductionSerializer)
+    def review(self, request, pk=None):
+        form = ReductionReviewSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        data = form.validated_data
+        row = self.get_object()
+        if data["action"] == "finalize":
+            return Response(
+                self.get_serializer(finalize_reduction(row.pk, request.user)).data
+            )
+        with transaction.atomic():
+            row = OrderReduction.objects.select_for_update().get(pk=row.pk)
+            if row.status != "requested":
+                return Response(self.get_serializer(row).data)
+            order = Order.objects.select_for_update().get(pk=row.order_id)
+            if order.status != "revision_pending":
+                raise ValidationError("The order state changed. Review it first.")
+            row.reviewed_by = request.user
+            row.note = data["note"]
+            if data["action"] == "reject":
+                row.status = "rejected"
+                row.save()
+                freeze(order, "confirmed", request.user, data["note"])
+                return Response(self.get_serializer(row).data)
+            if row.refund_amount <= 0:
+                from apps.inventory.services.stock import InventoryError
+
+                from .policies import require_feature
+                from .wallets import wallet_change
+
+                try:
+                    with transaction.atomic():
+                        if row.refund_amount < 0:
+                            require_feature("wallet_enabled")
+                            row.wallet_entry = wallet_change(
+                                user=order.user,
+                                currency=order.currency,
+                                amount=row.refund_amount,
+                                kind="purchase",
+                                reference=f"order-extra-{row.pk}",
+                                reason="Buyer-approved quantity increase",
+                                actor=request.user,
+                                order=order,
+                            )
+                        row.status = "refunding"
+                        row.save()
+                        row = finalize_reduction(row.pk, request.user)
+                except InventoryError as error:
+                    raise ValidationError(
+                        "Extra stock is unavailable; no extra funds were debited."
+                    ) from error
+                return Response(self.get_serializer(row).data)
+            payment = Payment.objects.get(order=order)
+            if (
+                payment.provider.adapter_code == "internal_cash"
+                and not data["manual_reference"]
+            ):
+                raise ValidationError(
+                    "Supply the completed bank/cash refund reference."
+                )
+            row.status = "refunding"
+            row.save()
+        try:
+            refund, _ = create_refund(
+                payment_id=payment.pk,
+                amount=row.refund_amount,
+                reason=row.reason[:255],
+                idempotency_key=f"order-reduction-{row.pk}",
+                actor=request.user,
+                manual_reference=data["manual_reference"],
+            )
+        except PaymentError as error:
+            refund = Refund.objects.filter(
+                idempotency_key=f"order-reduction-{row.pk}", payment=payment
+            ).first()
+            OrderReduction.objects.filter(pk=row.pk).update(
+                status="manual_review", refund=refund
+            )
+            raise ValidationError(
+                "Refund outcome needs provider review before finalization."
+            ) from error
+        OrderReduction.objects.filter(pk=row.pk).update(
+            refund=refund, status="refund_pending"
+        )
+        if refund.status == "processed":
+            row = finalize_reduction(row.pk, request.user)
+        else:
+            row.refresh_from_db()
+        return Response(self.get_serializer(row).data)

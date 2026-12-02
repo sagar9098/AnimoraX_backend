@@ -6,7 +6,11 @@ ADMIN_SCOPE_PATHS = {
     "orders": ("admin/orders/", "invoices/"),
     "products": ("admin/products/", "admin/product-audit-events/"),
     "catalogue": ("admin/catalogue/", "admin/search-synonyms/"),
-    "payments": ("admin/payments/",),
+    "payments": (
+        "admin/payments/",
+        "admin/marketplace/paid-revisions/",
+        "admin/marketplace/order-reductions/",
+    ),
     "finance": ("admin/finance/",),
     "shipping": ("admin/shipping/",),
     "operations": ("admin/shipping/", "admin/returns/", "admin/engagement/"),

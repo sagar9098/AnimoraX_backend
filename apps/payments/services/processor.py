@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.utils import timezone
 
 from apps.inventory.models import InventoryReservation
@@ -21,7 +21,11 @@ from apps.orders.models import (
 )
 
 from ..models import Payment, PaymentProvider, PaymentTransaction, Refund
-from ..providers.base import PaymentProviderError, PaymentVerificationResult
+from ..providers.base import (
+    PaymentProviderError,
+    PaymentVerificationResult,
+    RefundResult,
+)
 from ..providers.registry import registry
 
 
@@ -470,6 +474,38 @@ def retry_payment(*, user, payment_id, idempotency_key):
     return initialized, True
 
 
+def extra_captured(payment):
+    from apps.marketplace.models import OrderReduction
+
+    return -(
+        OrderReduction.objects.filter(
+            order=payment.order, wallet_entry__isnull=False
+        ).aggregate(total=Sum("wallet_entry__amount"))["total"]
+        or Decimal("0")
+    )
+
+
+def settled_amount(payment):
+    wallet_refunds = Refund.objects.filter(
+        payment=payment, status="processed"
+    ).aggregate(total=Sum("wallet_amount"))["total"] or Decimal("0")
+    return (
+        payment.amount
+        - payment.refunded_amount
+        + extra_captured(payment)
+        - wallet_refunds
+    )
+
+
+class ProviderRefund:
+    def __init__(self, refund):
+        self.refund = refund
+        self.amount = refund.amount - refund.wallet_amount
+
+    def __getattr__(self, name):
+        return getattr(self.refund, name)
+
+
 def _match_refund_request(refund, payment_id, amount, reason, manual_reference):
     if (
         str(refund.payment_id) != str(payment_id)
@@ -495,6 +531,28 @@ def create_refund(
             .select_related("provider", "order")
             .get(pk=payment_id)
         )
+        from apps.marketplace.models import OrderReduction
+
+        active_reduction = (
+            OrderReduction.objects.filter(order=payment.order)
+            .exclude(status__in=("completed", "rejected"))
+            .first()
+        )
+        if (
+            active_reduction
+            and idempotency_key != f"order-reduction-{active_reduction.pk}"
+        ):
+            raise PaymentConflict(
+                "Resolve the pending quantity-reduction refund first."
+            )
+        if active_reduction and (
+            active_reduction.status
+            not in {"refunding", "refund_pending", "manual_review"}
+            or active_reduction.refund_amount != Decimal(amount)
+        ):
+            raise PaymentConflict(
+                "Approve the exact quantity-change refund through its review action."
+            )
         existing = Refund.objects.filter(idempotency_key=idempotency_key).first()
         if existing:
             return _match_refund_request(
@@ -506,21 +564,35 @@ def create_refund(
         }:
             raise PaymentConflict("Only a captured payment can be refunded.")
         amount = Decimal(amount).quantize(Decimal("0.01"))
-        committed_refunds = Refund.objects.filter(
-            payment=payment,
-            status__in=(Refund.Status.PENDING, Refund.Status.PROCESSED),
-        ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-        available = payment.amount - committed_refunds
+        committed = Refund.objects.filter(
+            payment=payment, status__in=(Refund.Status.PENDING, Refund.Status.PROCESSED)
+        )
+        parts = committed.aggregate(
+            provider=Sum(F("amount") - F("wallet_amount")), wallet=Sum("wallet_amount")
+        )
+        provider_available = payment.amount - (parts["provider"] or Decimal("0"))
+        wallet_available = max(
+            Decimal("0"), extra_captured(payment) - (parts["wallet"] or Decimal("0"))
+        )
+        available = provider_available + wallet_available
+        wallet_amount = min(amount, wallet_available)
         if amount <= 0 or amount > available:
             raise PaymentConflict("Refund amount exceeds the refundable balance.")
-        if payment.provider.adapter_code == "internal_cash" and not manual_reference:
+        if (
+            payment.provider.adapter_code == "internal_cash"
+            and amount > wallet_amount
+            and not manual_reference
+        ):
             raise PaymentConflict(
                 "Record the completed cash or bank refund transfer reference first."
             )
         refund = Refund.objects.create(
             manual_reference=manual_reference,
+            wallet_amount=wallet_amount,
             destination="wallet"
-            if payment.provider.adapter_code == "wallet"
+            if payment.provider.adapter_code == "wallet" or wallet_amount == amount
+            else "split"
+            if wallet_amount
             else "original",
             payment=payment,
             idempotency_key=idempotency_key,
@@ -528,11 +600,16 @@ def create_refund(
             currency=payment.currency,
             reason=reason,
         )
+    provider_refund = ProviderRefund(refund)
     try:
-        result = _adapter(payment.provider).create_refund(
-            payment.provider,
-            payment,
-            refund,
+        result = (
+            _adapter(payment.provider).create_refund(
+                payment.provider, payment, provider_refund
+            )
+            if provider_refund.amount
+            else RefundResult(
+                f"wallet-share-{refund.pk}", Decimal("0"), refund.currency, "processed"
+            )
         )
     except PaymentProviderError as error:
         refund.status = Refund.Status.PENDING
@@ -545,6 +622,11 @@ def create_refund(
             status=PaymentTransaction.Status.PENDING,
             amount=refund.amount,
             currency=refund.currency,
+            snapshot={
+                "destination": refund.destination,
+                "wallet_amount": str(refund.wallet_amount),
+                "provider_amount": str(refund.amount - refund.wallet_amount),
+            },
             error_code=error.code,
         )
         raise PaymentGatewayUnavailable(
@@ -561,13 +643,18 @@ def create_refund(
             status=PaymentTransaction.Status.PENDING,
             amount=refund.amount,
             currency=refund.currency,
+            snapshot={
+                "destination": refund.destination,
+                "wallet_amount": str(refund.wallet_amount),
+                "provider_amount": str(refund.amount - refund.wallet_amount),
+            },
             error_code="provider_unavailable",
         )
         raise PaymentGatewayUnavailable(
             "The refund outcome is unconfirmed. Review the provider before retrying."
         ) from error
     if (
-        result.amount != refund.amount
+        result.amount != provider_refund.amount
         or result.currency.upper() != refund.currency.upper()
     ):
         refund.status = Refund.Status.PENDING
@@ -606,8 +693,32 @@ def complete_refund(*, refund_id, source_key, actor=None):
         if refund.status == Refund.Status.FAILED:
             raise PaymentConflict("A failed refund cannot be completed.")
         payment = Payment.objects.select_for_update().get(pk=refund.payment_id)
-        payment.refunded_amount += refund.amount
-        if payment.refunded_amount == payment.amount:
+        payment.refunded_amount += refund.amount - refund.wallet_amount
+        if refund.wallet_amount:
+            from apps.marketplace.wallets import wallet_change
+
+            wallet_change(
+                user=payment.order.user,
+                currency=refund.currency,
+                amount=refund.wallet_amount,
+                kind="refund",
+                reference=f"refund-wallet-share-{refund.pk}",
+                reason=refund.reason or "Order refund",
+                order=payment.order,
+            )
+        wallet_refunds = (
+            Refund.objects.filter(payment=payment, status="processed").aggregate(
+                total=Sum("wallet_amount")
+            )["total"]
+            or Decimal("0")
+        ) + refund.wallet_amount
+        if (
+            payment.amount
+            - payment.refunded_amount
+            + extra_captured(payment)
+            - wallet_refunds
+            == 0
+        ):
             payment.status = Payment.Status.REFUNDED
             order_status = OrderStatus.REFUNDED
         else:
@@ -625,14 +736,21 @@ def complete_refund(*, refund_id, source_key, actor=None):
                 "updated_at",
             )
         )
-        _set_order_status(
-            payment.order,
-            order_status,
-            "Store-credit refund processed."
-            if refund.destination == "wallet"
-            else "Provider-confirmed refund processed.",
-            actor=actor,
-        )
+        from apps.marketplace.models import OrderReduction
+
+        reduction_pending = OrderReduction.objects.filter(
+            order=payment.order,
+            status__in=("refunding", "refund_pending", "manual_review"),
+        ).exists()
+        if not reduction_pending:
+            _set_order_status(
+                payment.order,
+                order_status,
+                "Store-credit refund processed."
+                if refund.destination == "wallet"
+                else "Provider-confirmed refund processed.",
+                actor=actor,
+            )
         _transaction_once(
             payment,
             PaymentTransaction.Type.REFUND,
@@ -641,6 +759,11 @@ def complete_refund(*, refund_id, source_key, actor=None):
             provider_reference=refund.provider_refund_id,
             amount=refund.amount,
             currency=refund.currency,
+            snapshot={
+                "destination": refund.destination,
+                "wallet_amount": str(refund.wallet_amount),
+                "provider_amount": str(refund.amount - refund.wallet_amount),
+            },
         )
         return refund, True
 

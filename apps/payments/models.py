@@ -4,6 +4,7 @@ from decimal import Decimal
 from urllib.parse import urlparse
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
 
@@ -270,11 +271,15 @@ class PaymentTransaction(models.Model):
 
 
 class Refund(models.Model):
+    wallet_amount = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0, validators=[MinValueValidator(0)]
+    )
     destination = models.CharField(
         max_length=16,
         choices=(
             ("original", "Original payment method"),
             ("wallet", "Customer wallet"),
+            ("split", "Original payment and wallet"),
         ),
         default="original",
     )
@@ -313,6 +318,11 @@ class Refund(models.Model):
     class Meta:
         ordering = ("-created_at",)
         constraints = [
+            models.CheckConstraint(
+                condition=Q(wallet_amount__gte=0)
+                & Q(wallet_amount__lte=models.F("amount")),
+                name="refund_wallet_share_valid",
+            ),
             models.CheckConstraint(
                 condition=Q(amount__gt=Decimal("0")),
                 name="payment_refund_positive",

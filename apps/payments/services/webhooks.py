@@ -187,7 +187,7 @@ def process_webhook(
                 else major_amount(normalized["amount"])
             )
             if (
-                amount != refund.amount
+                amount != refund.amount - refund.wallet_amount
                 or normalized["currency"].upper() != refund.currency.upper()
             ):
                 raise PaymentConflict("Webhook refund amount does not match.")

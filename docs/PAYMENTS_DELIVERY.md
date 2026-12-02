@@ -78,3 +78,49 @@ API actions:
 
 Verification body: `{"code":"123456"}`. Neither seller nor admin list/detail
 responses expose the code, its hash or attempt state.
+
+
+## In-place order quantity adjustments (2026-12-02)
+
+Customer endpoints: `marketplace/order-reductions/` (create/list/retrieve) and
+`/{id}/original-invoice/?invoice={invoice_id}` (private historical PDF).
+Admin endpoints: `admin/marketplace/order-reductions/` and `/{id}/review/`.
+Review accepts approve/finalize/reject, note and optional completed manual-refund
+reference. Delegated payments administrators have access to these financial routes.
+
+The original order ID and primary gateway capture stay unchanged. Before
+fulfilment, buyers can change positive quantities of existing physical items.
+Original unit prices and delivery charges remain; added units do not multiply
+previously granted promotion/coupon totals. Removed items or downloaded/digital
+products use the existing replacement/return workflows instead. Do not combine
+increases with a net refund in one request.
+
+For a lower total, only the difference is refunded. An uncertain provider outcome
+keeps the order on hold, preserves the refund link and reserves refundable funds;
+a verified callback can be finalized without issuing a second refund. A rejection
+before payment restores the original confirmed state.
+
+For a higher total, explicit buyer wallet consent and a maximum extra-debit cap
+are enforced server-side before holding the order. Existing gateway funding can
+prefill the exact difference from the order page. Admin approval debits verified
+wallet funds and applies the quantity change atomically. If funds or stock are
+insufficient, the debit and inventory changes roll back. This is gateway-funded
+wallet settlement, not a standalone second card capture on the original payment.
+
+Committed consent/proposals are immutable. Original item, payment and invoice
+snapshots remain in the adjustment record. Stock allocations are restored and
+re-consumed for the new quantities. Item, seller, order and tax snapshots balance;
+revised invoices obtain fresh sequence numbers while historical PDFs stay
+available to the buyer and authorized financial administrators.
+
+Refunds after an increase split supplemental wallet credit from the original
+provider refund. `Refund.wallet_amount` records the supplemental share, and the
+provider is called only for `amount - wallet_amount`. Signed refund callbacks must
+match that provider portion. Wallet credit is released once after verified refund
+completion; pending portions cannot be refunded again under a new key.
+
+Validation: 81 MySQL tests passed across payment, webhook, return, finance,
+quantity-change and paid-revision suites; 48 frontend tests passed. TypeScript,
+ESLint, changed-file Ruff, Django checks and migration drift checks passed.
+New MySQL migrations were applied. Live provider and full browser acceptance
+remain separate; no real payment/refund was sent by these tests.

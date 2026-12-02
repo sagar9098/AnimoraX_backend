@@ -242,3 +242,65 @@ class PaidOrderRevision(Record):
 
     def __str__(self):
         return f"{self.original_order_id}: {self.status}"
+
+
+class OrderReduction(Record):
+    wallet_entry = models.OneToOneField(
+        "marketplace.WalletEntry", on_delete=models.PROTECT, null=True, blank=True
+    )
+    order = models.ForeignKey(
+        "orders.Order", on_delete=models.PROTECT, related_name="reductions"
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="order_reductions_requested",
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="order_reductions_reviewed",
+    )
+    reason = models.CharField(max_length=500)
+    status = models.CharField(
+        max_length=20,
+        choices=(
+            ("requested", "Requested"),
+            ("refunding", "Refund in progress"),
+            ("refund_pending", "Awaiting provider"),
+            ("manual_review", "Provider review required"),
+            ("completed", "Completed"),
+            ("rejected", "Rejected"),
+        ),
+        default="requested",
+    )
+    before_snapshot = models.JSONField()
+    proposed = models.JSONField()
+    refund_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    refund = models.OneToOneField(
+        "payments.Refund", on_delete=models.PROTECT, null=True, blank=True
+    )
+    note = models.CharField(max_length=500, blank=True)
+    idempotency_key = models.CharField(max_length=100, unique=True)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            fields = (
+                "order_id",
+                "requested_by_id",
+                "reason",
+                "before_snapshot",
+                "proposed",
+                "refund_amount",
+                "idempotency_key",
+            )
+            original = type(self).objects.filter(pk=self.pk).values(*fields).first()
+            if original and any(
+                original[field] != getattr(self, field) for field in fields
+            ):
+                raise TypeError(
+                    "Order-change consent and financial snapshots are immutable."
+                )
+        return super().save(*args, **kwargs)

@@ -59,6 +59,7 @@ from .guest_checkout import GuestCheckoutView
 from .guest_digital import GuestDigitalView
 from .integrations import IntegrationStatusView, IntegrationView
 from .offers import PublicOffersView, SellerClearanceViewSet
+from .order_reductions import AdminReductionViewSet, CustomerReductionViewSet
 from .order_revisions import OrderRevisionView
 from .paid_revisions import PaidRevisionAdminViewSet, PaidRevisionCustomerViewSet
 from .payment_fields import PayoutProfileViewSet
@@ -78,6 +79,17 @@ from .social_providers import SocialCallbackView, SocialStartView
 from .tax_policies import NamedTaxViewSet
 
 router = DefaultRouter()
+router.register(
+    "marketplace/order-reductions",
+    CustomerReductionViewSet,
+    basename="order-reductions",
+)
+router.register(
+    "admin/marketplace/order-reductions",
+    AdminReductionViewSet,
+    basename="admin-order-reductions",
+)
+
 router.register(
     "admin/marketplace/newsletter-deliveries",
     NewsletterDeliveryAdminViewSet,
