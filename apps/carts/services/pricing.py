@@ -147,6 +147,7 @@ def calculate_cart_total(cart, destination=None):
             "variant__product__seller",
         )
         .prefetch_related("variant__product")
+        .order_by("created_at", "pk")
     )
     promotions = list(active_promotions())
     lines = []

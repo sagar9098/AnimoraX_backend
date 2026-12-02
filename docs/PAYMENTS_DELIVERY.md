@@ -124,3 +124,46 @@ quantity-change and paid-revision suites; 48 frontend tests passed. TypeScript,
 ESLint, changed-file Ruff, Django checks and migration drift checks passed.
 New MySQL migrations were applied. Live provider and full browser acceptance
 remain separate; no real payment/refund was sent by these tests.
+
+
+## Standalone extra gateway capture (2026-12-02)
+
+The earlier wallet-only increase limitation above is superseded: buyers can now
+select a standalone hosted gateway charge. The receipt belongs to the original
+order change; neither a wallet top-up nor a wallet credit/debit is created.
+Original gateway captures and order IDs remain unchanged.
+
+The buyer submits `extra_payment_method: gateway`, explicit
+`gateway_extra_consent`, and `maximum_additional_amount`. After admin approval
+reserves the additional stock, POST
+`marketplace/order-reductions/{id}/gateway-payment/` with only the provider code.
+The backend derives the exact amount/currency from immutable consent; caller
+amount overrides are rejected. Hosted checkout returns to the same order page.
+POST `.../{id}/verify-gateway-payment/` or a signed existing gateway callback
+verifies capture and applies the change. The gateway selector shows supported
+hosted adapters; the separate Razorpay SDK checkout is not used by this flow.
+
+A unique extra-charge receipt binds provider/order/payment references, amount,
+currency and capture time. Repeated requests return the same checkout. Unknown
+initialization outcomes are not automatically charged again. Stock stays held
+while an external payment outcome is uncertain; rejection releases holds only
+before an external checkout has been created. A verified capture survives an
+invoice/application failure and can be finalized without recharging.
+
+Refunds reserve parts across the original payment and supplemental captures before
+provider I/O. Each provider receives only its own portion; `supplemental_amount`
+and gateway refund-part receipts keep the allocation explicit. Completion waits
+for every provider component and never credits a wallet for a direct-gateway
+portion. Signed component callbacks validate provider amount/currency, tolerate
+identical failed-event retries after reference-persistence races, and process
+legitimate existing extra-payment receipts even if new checkout at that provider
+has been disabled. The original-method replacement flow refunds the aggregate
+captured balance, not just the first capture.
+
+Focused validation: 8 standalone-feature tests passed, covering direct checkout
+without wallets, backend amount validation, stock release, capture/replay,
+component refunds, callback races, durable recovery and replacement after an
+extra capture. A deterministic cart-item tie-break fixed an intermittent quote
+comparison error encountered in setup. TypeScript and ESLint for the changed
+order component passed. The full application suite was intentionally not rerun.
+MySQL migrations were applied; live merchant acceptance remains pending.

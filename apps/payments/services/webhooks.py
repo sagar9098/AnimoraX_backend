@@ -53,7 +53,6 @@ def process_webhook(
     try:
         provider = PaymentProvider.objects.get(
             code=provider_code,
-            is_active=True,
         )
     except PaymentProvider.DoesNotExist as error:
         raise WebhookError("Payment provider is unavailable.") from error
@@ -84,6 +83,27 @@ def process_webhook(
         PaymentProviderError,
     ) as error:
         raise WebhookError("Webhook body is invalid.") from error
+    if not provider.is_active:
+        from apps.marketplace.models import OrderExtraCharge, OrderRefundPart
+
+        known_extra = (
+            OrderExtraCharge.objects.filter(
+                provider=provider,
+                provider_order_id=normalized.get("provider_order_id", ""),
+            )
+            .exclude(provider_order_id="")
+            .exists()
+        )
+        known_refund = (
+            OrderRefundPart.objects.filter(
+                provider=provider,
+                provider_refund_id=normalized.get("provider_refund_id", ""),
+            )
+            .exclude(provider_refund_id="")
+            .exists()
+        )
+        if not (known_extra or known_refund):
+            raise WebhookError("Payment provider is unavailable.")
     digest = hashlib.sha256(raw_body).hexdigest()
     event_id = event_id or payload.get("id") or digest
     try:
@@ -104,7 +124,14 @@ def process_webhook(
         )
         created = False
     if not created:
-        return event, False
+        if event.status != PaymentWebhookEvent.Status.FAILED:
+            return event, False
+        if event.payload_digest != digest or event.event_type != event_type:
+            raise WebhookError("A failed event cannot be retried with changed content.")
+        if not PaymentWebhookEvent.objects.filter(pk=event.pk, status="failed").update(
+            status="received"
+        ):
+            return event, False
 
     try:
         if event_type == "payment.captured":
@@ -123,6 +150,38 @@ def process_webhook(
                 if provider.adapter_code == PaymentProvider.Adapter.STRIPE
                 else major_amount(normalized["amount"])
             )
+            from apps.marketplace.models import OrderExtraCharge
+
+            extra = (
+                OrderExtraCharge.objects.filter(
+                    provider=provider, provider_order_id=normalized["provider_order_id"]
+                ).first()
+                if payment is None
+                else None
+            )
+            if extra is not None:
+                from rest_framework.exceptions import ValidationError
+
+                from apps.marketplace.gateway_order_changes import capture_charge
+
+                if normalized["status"] != "captured":
+                    raise PaymentConflict("The additional payment is not captured.")
+                try:
+                    capture_charge(
+                        charge_id=extra.pk,
+                        amount=amount,
+                        currency=normalized["currency"],
+                        provider_payment_id=normalized["provider_payment_id"],
+                        provider_order_id=normalized["provider_order_id"],
+                    )
+                except ValidationError as error:
+                    raise PaymentConflict(
+                        "Additional payment verification failed."
+                    ) from error
+                event.provider_payment_id = normalized["provider_payment_id"]
+                event.save(update_fields=("provider_payment_id",))
+                _finish_event(event, PaymentWebhookEvent.Status.PROCESSED)
+                return event, True
             if payment is None:
                 from rest_framework.exceptions import ValidationError
 
@@ -159,6 +218,17 @@ def process_webhook(
             event.save(update_fields=("provider_payment_id",))
             _finish_event(event, PaymentWebhookEvent.Status.PROCESSED)
         elif event_type == "payment.failed":
+            from apps.marketplace.models import OrderExtraCharge
+
+            extra = OrderExtraCharge.objects.filter(
+                provider=provider, provider_order_id=normalized["provider_order_id"]
+            ).first()
+            if extra:
+                OrderExtraCharge.objects.filter(pk=extra.pk).exclude(
+                    status="captured"
+                ).update(status="unknown")
+                _finish_event(event, PaymentWebhookEvent.Status.PROCESSED)
+                return event, True
             payment = Payment.objects.get(
                 provider=provider,
                 provider_order_id=normalized["provider_order_id"],
@@ -172,6 +242,35 @@ def process_webhook(
             )
             _finish_event(event, PaymentWebhookEvent.Status.PROCESSED)
         elif event_type == "refund.processed":
+            from apps.marketplace.models import OrderRefundPart
+
+            part = OrderRefundPart.objects.filter(
+                provider=provider, provider_refund_id=normalized["provider_refund_id"]
+            ).first()
+            if part:
+                from rest_framework.exceptions import ValidationError
+
+                from apps.marketplace.gateway_order_changes import complete_refund_part
+
+                amount = (
+                    Decimal(str(normalized["amount"]))
+                    if normalized.get("major_amount")
+                    else currency_major_amount(
+                        normalized["amount"], normalized["currency"]
+                    )
+                    if provider.adapter_code == PaymentProvider.Adapter.STRIPE
+                    else major_amount(normalized["amount"])
+                )
+                try:
+                    complete_refund_part(part.pk, amount, normalized["currency"])
+                except ValidationError as error:
+                    raise PaymentConflict(
+                        "Supplemental refund verification failed."
+                    ) from error
+                event.provider_refund_id = normalized["provider_refund_id"]
+                event.save(update_fields=("provider_refund_id",))
+                _finish_event(event, PaymentWebhookEvent.Status.PROCESSED)
+                return event, True
             refund = Refund.objects.get(
                 payment__provider=provider,
                 provider_refund_id=normalized["provider_refund_id"],
@@ -187,7 +286,8 @@ def process_webhook(
                 else major_amount(normalized["amount"])
             )
             if (
-                amount != refund.amount - refund.wallet_amount
+                amount
+                != refund.amount - refund.wallet_amount - refund.supplemental_amount
                 or normalized["currency"].upper() != refund.currency.upper()
             ):
                 raise PaymentConflict("Webhook refund amount does not match.")

@@ -62,7 +62,7 @@ class SenangPayAdapter(RegionalAdapter):
     def verified_webhook(self, provider, payload):
         if str(payload.get("status_id")) != "1":
             return {"event_type": "payment.pending"}
-        from apps.marketplace.models import WalletTopUp
+        from apps.marketplace.models import OrderExtraCharge, WalletTopUp
         from apps.payments.models import Payment
 
         payment = Payment.objects.filter(
@@ -70,6 +70,10 @@ class SenangPayAdapter(RegionalAdapter):
         ).first()
         if not payment:
             payment = WalletTopUp.objects.filter(
+                provider=provider, provider_order_id=payload.get("order_id")
+            ).first()
+        if not payment:
+            payment = OrderExtraCharge.objects.filter(
                 provider=provider, provider_order_id=payload.get("order_id")
             ).first()
         if not payment or not payload.get("transaction_id"):

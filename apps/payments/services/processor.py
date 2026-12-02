@@ -475,20 +475,37 @@ def retry_payment(*, user, payment_id, idempotency_key):
 
 
 def extra_captured(payment):
+    from apps.marketplace.models import OrderExtraCharge, OrderReduction
+
+    wallet = -(
+        OrderReduction.objects.filter(
+            order=payment.order, wallet_entry__isnull=False
+        ).aggregate(total=Sum("wallet_entry__amount"))["total"]
+        or Decimal(0)
+    )
+    gateway = OrderExtraCharge.objects.filter(
+        change__order=payment.order, status="captured"
+    ).aggregate(total=Sum("amount"))["total"] or Decimal(0)
+    return wallet + gateway
+
+
+def wallet_extra_captured(payment):
     from apps.marketplace.models import OrderReduction
 
     return -(
         OrderReduction.objects.filter(
             order=payment.order, wallet_entry__isnull=False
         ).aggregate(total=Sum("wallet_entry__amount"))["total"]
-        or Decimal("0")
+        or Decimal(0)
     )
 
 
 def settled_amount(payment):
     wallet_refunds = Refund.objects.filter(
         payment=payment, status="processed"
-    ).aggregate(total=Sum("wallet_amount"))["total"] or Decimal("0")
+    ).aggregate(total=Sum(F("wallet_amount") + F("supplemental_amount")))[
+        "total"
+    ] or Decimal("0")
     return (
         payment.amount
         - payment.refunded_amount
@@ -500,7 +517,7 @@ def settled_amount(payment):
 class ProviderRefund:
     def __init__(self, refund):
         self.refund = refund
-        self.amount = refund.amount - refund.wallet_amount
+        self.amount = refund.amount - refund.wallet_amount - refund.supplemental_amount
 
     def __getattr__(self, name):
         return getattr(self.refund, name)
@@ -568,19 +585,38 @@ def create_refund(
             payment=payment, status__in=(Refund.Status.PENDING, Refund.Status.PROCESSED)
         )
         parts = committed.aggregate(
-            provider=Sum(F("amount") - F("wallet_amount")), wallet=Sum("wallet_amount")
+            provider=Sum(F("amount") - F("wallet_amount") - F("supplemental_amount")),
+            wallet=Sum("wallet_amount"),
         )
         provider_available = payment.amount - (parts["provider"] or Decimal("0"))
         wallet_available = max(
-            Decimal("0"), extra_captured(payment) - (parts["wallet"] or Decimal("0"))
+            Decimal("0"),
+            wallet_extra_captured(payment) - (parts["wallet"] or Decimal("0")),
         )
-        available = provider_available + wallet_available
+        from apps.marketplace.models import OrderExtraCharge, OrderRefundPart
+
+        gateway_available = sum(
+            (
+                charge.amount
+                - (
+                    OrderRefundPart.objects.filter(
+                        charge=charge, refund__status__in=("pending", "processed")
+                    ).aggregate(total=Sum("amount"))["total"]
+                    or Decimal(0)
+                )
+                for charge in OrderExtraCharge.objects.filter(
+                    change__order=payment.order, status="captured"
+                )
+            ),
+            Decimal(0),
+        )
+        available = provider_available + wallet_available + gateway_available
         wallet_amount = min(amount, wallet_available)
         if amount <= 0 or amount > available:
             raise PaymentConflict("Refund amount exceeds the refundable balance.")
         if (
             payment.provider.adapter_code == "internal_cash"
-            and amount > wallet_amount
+            and amount - wallet_amount > gateway_available
             and not manual_reference
         ):
             raise PaymentConflict(
@@ -600,6 +636,14 @@ def create_refund(
             currency=payment.currency,
             reason=reason,
         )
+        if gateway_available:
+            from apps.marketplace.gateway_order_changes import reserve_refund_parts
+
+            reserve_refund_parts(refund, payment, amount - wallet_amount)
+    if refund.gateway_parts.exists():
+        from apps.marketplace.gateway_order_changes import dispatch_refund_parts
+
+        return dispatch_refund_parts(refund, payment)
     provider_refund = ProviderRefund(refund)
     try:
         result = (
@@ -693,7 +737,23 @@ def complete_refund(*, refund_id, source_key, actor=None):
         if refund.status == Refund.Status.FAILED:
             raise PaymentConflict("A failed refund cannot be completed.")
         payment = Payment.objects.select_for_update().get(pk=refund.payment_id)
-        payment.refunded_amount += refund.amount - refund.wallet_amount
+        if refund.gateway_parts.exclude(status="processed").exists():
+            raise PaymentConflict(
+                "Wait for every gateway refund component to be verified."
+            )
+        from apps.marketplace.models import OrderExtraCharge
+
+        for part in refund.gateway_parts.filter(charge__isnull=False):
+            charge = OrderExtraCharge.objects.select_for_update().get(pk=part.charge_id)
+            charge.refunded_amount += part.amount
+            if charge.refunded_amount > charge.amount:
+                raise PaymentConflict(
+                    "Supplemental refund exceeds its captured amount."
+                )
+            charge.save(update_fields=("refunded_amount", "updated_at"))
+        payment.refunded_amount += (
+            refund.amount - refund.wallet_amount - refund.supplemental_amount
+        )
         if refund.wallet_amount:
             from apps.marketplace.wallets import wallet_change
 
@@ -707,11 +767,15 @@ def complete_refund(*, refund_id, source_key, actor=None):
                 order=payment.order,
             )
         wallet_refunds = (
-            Refund.objects.filter(payment=payment, status="processed").aggregate(
-                total=Sum("wallet_amount")
-            )["total"]
-            or Decimal("0")
-        ) + refund.wallet_amount
+            (
+                Refund.objects.filter(payment=payment, status="processed").aggregate(
+                    total=Sum(F("wallet_amount") + F("supplemental_amount"))
+                )["total"]
+                or Decimal("0")
+            )
+            + refund.wallet_amount
+            + refund.supplemental_amount
+        )
         if (
             payment.amount
             - payment.refunded_amount
@@ -740,7 +804,12 @@ def complete_refund(*, refund_id, source_key, actor=None):
 
         reduction_pending = OrderReduction.objects.filter(
             order=payment.order,
-            status__in=("refunding", "refund_pending", "manual_review"),
+            status__in=(
+                "refunding",
+                "refund_pending",
+                "manual_review",
+                "awaiting_payment",
+            ),
         ).exists()
         if not reduction_pending:
             _set_order_status(

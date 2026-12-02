@@ -18,6 +18,7 @@ from rest_framework.viewsets import GenericViewSet
 
 from apps.accounts.permissions import IsCustomer
 from apps.common import api_serializers as serializers
+from apps.inventory.models import InventoryReservation
 from apps.inventory.services.stock import (
     adjust_inventory,
     consume_reservation,
@@ -61,6 +62,8 @@ def request_reduction(
     idempotency_key,
     wallet_extra_consent=False,
     maximum_additional_amount=Decimal("0"),
+    extra_payment_method="wallet",
+    gateway_extra_consent=False,
 ):
     from apps.billing.models import Invoice
     from apps.carts.services.cart import CartError, validate_variant
@@ -72,6 +75,10 @@ def request_reduction(
         if (
             previous.order_id != order.pk
             or previous.proposed["requested"] != requested
+            or previous.proposed.get("extra_payment_method", "wallet")
+            != extra_payment_method
+            or previous.proposed.get("gateway_extra_consent", False)
+            != gateway_extra_consent
             or previous.reason != reason
             or previous.proposed.get("wallet_extra_consent", False)
             != wallet_extra_consent
@@ -207,10 +214,19 @@ def request_reduction(
 
         from .policies import require_feature
 
-        require_feature("wallet_enabled")
-        if order.currency != get_store_currency() or not wallet_extra_consent:
+        require_feature(
+            "online_payment_enabled"
+            if extra_payment_method == "gateway"
+            else "wallet_enabled"
+        )
+        if extra_payment_method == "gateway":
+            if not gateway_extra_consent:
+                raise ValidationError(
+                    "Explicit extra gateway payment consent is required."
+                )
+        elif order.currency != get_store_currency() or not wallet_extra_consent:
             raise ValidationError(
-                "Extra charges require explicit wallet consent "
+                "Extra wallet charges require explicit consent "
                 "in the store base currency."
             )
         if -refund_amount > maximum_additional_amount:
@@ -240,6 +256,8 @@ def request_reduction(
         proposed={
             "requested": requested,
             "wallet_extra_consent": wallet_extra_consent,
+            "extra_payment_method": extra_payment_method,
+            "gateway_extra_consent": gateway_extra_consent,
             "maximum_additional_amount": str(maximum_additional_amount),
             "items": proposed,
             "grand_total": str(total),
@@ -328,7 +346,12 @@ def finalize_reduction(row_id, actor):
     ):
         raise ValidationError("Wait for a verified partial refund.")
     if row.refund_amount < 0 and not row.wallet_entry_id:
-        raise ValidationError("The extra charge has not been settled.")
+        from .models import OrderExtraCharge
+
+        if not OrderExtraCharge.objects.filter(
+            change=row, status="captured", amount=-row.refund_amount
+        ).exists():
+            raise ValidationError("The extra charge has not been verified.")
     order = Order.objects.select_for_update().get(pk=row.order_id)
     if order.status != "revision_pending":
         raise ValidationError("The order state changed. Review it before finalizing.")
@@ -338,6 +361,12 @@ def finalize_reduction(row_id, actor):
         or row.wallet_entry.wallet.currency != order.currency
     ):
         raise ValidationError("The extra payment does not match this order change.")
+    from apps.inventory.services.stock import release_order_reservation
+
+    for reservation in InventoryReservation.objects.select_for_update().filter(
+        pk__in=row.stock_holds, status="active"
+    ):
+        release_order_reservation(reservation=reservation)
     targets = {line["id"]: line for line in row.proposed["items"]}
     subtotal = discount = tax = Decimal(0)
     for part in order.seller_orders.select_for_update():
@@ -477,12 +506,34 @@ def finalize_reduction(row_id, actor):
 
 
 class ReductionSerializer(serializers.ModelSerializer):
+    gateway_charge = serializers.SerializerMethodField()
+
+    def get_gateway_charge(self, row):
+        from .models import OrderExtraCharge
+
+        try:
+            charge = row.gateway_charge
+        except OrderExtraCharge.DoesNotExist:
+            return None
+        return {
+            "id": str(charge.pk),
+            "status": charge.status,
+            "amount": str(charge.amount),
+            "currency": charge.currency,
+            "checkout_url": charge.checkout_url,
+            "refunded_amount": str(charge.refunded_amount),
+        }
+
     class Meta:
         model = OrderReduction
         fields = "__all__"
 
 
 class ReductionCreateSerializer(RevisionSerializer):
+    extra_payment_method = serializers.ChoiceField(
+        choices=("wallet", "gateway"), default="wallet"
+    )
+    gateway_extra_consent = serializers.BooleanField(default=False)
     wallet_extra_consent = serializers.BooleanField(default=False)
     maximum_additional_amount = serializers.DecimalField(
         max_digits=14, decimal_places=2, min_value=0, default=Decimal("0")
@@ -496,6 +547,10 @@ class ReductionReviewSerializer(serializers.Serializer):
     manual_reference = serializers.CharField(
         max_length=128, required=False, default="", allow_blank=True
     )
+
+
+class GatewayStartSerializer(serializers.Serializer):
+    provider = serializers.SlugField(max_length=64)
 
 
 class OriginalInvoiceMixin:
@@ -557,8 +612,10 @@ class CustomerReductionViewSet(
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return OrderReduction.objects.none()
-        qs = OrderReduction.objects.filter(order__user=self.request.user).order_by(
-            "-created_at", "-pk"
+        qs = (
+            OrderReduction.objects.select_related("gateway_charge")
+            .filter(order__user=self.request.user)
+            .order_by("-created_at", "-pk")
         )
         order_id = self.request.query_params.get("order")
         if order_id:
@@ -574,12 +631,46 @@ class CustomerReductionViewSet(
         row = request_reduction(user=request.user, **form.validated_data)
         return Response(self.get_serializer(row).data, status=202)
 
+    @action(detail=True, methods=("post",), url_path="gateway-payment")
+    @extend_schema(request=GatewayStartSerializer, responses=ReductionSerializer)
+    def gateway_payment(self, request, pk=None):
+        from apps.payments.models import PaymentProvider
+
+        from .gateway_order_changes import start_charge
+
+        form = GatewayStartSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        row = self.get_object()
+        provider = get_object_or_404(
+            PaymentProvider, code=form.validated_data["provider"], is_active=True
+        )
+        start_charge(row.pk, request.user, provider)
+        row.refresh_from_db()
+        return Response(ReductionSerializer(row).data)
+
+    @action(detail=True, methods=("post",), url_path="verify-gateway-payment")
+    @extend_schema(request=None, responses=ReductionSerializer)
+    def verify_gateway_payment(self, request, pk=None):
+        from .gateway_order_changes import verify_charge
+        from .models import OrderExtraCharge
+
+        class EmptySerializer(serializers.Serializer):
+            pass
+
+        form = EmptySerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        row = self.get_object()
+        charge = get_object_or_404(OrderExtraCharge, change=row)
+        verify_charge(charge)
+        row.refresh_from_db()
+        return Response(ReductionSerializer(row).data)
+
 
 class AdminReductionViewSet(OriginalInvoiceMixin, AdminResource):
     serializer_class = ReductionSerializer
-    queryset = OrderReduction.objects.select_related("order", "refund").order_by(
-        "-created_at", "-pk"
-    )
+    queryset = OrderReduction.objects.select_related(
+        "order", "refund", "gateway_charge"
+    ).order_by("-created_at", "-pk")
     http_method_names = ("get", "post", "head", "options")
 
     def create(self, request, *args, **kwargs):
@@ -598,7 +689,15 @@ class AdminReductionViewSet(OriginalInvoiceMixin, AdminResource):
             )
         with transaction.atomic():
             row = OrderReduction.objects.select_for_update().get(pk=row.pk)
-            if row.status != "requested":
+            if row.status == "awaiting_payment" and data["action"] == "reject":
+                from .models import OrderExtraCharge
+
+                if OrderExtraCharge.objects.filter(change=row).exists():
+                    raise ValidationError(
+                        "An external checkout exists. "
+                        "Verify its outcome before releasing stock."
+                    )
+            elif row.status != "requested":
                 return Response(self.get_serializer(row).data)
             order = Order.objects.select_for_update().get(pk=row.order_id)
             if order.status != "revision_pending":
@@ -606,9 +705,30 @@ class AdminReductionViewSet(OriginalInvoiceMixin, AdminResource):
             row.reviewed_by = request.user
             row.note = data["note"]
             if data["action"] == "reject":
+                from apps.inventory.services.stock import release_order_reservation
+
+                for hold in InventoryReservation.objects.select_for_update().filter(
+                    pk__in=row.stock_holds, status="active"
+                ):
+                    release_order_reservation(reservation=hold)
                 row.status = "rejected"
                 row.save()
                 freeze(order, "confirmed", request.user, data["note"])
+                return Response(self.get_serializer(row).data)
+            if (
+                row.refund_amount < 0
+                and row.proposed.get("extra_payment_method") == "gateway"
+            ):
+                from apps.inventory.services.stock import InventoryError
+
+                from .gateway_order_changes import approve_gateway_change
+
+                try:
+                    row = approve_gateway_change(row, request.user, data["note"])
+                except InventoryError as error:
+                    raise ValidationError(
+                        "Additional stock is unavailable; no payment was started."
+                    ) from error
                 return Response(self.get_serializer(row).data)
             if row.refund_amount <= 0:
                 from apps.inventory.services.stock import InventoryError

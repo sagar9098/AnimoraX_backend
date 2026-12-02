@@ -271,6 +271,9 @@ class PaymentTransaction(models.Model):
 
 
 class Refund(models.Model):
+    supplemental_amount = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0, validators=[MinValueValidator(0)]
+    )
     wallet_amount = models.DecimalField(
         max_digits=14, decimal_places=2, default=0, validators=[MinValueValidator(0)]
     )
@@ -318,6 +321,14 @@ class Refund(models.Model):
     class Meta:
         ordering = ("-created_at",)
         constraints = [
+            models.CheckConstraint(
+                condition=Q(supplemental_amount__gte=0)
+                & Q(
+                    supplemental_amount__lte=models.F("amount")
+                    - models.F("wallet_amount")
+                ),
+                name="refund_supplement_share_valid",
+            ),
             models.CheckConstraint(
                 condition=Q(wallet_amount__gte=0)
                 & Q(wallet_amount__lte=models.F("amount")),

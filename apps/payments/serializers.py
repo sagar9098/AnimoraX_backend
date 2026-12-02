@@ -52,12 +52,31 @@ class PaymentTransactionSerializer(serializers.ModelSerializer):
 
 
 class RefundSerializer(serializers.ModelSerializer):
+    gateway_parts = serializers.SerializerMethodField()
+
+    def get_gateway_parts(self, refund):
+        return [
+            {
+                "provider_code": part.provider.code,
+                "provider_name": part.provider.name,
+                "amount": str(part.amount),
+                "status": part.status,
+                "provider_refund_id": part.provider_refund_id,
+                "charge": str(part.charge_id) if part.charge_id else None,
+            }
+            for part in refund.gateway_parts.select_related("provider").order_by(
+                "created_at", "pk"
+            )
+        ]
+
     class Meta:
         model = Refund
         fields = (
             "id",
+            "gateway_parts",
             "amount",
             "wallet_amount",
+            "supplemental_amount",
             "destination",
             "currency",
             "reason",

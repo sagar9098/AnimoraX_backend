@@ -245,6 +245,7 @@ class PaidOrderRevision(Record):
 
 
 class OrderReduction(Record):
+    stock_holds = models.JSONField(default=list, blank=True)
     wallet_entry = models.OneToOneField(
         "marketplace.WalletEntry", on_delete=models.PROTECT, null=True, blank=True
     )
@@ -269,6 +270,7 @@ class OrderReduction(Record):
         choices=(
             ("requested", "Requested"),
             ("refunding", "Refund in progress"),
+            ("awaiting_payment", "Awaiting additional gateway payment"),
             ("refund_pending", "Awaiting provider"),
             ("manual_review", "Provider review required"),
             ("completed", "Completed"),
@@ -304,3 +306,106 @@ class OrderReduction(Record):
                     "Order-change consent and financial snapshots are immutable."
                 )
         return super().save(*args, **kwargs)
+
+
+class OrderExtraCharge(Record):
+    captured_at = models.DateTimeField(null=True, blank=True, editable=False)
+    change = models.OneToOneField(
+        OrderReduction, on_delete=models.PROTECT, related_name="gateway_charge"
+    )
+    provider = models.ForeignKey("payments.PaymentProvider", on_delete=models.PROTECT)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3)
+    status = models.CharField(
+        max_length=16,
+        choices=(
+            ("initializing", "Initializing"),
+            ("created", "Created"),
+            ("captured", "Captured"),
+            ("unknown", "Needs provider review"),
+        ),
+        default="initializing",
+    )
+    provider_order_id = models.CharField(max_length=128, blank=True)
+    provider_payment_id = models.CharField(max_length=128, blank=True)
+    checkout_url = models.URLField(max_length=2048, blank=True)
+    refunded_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            old = (
+                type(self)
+                .objects.filter(pk=self.pk)
+                .values(
+                    "change_id",
+                    "provider_id",
+                    "amount",
+                    "currency",
+                    "provider_order_id",
+                    "provider_payment_id",
+                )
+                .first()
+            )
+            if old and (
+                any(
+                    old[field] != getattr(self, field)
+                    for field in ("change_id", "provider_id", "amount", "currency")
+                )
+                or any(
+                    old[field] and old[field] != getattr(self, field)
+                    for field in ("provider_order_id", "provider_payment_id")
+                )
+            ):
+                raise TypeError(
+                    "Additional gateway receipt identities and amounts are immutable."
+                )
+        return super().save(*args, **kwargs)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0)
+                & Q(refunded_amount__gte=0)
+                & Q(refunded_amount__lte=models.F("amount")),
+                name="extra_charge_amounts_valid",
+            ),
+            models.UniqueConstraint(
+                fields=("provider", "provider_order_id"),
+                condition=~Q(provider_order_id=""),
+                name="extra_gateway_order_unique",
+            ),
+            models.UniqueConstraint(
+                fields=("provider", "provider_payment_id"),
+                condition=~Q(provider_payment_id=""),
+                name="extra_gateway_capture_unique",
+            ),
+        ]
+
+
+class OrderRefundPart(Record):
+    refund = models.ForeignKey(
+        "payments.Refund", on_delete=models.PROTECT, related_name="gateway_parts"
+    )
+    charge = models.ForeignKey(
+        OrderExtraCharge, on_delete=models.PROTECT, null=True, blank=True
+    )
+    provider = models.ForeignKey("payments.PaymentProvider", on_delete=models.PROTECT)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    status = models.CharField(
+        max_length=16,
+        choices=(("pending", "Pending"), ("processed", "Processed")),
+        default="pending",
+    )
+    provider_refund_id = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name="extra_refund_part_positive"
+            ),
+            models.UniqueConstraint(
+                fields=("provider", "provider_refund_id"),
+                condition=~Q(provider_refund_id=""),
+                name="extra_gateway_refund_unique",
+            ),
+        ]

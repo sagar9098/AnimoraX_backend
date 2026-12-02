@@ -21,7 +21,7 @@ from apps.orders.models import (
 )
 from apps.orders.services.cancellation import cancel_customer_order
 from apps.payments.models import Payment, Refund
-from apps.payments.services.processor import PaymentError, create_refund
+from apps.payments.services.processor import PaymentError, create_refund, settled_amount
 
 from .api import AdminResource, EnvelopeMixin
 from .models import PaidOrderRevision
@@ -126,18 +126,23 @@ def request_paid_revision(
         return previous
     payment = (
         Payment.objects.select_for_update()
-        .filter(order=order, status="captured", refunded_amount=0)
+        .filter(order=order, status__in=("captured", "partially_refunded"))
         .first()
     )
     if (
         not payment
-        or payment.amount != order.grand_total
+        or settled_amount(payment) != order.grand_total
         or order.payment_method not in {"online", "offline"}
     ):
         raise ValidationError("A fully captured online or offline order is required.")
-    if Refund.objects.filter(
-        payment=payment, status__in=("pending", "processed")
-    ).exists():
+    if (
+        settlement_mode == "wallet_difference"
+        and payment.amount - payment.refunded_amount != order.grand_total
+    ):
+        raise ValidationError(
+            "Use an original-method refund for an order with supplementary captures."
+        )
+    if Refund.objects.filter(payment=payment, status="pending").exists():
         raise ValidationError(
             "Resolve the existing refund before requesting an order revision."
         )
@@ -200,6 +205,7 @@ def finalize_paid_revision(request_id, actor):
             or row.refund.status != "processed"
             or payment.status != "refunded"
             or payment.refunded_amount != payment.amount
+            or settled_amount(payment) != 0
         ):
             raise ValidationError(
                 "Wait for a verified full refund before creating the replacement."
@@ -370,7 +376,7 @@ class PaidRevisionAdminViewSet(AdminResource):
         try:
             refund, _ = create_refund(
                 payment_id=payment.pk,
-                amount=payment.amount,
+                amount=row.original_order.grand_total,
                 reason=row.reason[:255],
                 idempotency_key=f"paid-revision-refund-{row.pk}",
                 actor=request.user,
@@ -430,8 +436,9 @@ def settle_wallet_difference(request_id, actor, review_note=""):
         )
     if (
         order.status != "revision_pending"
-        or payment.status != "captured"
-        or payment.refunded_amount
+        or payment.status not in ("captured", "partially_refunded")
+        or payment.amount - payment.refunded_amount != order.grand_total
+        or settled_amount(payment) != order.grand_total
     ):
         raise ValidationError("The order's financial state changed. Review it first.")
     if any(
@@ -439,13 +446,11 @@ def settle_wallet_difference(request_id, actor, review_note=""):
         for part in order.seller_orders.select_for_update()
     ):
         raise ValidationError("Fulfilment has started. This order cannot be revised.")
-    if Refund.objects.filter(
-        payment=payment, status__in=("pending", "processed")
-    ).exists():
+    if Refund.objects.filter(payment=payment, status="pending").exists():
         raise ValidationError("Resolve the existing refund before wallet settlement.")
     refund = Refund.objects.create(
         payment=payment,
-        amount=payment.amount,
+        amount=order.grand_total,
         currency=payment.currency,
         destination="wallet",
         reason=row.reason[:255],
@@ -455,7 +460,7 @@ def settle_wallet_difference(request_id, actor, review_note=""):
     wallet_change(
         user=order.user,
         currency=order.currency,
-        amount=payment.amount,
+        amount=order.grand_total,
         kind="refund",
         reference=f"paid-wallet-credit-{row.pk}",
         reason="Buyer-consented paid revision store credit",

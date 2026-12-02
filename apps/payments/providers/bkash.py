@@ -116,12 +116,15 @@ class BkashAdapter(RegionalAdapter):
         )
 
     def verify_webhook(self, provider, raw_body, signature, headers=None):
-        from apps.marketplace.models import WalletTopUp
+        from apps.marketplace.models import OrderExtraCharge, WalletTopUp
         from apps.payments.models import Payment
 
         reference = decode_payload(raw_body).get("paymentID", "")
         if not (
             Payment.objects.filter(
+                provider=provider, provider_order_id=reference
+            ).exists()
+            or OrderExtraCharge.objects.filter(
                 provider=provider, provider_order_id=reference
             ).exists()
             or WalletTopUp.objects.filter(
