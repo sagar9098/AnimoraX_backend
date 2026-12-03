@@ -23,6 +23,8 @@ class BusinessSettings(models.Model):
     order_edit_address_enabled = models.BooleanField(default=True)
     order_edit_prices_enabled = models.BooleanField(default=True)
     order_edit_status_enabled = models.BooleanField(default=True)
+    order_edit_cod_enabled = models.BooleanField(default=False)
+    order_edit_offline_enabled = models.BooleanField(default=False)
     extra_payment_recovery_enabled = models.BooleanField(default=True)
     order_recovery_interval_seconds = models.PositiveIntegerField(
         default=60, validators=[MinValueValidator(30), MaxValueValidator(3600)]
@@ -83,14 +85,18 @@ class BusinessSettings(models.Model):
     )
     cod_enabled = models.BooleanField(default=True)
     guest_checkout_enabled = models.BooleanField(default=True)
+    customer_account_deletion_enabled = models.BooleanField(default=True)
     online_payment_enabled = models.BooleanField(default=True)
     offline_payment_enabled = models.BooleanField(default=False)
     wallet_enabled = models.BooleanField(default=False)
     loyalty_enabled = models.BooleanField(default=False)
     pos_enabled = models.BooleanField(default=False)
+    pos_holds_enabled = models.BooleanField(default=True)
+    pos_non_cash_enabled = models.BooleanField(default=False)
     digital_products_enabled = models.BooleanField(default=False)
     compare_enabled = models.BooleanField(default=True)
     store_follow_enabled = models.BooleanField(default=True)
+    seller_storefront_enabled = models.BooleanField(default=True)
     restock_alerts_enabled = models.BooleanField(default=True)
     blog_enabled = models.BooleanField(default=True)
     chat_enabled = models.BooleanField(default=True)
@@ -212,6 +218,7 @@ class ContentPage(Record):
 
 
 class StoreSettings(Record):
+    storefront = models.JSONField(default=dict, blank=True)
     seller = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     logo_url = models.URLField(blank=True)
     banner_url = models.URLField(blank=True)
@@ -468,6 +475,8 @@ class Referral(Record):
 
 
 class PosSale(Record):
+    payment_method = models.CharField(max_length=12, default="cash", choices=(("cash", "Cash"), ("card", "Card receipt"), ("bank", "Bank receipt")))
+    payment_reference = models.CharField(max_length=128, blank=True)
     request_fingerprint = models.CharField(max_length=64, blank=True)
     order = models.OneToOneField("orders.Order", on_delete=models.PROTECT)
     operator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -475,6 +484,17 @@ class PosSale(Record):
     cash_received = models.DecimalField(max_digits=14, decimal_places=2)
     change_due = models.DecimalField(max_digits=14, decimal_places=2)
     idempotency_key = models.CharField(max_length=128, unique=True)
+
+
+class PosHeldCart(Record):
+    operator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="held_pos_carts")
+    warehouse = models.ForeignKey("inventory.Warehouse", on_delete=models.PROTECT)
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="pos_held_purchases")
+    label = models.CharField(max_length=100, blank=True)
+    items = models.JSONField()
+    status = models.CharField(max_length=12, default="held", choices=(("held", "Held"), ("completed", "Completed"), ("discarded", "Discarded")))
+    idempotency_key = models.CharField(max_length=80, unique=True)
+    sale = models.OneToOneField(PosSale, null=True, blank=True, on_delete=models.PROTECT)
 
 
 class Broadcast(Record):
@@ -812,6 +832,7 @@ from .operations_models import (  # noqa: E402,F401
     EmergencyContact,
     ErrorRoute,
     OrderExtraCharge,
+    OrderEditCollection,
     OrderReduction,
     OrderRefundPart,
     OrderRevision,

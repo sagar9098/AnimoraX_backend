@@ -1,0 +1,14 @@
+[Unit]
+Description=AnimoraX publication and integration scheduled jobs
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=animorax
+Group=animorax
+WorkingDirectory=/opt/animorax/backend
+EnvironmentFile=/etc/animorax/backend.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/animorax/backend/.venv/bin/python manage.py run_scheduled_jobs --settings=config.settings.production
+TimeoutStartSec=600
+NoNewPrivileges=true

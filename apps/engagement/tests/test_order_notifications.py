@@ -9,6 +9,15 @@ from apps.orders.tests.factories import build_order_setup
 pytestmark = pytest.mark.django_db
 
 
+@pytest.fixture(autouse=True)
+def order_notification_templates(db):
+    # Transactional test flushes remove data-migration seeds in reused MySQL.
+    from importlib import import_module
+    from django.apps import apps
+
+    import_module("apps.engagement.migrations.0004_order_notification_templates").seed(apps, None)
+
+
 def place_order(setup, django_capture_on_commit_callbacks):
     with django_capture_on_commit_callbacks(execute=True):
         quote = setup["client"].post(

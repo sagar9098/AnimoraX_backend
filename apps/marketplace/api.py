@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import mixins
@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ModelViewSet, ReadOnlyModelViewSet
 
 from apps.accounts.models import SellerProfile, User
+from apps.accounts.seller_onboarding import SellerApplicationSerializer
 from apps.accounts.permissions import (
     IsAdmin,
     IsCustomer,
@@ -77,7 +78,7 @@ class BroadcastViewSet(AdminResource):
     search_fields = ("subject", "body")
 
     @action(detail=False, methods=("post",), url_path="queue-due")
-    def queue_due(self, request):
+    def queue_due(self, request, **kwargs):
         from .notifications import process_broadcasts
 
         return Response({"queued": process_broadcasts()})
@@ -153,7 +154,7 @@ class ContentViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         return qs.filter(kind=kind) if kind else qs
 
     @action(detail=True, methods=("post",))
-    def visit(self, request, slug=None):
+    def visit(self, request, slug=None, **kwargs):
         from django.db.models import F
 
         page = self.get_object()
@@ -200,7 +201,7 @@ class StoreViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         )
 
     @action(detail=True, methods=("get",))
-    def products(self, request, store_slug=None):
+    def products(self, request, store_slug=None, **kwargs):
         profile = self.get_object()
         page = self.paginate_queryset(
             PublicProductViewSet.queryset.filter(seller_id=profile.user_id)
@@ -211,7 +212,7 @@ class StoreViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
             ).data
         )
 
-    def list(self, request):
+    def list(self, request, **kwargs):
         qs = self.get_queryset()
         config = business_settings()
         if config.business_model == "single":
@@ -241,6 +242,13 @@ class StoreViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
                 "followers": profile.user.store_followers.count(),
             }
         )
+        if not business_settings().seller_storefront_enabled:
+            data["storefront"] = {}
+        ids = data.get("storefront", {}).get("featured_product_ids", [])
+        data["featured_products"] = PublicProductDetailSerializer(
+            PublicProductViewSet.queryset.filter(seller_id=profile.user_id, pk__in=ids),
+            many=True, context={"request": request},
+        ).data
         return Response(data)
 
 
@@ -290,7 +298,7 @@ class AdminWalletViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         methods=("post",),
         serializer_class=forms.WalletAdjustmentSerializer,
     )
-    def adjust(self, request):
+    def adjust(self, request, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -306,7 +314,7 @@ class AdminWalletViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         return Response(forms.WalletEntrySerializer(entry).data)
 
     @action(detail=True, methods=("get",))
-    def history(self, request, pk=None):
+    def history(self, request, pk=None, **kwargs):
         wallet = self.get_object()
         page = self.paginate_queryset(wallet.entries.order_by("-created_at"))
         return self.get_paginated_response(
@@ -319,7 +327,7 @@ class CustomerListsView(EnvelopeMixin, GenericViewSet):
     serializer_class = forms.CustomerProductSerializer
 
     @action(detail=False, methods=("get", "post", "delete"))
-    def compare(self, request):
+    def compare(self, request, **kwargs):
         require_feature("compare_enabled")
         if request.method != "GET":
             serializer = forms.CustomerProductSerializer(data=request.data)
@@ -349,7 +357,7 @@ class CustomerListsView(EnvelopeMixin, GenericViewSet):
         )
 
     @action(detail=False, methods=("get", "post", "delete"))
-    def follows(self, request):
+    def follows(self, request, **kwargs):
         require_feature("store_follow_enabled")
         if request.method != "GET":
             serializer = forms.CustomerSellerSerializer(data=request.data)
@@ -375,7 +383,7 @@ class CustomerListsView(EnvelopeMixin, GenericViewSet):
         )
 
     @action(detail=False, methods=("get", "post", "delete"))
-    def restock(self, request):
+    def restock(self, request, **kwargs):
         require_feature("restock_alerts_enabled")
         if request.method != "GET":
             serializer = forms.CustomerVariantSerializer(data=request.data)
@@ -414,7 +422,7 @@ class ConversationViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
     @action(
         detail=False, methods=("post",), serializer_class=forms.CustomerSellerSerializer
     )
-    def start(self, request):
+    def start(self, request, **kwargs):
         require_feature("chat_enabled")
         if not IsCustomer().has_permission(request, self):
             raise PermissionDenied("A customer account is required.")
@@ -431,7 +439,7 @@ class ConversationViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
     @action(
         detail=True, methods=("get", "post"), serializer_class=forms.MessageSerializer
     )
-    def messages(self, request, pk=None):
+    def messages(self, request, pk=None, **kwargs):
         require_feature("chat_enabled")
         conversation = self.get_object()
         if request.method == "POST":
@@ -473,7 +481,7 @@ class PromotionAdminViewSet(AdminResource):
     search_fields = ("name",)
 
     @action(detail=True, methods=("post",))
-    def approve(self, request, pk=None):
+    def approve(self, request, pk=None, **kwargs):
         offer = self.get_object()
         if offer.owner_id and any(
             product.seller_id != offer.owner_id or product.status != "approved"
@@ -488,7 +496,7 @@ class PromotionAdminViewSet(AdminResource):
         return Response(self.get_serializer(offer).data)
 
     @action(detail=True, methods=("post",))
-    def reject(self, request, pk=None):
+    def reject(self, request, pk=None, **kwargs):
         offer = self.get_object()
         offer.approval_status = "rejected"
         offer.review_note = "Rejected by administrator"
@@ -545,7 +553,7 @@ class TopUpViewSet(EnvelopeMixin, mixins.CreateModelMixin, ReadOnlyModelViewSet)
             "provider", "user"
         )
 
-    def create(self, request):
+    def create(self, request, **kwargs):
         from .funding import start_topup
 
         serializer = self.get_serializer(data=request.data)
@@ -554,7 +562,7 @@ class TopUpViewSet(EnvelopeMixin, mixins.CreateModelMixin, ReadOnlyModelViewSet)
         return Response(self.get_serializer(topup).data, status=201)
 
     @action(detail=True, methods=("post",))
-    def verify(self, request, pk=None):
+    def verify(self, request, pk=None, **kwargs):
         from .funding import verify_topup
 
         topup = verify_topup(self.get_object())
@@ -575,7 +583,7 @@ class PosViewSet(EnvelopeMixin, mixins.CreateModelMixin, ReadOnlyModelViewSet):
             else qs.filter(warehouse__seller=self.request.user)
         )
 
-    def create(self, request):
+    def create(self, request, **kwargs):
         from apps.carts.services.cart import CartError
         from apps.checkout.services.quote import CheckoutError
         from apps.inventory.services.stock import InventoryError
@@ -587,6 +595,8 @@ class PosViewSet(EnvelopeMixin, mixins.CreateModelMixin, ReadOnlyModelViewSet):
         serializer.is_valid(raise_exception=True)
         try:
             sale = create_pos_sale(operator=request.user, **serializer.validated_data)
+        except IntegrityError as error:
+            raise ValidationError("This sale or receipt is already recorded. Refresh before retrying.") from error
         except (CartError, CheckoutError, OrderCreationError, InventoryError) as error:
             raise ValidationError(str(error)) from error
         return Response(self.get_serializer(sale).data, status=201)
@@ -603,7 +613,7 @@ class SellerWithdrawalViewSet(
             return models.WithdrawalRequest.objects.none()
         return models.WithdrawalRequest.objects.filter(seller=self.request.user)
 
-    def create(self, request):
+    def create(self, request, **kwargs):
         from .withdrawals import request_withdrawal
 
         serializer = self.get_serializer(data=request.data)
@@ -614,7 +624,7 @@ class SellerWithdrawalViewSet(
         return Response(self.get_serializer(withdrawal).data, status=201)
 
     @action(detail=False, methods=("get",))
-    def methods(self, request):
+    def methods(self, request, **kwargs):
         return Response(
             forms.WithdrawalMethodSerializer(
                 models.WithdrawalMethod.objects.filter(is_active=True), many=True
@@ -638,7 +648,7 @@ class AdminWithdrawalViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
     )
 
     @action(detail=True, methods=("post",), serializer_class=WithdrawalReviewSerializer)
-    def review(self, request, pk=None):
+    def review(self, request, pk=None, **kwargs):
         from .withdrawals import review_withdrawal
 
         serializer = self.get_serializer(data=request.data)
@@ -651,16 +661,9 @@ class AdminWithdrawalViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         return Response(forms.WithdrawalSerializer(withdrawal).data)
 
 
-class SellerApplySerializer(serializers.Serializer):
-    store_name = serializers.CharField(max_length=180)
-    store_slug = serializers.SlugField(max_length=180)
-    legal_name = serializers.CharField(max_length=180)
-    tax_identifier = serializers.CharField(max_length=64)
-
-
 class SellerApplyView(EnvelopeMixin, GenericAPIView):
     permission_classes = (IsCustomer,)
-    serializer_class = SellerApplySerializer
+    serializer_class = SellerApplicationSerializer
 
     def post(self, request):
         from django.contrib.auth.models import Group
@@ -674,19 +677,15 @@ class SellerApplyView(EnvelopeMixin, GenericAPIView):
             User.objects.select_for_update().get(pk=request.user.id)
             if SellerProfile.objects.filter(user=request.user).exists():
                 raise ValidationError("Your seller profile already exists.")
-            if SellerProfile.objects.filter(
-                store_slug=serializer.validated_data["store_slug"]
-            ).exists():
-                raise ValidationError(
-                    {"store_slug": "This store address is already taken."}
-                )
-            SellerProfile.objects.create(user=request.user, **serializer.validated_data)
-            request.user.groups.add(Group.objects.get(name="seller"))
+            from apps.accounts.seller_onboarding import create_profile_with_slug
+            profile = create_profile_with_slug(user=request.user, **serializer.validated_data)
+            request.user.groups.add(Group.objects.get_or_create(name="seller")[0])
         return Response(
             {
                 "message": (
                     "Seller profile created. Complete your KYC in the seller workspace."
-                )
+                ),
+                "store_slug": profile.store_slug
             },
             status=201,
         )
@@ -732,7 +731,21 @@ class ChoicesView(EnvelopeMixin, GenericAPIView):
                 )
             if request.query_params.get("editable") == "true":
                 qs = qs.filter(status__in=("draft", "rejected"))
-            result = [{"value": str(item.id), "label": item.name} for item in qs[:50]]
+            if request.query_params.get("approved") == "true":
+                qs = qs.filter(status=Product.Status.APPROVED)
+            selected = request.query_params.get("selected")
+            if selected:
+                from uuid import UUID
+                ids = selected.split(",")
+                try:
+                    if len(ids) > 100:
+                        raise ValueError
+                    for value in ids:
+                        UUID(value)
+                except (ValueError, TypeError, AttributeError):
+                    raise ValidationError({"selected": "Choose up to 100 valid product IDs."})
+                qs = qs.filter(pk__in=ids)
+            result = [{"value": str(item.id), "label": item.name} for item in qs.order_by("name", "pk")[:100 if selected else 50]]
         elif kind == "warehouse":
             qs = Warehouse.objects.filter(is_active=True).filter(
                 Q(name__icontains=search) | Q(code__icontains=search)
@@ -765,6 +778,11 @@ class ChoicesView(EnvelopeMixin, GenericAPIView):
                 }
                 for item in qs[:50]
             ]
+        elif kind == "category":
+            from apps.catalogue.models import Category
+
+            qs = Category.objects.filter(is_active=True, name__icontains=search).order_by("name", "id")
+            result = [{"value": str(item.pk), "label": item.name} for item in qs[:100]]
         elif kind == "customer":
             qs = User.objects.filter(is_active=True, groups__name="customer").filter(
                 Q(email__icontains=search) | Q(first_name__icontains=search)
@@ -851,7 +869,7 @@ class OfflineAdminViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
     queryset = models.OfflinePaymentSubmission.objects.select_related("order", "method")
 
     @action(detail=True, methods=("post",), serializer_class=OfflineReviewSerializer)
-    def review(self, request, pk=None):
+    def review(self, request, pk=None, **kwargs):
         from .offline import review_offline
 
         serializer = self.get_serializer(data=request.data)

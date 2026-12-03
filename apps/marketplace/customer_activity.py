@@ -65,9 +65,9 @@ class PersonalRecommendationsView(EnvelopeMixin, APIView):
     serializer_class = PublicProductDetailSerializer
 
     def get(self, request):
-        categories = RecentlyViewed.objects.filter(user=request.user).values_list(
+        categories = list(RecentlyViewed.objects.filter(user=request.user).values_list(
             "product__category_id", flat=True
-        )[:20]
+        )[:20])
         searches = list(
             CustomerSearchActivity.objects.filter(customer=request.user).values_list(
                 "query", flat=True

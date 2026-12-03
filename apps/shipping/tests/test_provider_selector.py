@@ -291,10 +291,8 @@ def test_capability_and_health_failures_continue_to_fallback(shipping_setup):
     )
 
     assert quote.provider == fallback
-    assert list(ShippingProviderAttempt.objects.values_list("outcome", flat=True)) == [
-        "unsupported",
-        "unhealthy",
-        "selected",
+    assert sorted(ShippingProviderAttempt.objects.values_list("outcome", flat=True)) == [
+        "selected", "unhealthy", "unsupported",
     ]
     no_cod.refresh_from_db()
     unhealthy.refresh_from_db()

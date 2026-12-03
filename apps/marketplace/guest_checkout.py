@@ -145,6 +145,7 @@ class GuestCheckoutView(EnvelopeMixin, APIView):
                     user=session.user,
                     quote_id=serializer.validated_data["checkout_quote"],
                     idempotency_key=serializer.validated_data["idempotency_key"],
+                    guest_session_id=session.pk,
                 )
             except OrderCreationError as error:
                 raise ValidationError(str(error)) from error

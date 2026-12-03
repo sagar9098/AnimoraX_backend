@@ -1,0 +1,14 @@
+[Unit]
+Description=AnimoraX notification delivery batch
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=animorax
+Group=animorax
+WorkingDirectory=/opt/animorax/backend
+EnvironmentFile=/etc/animorax/backend.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/animorax/backend/.venv/bin/python manage.py process_notifications --limit 200 --retry-failed --settings=config.settings.production
+TimeoutStartSec=300
+NoNewPrivileges=true

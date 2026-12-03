@@ -129,7 +129,7 @@ class ERPAdminViewSet(AdminResource):
         )
 
     @action(detail=True, methods=("post",))
-    def rotate(self, request, pk=None):
+    def rotate(self, request, pk=None, **kwargs):
         class EmptySerializer(serializers.Serializer):
             pass
 

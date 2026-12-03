@@ -309,7 +309,7 @@ class PaidRevisionAdminViewSet(AdminResource):
     @action(
         detail=True, methods=("post",), serializer_class=PaidRevisionReviewSerializer
     )
-    def review(self, request, pk=None):
+    def review(self, request, pk=None, **kwargs):
         form = self.get_serializer(data=request.data)
         form.is_valid(raise_exception=True)
         data = form.validated_data

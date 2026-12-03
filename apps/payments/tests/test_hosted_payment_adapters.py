@@ -91,7 +91,7 @@ def test_stripe_hosted_checkout_verification_refund_and_webhook(
         requests.append((request, timeout))
         return FakeResponse(next(responses))
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("apps.payments.providers.stripe.safe_urlopen", fake_urlopen)
     monkeypatch.setattr("time.time", lambda: 1786450000)
     provider = SimpleNamespace(
         key_secret_env_var="STRIPE_SECRET",
@@ -183,7 +183,7 @@ def test_paypal_orders_capture_refund_and_webhook_normalization(monkeypatch):
         requests.append((request, timeout))
         return FakeResponse(next(responses))
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("apps.payments.providers.paypal.safe_urlopen", fake_urlopen)
     provider = SimpleNamespace(
         key_id_env_var="PAYPAL_CLIENT",
         key_secret_env_var="PAYPAL_SECRET",
@@ -277,7 +277,7 @@ def test_phonepe_checkout_status_refund_and_sha_webhook(monkeypatch):
         requests.append((request, timeout))
         return FakeResponse(next(responses))
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("apps.payments.providers.phonepe.safe_urlopen", fake_urlopen)
     provider = SimpleNamespace(
         key_id_env_var="PHONEPE_CLIENT",
         key_secret_env_var="PHONEPE_SECRET",

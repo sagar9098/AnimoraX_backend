@@ -60,6 +60,7 @@ def order_row(order):
         "id": str(order.id),
         "number": order.order_number,
         "product": first.product_snapshot.get("name", "Product") if first else "Order",
+        "product_id": str(first.product_id) if first and first.product_id else None,
         "image": image_url,
         "item_count": len(items),
         "customer": order.user.get_full_name()

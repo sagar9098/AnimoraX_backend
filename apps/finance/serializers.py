@@ -121,6 +121,7 @@ class SettlementTransitionSerializer(serializers.Serializer):
 
 class ReportQuerySerializer(serializers.Serializer):
     currency = serializers.ChoiceField(choices=STORE_CURRENCIES, required=False)
+    report_currency = serializers.ChoiceField(choices=STORE_CURRENCIES, required=False)
     start = serializers.DateTimeField(required=False)
     end = serializers.DateTimeField(required=False)
     output = serializers.ChoiceField(

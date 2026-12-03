@@ -187,11 +187,11 @@ class ModerationActionsMixin:
         return Response({"status": "success", "data": self.get_serializer(review).data})
 
     @action(detail=True, methods=("post",))
-    def approve(self, request, pk=None):
+    def approve(self, request, pk=None, **kwargs):
         return self._moderate(request, True)
 
     @action(detail=True, methods=("post",))
-    def reject(self, request, pk=None):
+    def reject(self, request, pk=None, **kwargs):
         return self._moderate(request, False)
 
 
@@ -222,7 +222,7 @@ class NotificationViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
         )
 
     @action(detail=True, methods=("post",), url_path="mark-read")
-    def mark_read(self, request, pk=None):
+    def mark_read(self, request, pk=None, **kwargs):
         notification = mark_notification_read(notification=self.get_object())
         return Response(
             {"status": "success", "data": self.get_serializer(notification).data}
@@ -235,7 +235,7 @@ class AdminNotificationTemplateViewSet(SuccessEnvelopeMixin, ModelViewSet):
     queryset = NotificationTemplate.objects.order_by("code", "channel")
 
     @action(detail=False, methods=("post",), url_path="dispatch")
-    def send_notifications(self, request):
+    def send_notifications(self, request, **kwargs):
         serializer = NotificationDispatchSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -285,7 +285,7 @@ class CustomerSupportTicketViewSet(
         )
 
     @action(detail=True, methods=("post",))
-    def messages(self, request, pk=None):
+    def messages(self, request, pk=None, **kwargs):
         serializer = SupportMessageCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -312,7 +312,7 @@ class AgentSupportTicketViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
     ).prefetch_related("messages__author", "status_history__actor")
 
     @action(detail=True, methods=("post",))
-    def messages(self, request, pk=None):
+    def messages(self, request, pk=None, **kwargs):
         serializer = SupportMessageCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -329,7 +329,7 @@ class AgentSupportTicketViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
         )
 
     @action(detail=True, methods=("post",))
-    def transition(self, request, pk=None):
+    def transition(self, request, pk=None, **kwargs):
         serializer = SupportTicketUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:

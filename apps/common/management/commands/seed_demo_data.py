@@ -1017,6 +1017,8 @@ class Command(BaseCommand):
             self.seed_reference_data()
             self.sellers = self.seed_sellers()
             self.seed_catalogue()
+            from apps.common.demo_artwork import refresh_demo_artwork
+            refresh_demo_artwork()
             self.seed_shipping_and_coupons()
             self.seed_homepage()
             self.customers = self.seed_customers()
@@ -1355,7 +1357,7 @@ class Command(BaseCommand):
                 "",
                 "carousel",
                 {"ordering": "-created_at"},
-                8,
+                10,
                 30,
             ),
             (
@@ -1365,7 +1367,7 @@ class Command(BaseCommand):
                 "Electronics",
                 "carousel",
                 {"category_slug": "electronics"},
-                8,
+                10,
                 40,
             ),
             ("demo-brands", "top_brands", "Brands people love", "", "grid", {}, 8, 50),
@@ -1376,7 +1378,7 @@ class Command(BaseCommand):
                 "Home",
                 "grid",
                 {"category_slug": "home"},
-                8,
+                10,
                 60,
             ),
             (
@@ -1386,7 +1388,7 @@ class Command(BaseCommand):
                 "Sports",
                 "carousel",
                 {"category_slug": "sports"},
-                8,
+                10,
                 70,
             ),
         ]

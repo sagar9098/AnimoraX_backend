@@ -1,3 +1,4 @@
+from apps.common.outbound import urlopen as safe_urlopen
 import base64
 import json
 import urllib.error
@@ -54,7 +55,7 @@ class RazorpayPaymentAdapter(BasePaymentProviderAdapter):
             method=method,
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with safe_urlopen(request, timeout=timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
         except (
             urllib.error.HTTPError,

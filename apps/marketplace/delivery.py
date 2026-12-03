@@ -140,7 +140,7 @@ class DeliveryManagementViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         )
 
     @action(detail=False, methods=("get",))
-    def staff(self, request):
+    def staff(self, request, **kwargs):
         require_feature("delivery_staff_enabled")
         return Response(
             list(
@@ -151,7 +151,7 @@ class DeliveryManagementViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         )
 
     @action(detail=False, methods=("post",), serializer_class=AssignSerializer)
-    def assign(self, request):
+    def assign(self, request, **kwargs):
         require_feature("delivery_staff_enabled")
         form = self.get_serializer(data=request.data)
         form.is_valid(raise_exception=True)
@@ -188,7 +188,13 @@ class DeliveryManagementViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
                 .exclude(status__in=("cancelled", "failed"))
                 .exclude(pk=shipment.pk)
             )
-            if shipment.seller_order.order.payment_method == "cod" and other.exists():
+            from .models import OrderEditCollection
+            extra_dues = OrderEditCollection.objects.filter(
+                change__proposed__seller_order=str(shipment.seller_order_id),
+                change__status="completed", method="cod", status="pending",
+            )
+            extra_cash = sum((-due.change.refund_amount for due in extra_dues.select_related("change")), Decimal(0))
+            if (shipment.seller_order.order.payment_method == "cod" or extra_cash) and other.exists():
                 raise ValidationError(
                     "Split COD shipments require an explicit collection "
                     "allocation before staff assignment."
@@ -219,7 +225,7 @@ class DeliveryManagementViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
                     delivery_fee=business_settings().delivery_fee_per_order,
                     cash_due=shipment.seller_order.grand_total
                     if shipment.seller_order.order.payment_method == "cod"
-                    else 0,
+                    else extra_cash,
                 )
             DeliveryAssignmentEvent.objects.create(
                 assignment=assignment,
@@ -244,7 +250,7 @@ class StaffDeliveryViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         return self.queryset.filter(staff=self.request.user)
 
     @action(detail=True, methods=("post",), serializer_class=StatusSerializer)
-    def progress(self, request, pk=None):
+    def progress(self, request, pk=None, **kwargs):
         require_feature("delivery_staff_enabled")
         form = self.get_serializer(data=request.data)
         form.is_valid(raise_exception=True)
@@ -290,7 +296,8 @@ class StaffDeliveryViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         return Response(AssignmentSerializer(self.get_object()).data)
 
     @action(detail=True, methods=("post",), serializer_class=CompleteSerializer)
-    def complete(self, request, pk=None):
+    @transaction.atomic
+    def complete(self, request, pk=None, **kwargs):
         require_feature("delivery_staff_enabled")
         form = self.get_serializer(data=request.data)
         form.is_valid(raise_exception=True)
@@ -318,6 +325,15 @@ class StaffDeliveryViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
                 shipment = Shipment.objects.select_for_update().get(
                     pk=locked.shipment_id
                 )
+                from .models import OrderEditCollection
+                from .order_collections import collect_due
+                for due in OrderEditCollection.objects.filter(
+                    change__proposed__seller_order=str(shipment.seller_order_id),
+                    change__status="completed", method="cod", status="pending",
+                ):
+                    if not locked.cash_due or not form.validated_data["cash_collected"]:
+                        raise ValidationError("Collect the revised order's COD dues first.")
+                    collect_due(due.pk, request.user, f"delivery-{locked.pk}")
                 if (
                     not shipment.delivery_verification_required
                     and shipment.status != "delivered"
@@ -379,7 +395,7 @@ class CashRemittanceViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
     serializer_class = RemittanceSerializer
     queryset = DeliveryCashRemittance.objects.all()
 
-    def create(self, request):
+    def create(self, request, **kwargs):
         form = self.get_serializer(data=request.data)
         form.is_valid(raise_exception=True)
         data = form.validated_data
@@ -437,7 +453,7 @@ class DeliveryWithdrawalViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
             else self.queryset.filter(staff=self.request.user)
         )
 
-    def create(self, request):
+    def create(self, request, **kwargs):
         require_feature("delivery_staff_enabled")
         form = self.get_serializer(data=request.data)
         form.is_valid(raise_exception=True)
@@ -466,7 +482,7 @@ class DeliveryWithdrawalViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         return Response(self.get_serializer(withdrawal).data, status=201)
 
     @action(detail=True, methods=("post",), permission_classes=(IsAdmin,))
-    def review(self, request, pk=None):
+    def review(self, request, pk=None, **kwargs):
         from .api import WithdrawalReviewSerializer
 
         form = WithdrawalReviewSerializer(data=request.data)

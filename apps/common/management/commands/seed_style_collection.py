@@ -96,17 +96,11 @@ class Command(BaseCommand):
                 quantity_step=source.quantity_step,
                 status="approved",
             )
-            images = list(source.images.all())
-            if not images:
-                raise CommandError(f"Missing product image: {source_name}")
-            for order, image in enumerate(images):
-                ProductImage.objects.create(
-                    product=product,
-                    image_url=image.image_url,
-                    alt_text=name,
-                    is_primary=order == 0,
-                    sort_order=order,
-                )
+            ProductImage.objects.create(
+                product=product,
+                image_url=f"/images/products/demo-{slug}.svg",
+                alt_text=name, is_primary=True, sort_order=0,
+            )
             for order, variant in enumerate(source.variants.filter(is_active=True)):
                 stock = variant.inventory_balances.filter(
                     warehouse__is_active=True
@@ -144,6 +138,8 @@ class Command(BaseCommand):
                     reserved_quantity=0,
                 )
             created += 1
+        from apps.common.demo_artwork import refresh_demo_artwork
+        refresh_demo_artwork()
         self.stdout.write(
             self.style.SUCCESS(
                 f"Added {created} curated demo products; existing products unchanged."

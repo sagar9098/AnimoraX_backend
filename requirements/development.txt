@@ -1,6 +1,6 @@
 -r base.txt
 
-pytest>=8.3,<9
+pytest>=9.2,<10
 pytest-django>=4.11,<5
 fakeredis[lua]>=2.34,<3
 ruff>=0.12,<1

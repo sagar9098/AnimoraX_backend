@@ -134,7 +134,7 @@ class ShippingAccountViewSet(StoreShippingViewSet):
     serializer_class = AccountSerializer
 
     @action(detail=True, methods=("post",), url_path="test-connection")
-    def test_connection(self, request, pk=None):
+    def test_connection(self, request, pk=None, **kwargs):
         account = self.get_object()
         try:
             if not os.getenv(account.credential_env_var):

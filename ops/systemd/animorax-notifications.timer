@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule AnimoraX notification batches
+
+[Timer]
+OnBootSec=20
+OnUnitInactiveSec=10
+AccuracySec=1
+Unit=animorax-notifications.service
+
+[Install]
+WantedBy=timers.target

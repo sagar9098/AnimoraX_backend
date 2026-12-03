@@ -3,7 +3,8 @@ import io
 import json
 import os
 from datetime import timedelta
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from apps.common.outbound import urlopen
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
@@ -132,7 +133,7 @@ class AIImageJobViewSet(
 
     @action(detail=True, methods=("post",))
     @transaction.atomic
-    def apply(self, request, pk=None):
+    def apply(self, request, pk=None, **kwargs):
         class ApplySerializer(serializers.Serializer):
             alt_text = serializers.CharField(
                 max_length=255, required=False, allow_blank=True

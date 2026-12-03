@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule AnimoraX publication and integration batches
+
+[Timer]
+OnBootSec=30
+OnUnitInactiveSec=30
+AccuracySec=1
+Unit=animorax-scheduled.service
+
+[Install]
+WantedBy=timers.target

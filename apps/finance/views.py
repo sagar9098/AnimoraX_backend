@@ -134,7 +134,10 @@ class SellerReportView(GenericAPIView):
         query.is_valid(raise_exception=True)
         parameters = dict(query.validated_data)
         output = parameters.pop("output")
-        totals, entries = seller_report(seller=request.user, **parameters)
+        try:
+            totals, entries = seller_report(seller=request.user, **parameters)
+        except FinanceError as error:
+            _raise_finance(error)
         if output == "csv":
             return _seller_csv_response(
                 seller_id=request.user.id,
@@ -166,12 +169,12 @@ class AdminLedgerViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
     )
 
     @action(detail=False, methods=("post",))
-    def reconcile(self, request):
+    def reconcile(self, request, **kwargs):
         created = reconcile_finance()
         return Response({"status": "success", "data": {"created_entries": created}})
 
     @action(detail=False, methods=("post",))
-    def adjustments(self, request):
+    def adjustments(self, request, **kwargs):
         serializer = AdjustmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -220,7 +223,7 @@ class AdminSettlementViewSet(
         )
 
     @action(detail=True, methods=("post",))
-    def transition(self, request, pk=None):
+    def transition(self, request, pk=None, **kwargs):
         serializer = SettlementTransitionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -249,7 +252,10 @@ class AdminReportView(GenericAPIView):
         query.is_valid(raise_exception=True)
         parameters = dict(query.validated_data)
         output = parameters.pop("output")
-        totals, entries = seller_report(seller=seller, **parameters)
+        try:
+            totals, entries = seller_report(seller=seller, **parameters)
+        except FinanceError as error:
+            _raise_finance(error)
         if output == "csv":
             response = HttpResponse(content_type="text/csv; charset=utf-8")
             response["Content-Disposition"] = (

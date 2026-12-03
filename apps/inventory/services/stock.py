@@ -47,10 +47,17 @@ def _quantity(value):
         raise InvalidInventoryOperation("Quantity must be a valid decimal.") from error
 
 
-def _assert_ownership(*, warehouse, variant, actor):
+def _assert_ownership(*, warehouse, variant, actor, allow_admin=False):
+    if actor is None or warehouse.seller_id != variant.product.seller_id:
+        raise InventoryOwnershipError(
+            "The warehouse and product variant must belong to the same seller."
+        )
+    if allow_admin and actor.is_active and (
+        actor.is_superuser or actor.groups.filter(name="admin").exists()
+    ):
+        return
     if (
-        actor is None
-        or warehouse.seller_id != actor.id
+        warehouse.seller_id != actor.id
         or variant.product.seller_id != actor.id
     ):
         raise InventoryOwnershipError(
@@ -144,8 +151,11 @@ def adjust_inventory(
     reference="",
     note="",
     idempotency_key=None,
+    allow_admin=False,
 ):
-    _assert_ownership(warehouse=warehouse, variant=variant, actor=actor)
+    _assert_ownership(
+        warehouse=warehouse, variant=variant, actor=actor, allow_admin=allow_admin
+    )
     normalized = {
         field_name: _quantity(deltas.get(field_name, 0))
         for field_name in BALANCE_FIELDS

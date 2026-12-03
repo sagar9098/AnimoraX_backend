@@ -191,7 +191,7 @@ class SellerProductViewSet(SuccessEnvelopeMixin, ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=("post",))
-    def submit(self, request, pk=None):
+    def submit(self, request, pk=None, **kwargs):
         product = self.get_object()
         try:
             product = submit_product(
@@ -217,7 +217,7 @@ class SellerProductViewSet(SuccessEnvelopeMixin, ModelViewSet):
         methods=("post",),
         url_path="generate-variant-combinations",
     )
-    def generate_variant_combinations(self, request, pk=None):
+    def generate_variant_combinations(self, request, pk=None, **kwargs):
         product = self.get_object()
         _ensure_editable(product, request.user)
         request_serializer = VariantGenerationRequestSerializer(data=request.data)
@@ -600,7 +600,7 @@ class PublicProductViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
         return response
 
     @action(detail=False, methods=("get",), url_path="search-assistance")
-    def search_assistance(self, request):
+    def search_assistance(self, request, **kwargs):
         return Response(
             {
                 "status": "success",
@@ -621,7 +621,7 @@ class PublicProductViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
         responses=ProductFilterMetadataSerializer,
     )
     @action(detail=False, methods=("get",), url_path="filters")
-    def filters(self, request):
+    def filters(self, request, **kwargs):
         category_slug = request.query_params.get("category", "").strip()
         if not category_slug:
             raise ValidationError({"category": "Category is required."})
@@ -722,7 +722,7 @@ class PublicProductViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
         responses=PublicProductDetailSerializer(many=True),
     )
     @action(detail=False, methods=("get",), url_path="recommendations")
-    def recommendations(self, request):
+    def recommendations(self, request, **kwargs):
         try:
             limit = int(request.query_params.get("limit", 12))
         except (TypeError, ValueError) as error:
@@ -796,7 +796,7 @@ class AdminProductReviewViewSet(
         methods=("get",),
         url_path=r"images/(?P<image_id>[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})",
     )
-    def preview_image(self, request, pk=None, image_id=None):
+    def preview_image(self, request, pk=None, image_id=None, **kwargs):
         try:
             product_id = uuid.UUID(pk)
         except (ValueError, TypeError):
@@ -845,11 +845,11 @@ class AdminProductReviewViewSet(
         )
 
     @action(detail=True, methods=("post",))
-    def approve(self, request, pk=None):
+    def approve(self, request, pk=None, **kwargs):
         return self._review(request, approve=True)
 
     @action(detail=True, methods=("post",))
-    def reject(self, request, pk=None):
+    def reject(self, request, pk=None, **kwargs):
         return self._review(request, approve=False)
 
 

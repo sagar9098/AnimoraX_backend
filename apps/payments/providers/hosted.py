@@ -4,7 +4,8 @@ import json
 from decimal import Decimal
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from apps.common.outbound import urlopen
 
 from .base import BasePaymentProviderAdapter, PaymentProviderError
 from .helpers import environment_secret

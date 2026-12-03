@@ -1,4 +1,10 @@
-.env
+.env*
+!.env.example
+*.sql
+*.dump
+*.bak
+backups
+logs
 .git
 .github
 .pytest_cache

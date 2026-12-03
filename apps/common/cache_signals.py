@@ -17,6 +17,7 @@ PUBLIC_APPS = {
 PUBLIC_MARKETPLACE = {
     "businesssettings",
     "storesettings",
+    "storefollow",
     "contentpage",
     "pageseo",
     "currencyrate",

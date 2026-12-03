@@ -65,7 +65,7 @@ class DeliveryCodeSerializer(serializers.Serializer):
 class DeliveryVerificationMixin:
     @extend_schema(request=DeliveryCodeSerializer, responses=ShipmentSerializer)
     @action(detail=True, methods=("post",), url_path="verify-delivery")
-    def verify_delivery(self, request, pk=None):
+    def verify_delivery(self, request, pk=None, **kwargs):
         serializer = DeliveryCodeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         shipment = self.get_object()
@@ -155,7 +155,7 @@ class ShippingProviderViewSet(AdminShippingModelViewSet):
     queryset = ShippingProvider.objects.all()
 
     @action(detail=True, methods=("post",), url_path="make-default")
-    def make_default(self, request, pk=None):
+    def make_default(self, request, pk=None, **kwargs):
         with transaction.atomic():
             provider = ShippingProvider.objects.select_for_update().get(
                 pk=self.get_object().pk
@@ -175,7 +175,7 @@ class ShippingProviderViewSet(AdminShippingModelViewSet):
         )
 
     @action(detail=True, methods=("post",), url_path="test-connection")
-    def test_connection(self, request, pk=None):
+    def test_connection(self, request, pk=None, **kwargs):
         provider = self.get_object()
         started = time.monotonic()
         error_code = ""
@@ -296,7 +296,13 @@ class SellerShipmentViewSet(
     queryset = Shipment.objects.none()
 
     def get_queryset(self):
-        return self.base_queryset().filter(seller_order__seller=self.request.user)
+        shipments = self.base_queryset().filter(seller_order__seller=self.request.user)
+        if "seller_order" in self.request.query_params:
+            order_id = serializers.UUIDField().run_validation(
+                self.request.query_params["seller_order"]
+            )
+            shipments = shipments.filter(seller_order_id=order_id)
+        return shipments
 
     def create(self, request, *args, **kwargs):
         serializer = ShipmentCreateSerializer(data=request.data)
@@ -318,7 +324,7 @@ class SellerShipmentViewSet(
         )
 
     @action(detail=True, methods=("post",))
-    def cancel(self, request, pk=None):
+    def cancel(self, request, pk=None, **kwargs):
         try:
             shipment, _ = cancel_shipment(
                 shipment=self.get_object(),
@@ -331,7 +337,7 @@ class SellerShipmentViewSet(
         )
 
     @action(detail=True, methods=("post",), url_path="refresh-tracking")
-    def refresh_tracking(self, request, pk=None):
+    def refresh_tracking(self, request, pk=None, **kwargs):
         try:
             shipment, _, _ = refresh_tracking(shipment=self.get_object())
         except ShipmentError as error:
@@ -363,7 +369,7 @@ class CustomerShipmentViewSet(
         ),
     )
     @action(detail=True, methods=("post",), url_path="delivery-code")
-    def delivery_code(self, request, pk=None):
+    def delivery_code(self, request, pk=None, **kwargs):
         shipment = self.get_object()
         try:
             result = issue_delivery_code(shipment_id=shipment.id, customer=request.user)
@@ -387,7 +393,7 @@ class AdminShipmentViewSet(
         return self.base_queryset()
 
     @action(detail=True, methods=("post",))
-    def reselect(self, request, pk=None):
+    def reselect(self, request, pk=None, **kwargs):
         serializer = ShipmentReselectSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -406,7 +412,7 @@ class AdminShipmentViewSet(
         )
 
     @action(detail=True, methods=("post",))
-    def cancel(self, request, pk=None):
+    def cancel(self, request, pk=None, **kwargs):
         try:
             shipment, _ = cancel_shipment(
                 shipment=self.get_object(),

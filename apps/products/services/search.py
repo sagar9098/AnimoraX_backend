@@ -102,7 +102,7 @@ def search_assistance(query):
         )
     since = timezone.now() - timedelta(days=30)
     trending = list(
-        SearchQueryEvent.objects.filter(created_at__gte=since)
+        SearchQueryEvent.objects.filter(created_at__gte=since, results_count__gt=0)
         .values("query")
         .annotate(searches=Count("id"))
         .order_by("-searches", "query")[:8]

@@ -762,13 +762,8 @@ class Command(BaseCommand):
                 "status": "approved",
             },
         )
-        image = source.images.first()
-        if image:
-            ProductImage.objects.get_or_create(
-                product=product,
-                image_url=image.image_url,
-                defaults={"alt_text": "Everyday planner digital collection"},
-            )
+        from apps.common.demo_artwork import refresh_demo_artwork
+        refresh_demo_artwork()
         variant, _ = ProductVariant.objects.get_or_create(
             product=product,
             sku="SHOWCASE-PLANNER-DIGITAL",

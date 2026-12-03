@@ -18,6 +18,8 @@ from .api import EnvelopeMixin
 
 
 class ReportFilterSerializer(serializers.Serializer):
+    page = serializers.IntegerField(min_value=1, max_value=2147483647, default=1)
+    page_size = serializers.IntegerField(min_value=1, max_value=50000, required=False)
     start = serializers.DateField(required=False)
     end = serializers.DateField(required=False)
     currency = serializers.RegexField(r"^[A-Z]{3}$", required=False)
@@ -89,10 +91,10 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
         kind = data["kind"]
         if kind in {"wallet", "wallet_bonus", "loyalty", "refunds"}:
             rows = financial_report(
-                request.user, admin, kind, currency, data, config.report_row_limit
+                request.user, admin, kind, currency, data
             )
         elif kind == "sales":
-            rows = list(
+            rows = (
                 seller_orders.values("status")
                 .annotate(
                     orders=Count("id"),
@@ -105,30 +107,19 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
                 .order_by("status")
             )
         elif kind == "products":
-            rows = list(
+            rows = (
                 OrderItem.objects.filter(seller_order__in=seller_orders)
                 .values("product_id", "product_snapshot__name", "variant_snapshot__sku")
                 .annotate(quantity=Sum("quantity"), revenue=Sum("total"))
-                .order_by("-revenue")[:1000]
+                .order_by("-revenue", "product_id", "variant_snapshot__sku")
             )
         elif kind == "stock":
             qs = Inventory.objects.select_related("warehouse", "variant__product")
             if not admin:
                 qs = qs.filter(warehouse__seller=request.user)
-            rows = [
-                {
-                    "warehouse": item.warehouse.name,
-                    "product": item.variant.product.name,
-                    "sku": item.variant.sku,
-                    "on_hand": item.on_hand_quantity,
-                    "reserved": item.reserved_quantity,
-                    "available": item.available_quantity,
-                    "low_stock": item.is_low_stock,
-                }
-                for item in qs.order_by("id")[:2000]
-            ]
+            rows = qs.order_by("id")
         elif kind == "customers":
-            rows = list(
+            rows = (
                 seller_orders.values("order__user_id")
                 .annotate(
                     orders=Count("order_id", distinct=True),
@@ -136,7 +127,7 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
                     ordered_total=Sum("grand_total"),
                     last_order=Max("created_at"),
                 )
-                .order_by("-ordered_total")[:2000]
+                .order_by("-ordered_total", "order__user_id")
             )
         elif kind == "wishlist":
             from apps.storefront.models import WishlistItem
@@ -148,10 +139,10 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
                 qs = qs.filter(created_at__date__gte=data["start"])
             if data.get("end"):
                 qs = qs.filter(created_at__date__lte=data["end"])
-            rows = list(
+            rows = (
                 qs.values("product_id", "product__name")
                 .annotate(customers=Count("wishlist__user_id", distinct=True))
-                .order_by("-customers")[:2000]
+                .order_by("-customers", "product_id")
             )
         elif kind == "tax":
             from apps.billing.models import Invoice
@@ -163,7 +154,7 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
                 qs = qs.filter(issued_at__date__gte=data["start"])
             if data.get("end"):
                 qs = qs.filter(issued_at__date__lte=data["end"])
-            rows = list(
+            rows = (
                 qs.values("status", "supply_type")
                 .annotate(
                     invoices=Count("id"),
@@ -185,7 +176,7 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
                 qs = qs.filter(incurred_on__gte=data["start"])
             if data.get("end"):
                 qs = qs.filter(incurred_on__lte=data["end"])
-            rows = list(
+            rows = (
                 qs.values("owner_id", "category")
                 .annotate(entries=Count("id"), amount=Sum("amount"))
                 .order_by("owner_id", "category")
@@ -198,7 +189,7 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
                 qs = qs.filter(occurred_at__date__gte=data["start"])
             if data.get("end"):
                 qs = qs.filter(occurred_at__date__lte=data["end"])
-            rows = list(
+            rows = (
                 qs.values("entry_type").annotate(
                     gross=Sum("gross_amount"),
                     tax=Sum("tax_amount"),
@@ -206,12 +197,34 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
                     net=Sum("net_amount"),
                 )
             )
-        if len(rows) > config.report_row_limit:
-            raise ValidationError(
-                "This report exceeds the configured row limit. Narrow its filters."
-            )
+        if not rows.ordered:
+            rows = rows.order_by("entry_type")
+        page = data["page"]
+        page_size = min(data.get("page_size", 100), config.report_row_limit)
+        count = rows.count()
+        offset = (page - 1) * page_size
+        rows = list(rows[offset:offset + page_size])
+        if kind == "stock":
+            rows = [{"warehouse": item.warehouse.name, "product": item.variant.product.name,
+                     "sku": item.variant.sku, "on_hand": item.on_hand_quantity,
+                     "reserved": item.reserved_quantity, "available": item.available_quantity,
+                     "low_stock": item.is_low_stock} for item in rows]
+        has_next = offset + page_size < count
+        def with_continuation(response):
+            response["X-Report-Total-Rows"] = str(count)
+            response["X-Report-Page"] = str(page)
+            response["X-Report-Page-Size"] = str(page_size)
+            response["X-Report-Has-Next"] = str(has_next).lower()
+            response["Cache-Control"] = "private, no-store"
+            if has_next:
+                params = request.query_params.copy()
+                params["page"], params["page_size"] = str(page + 1), str(page_size)
+                response["Link"] = '<' + request.build_absolute_uri(request.path + "?" + params.urlencode()) + '>; rel="next"'
+            if data["output"] != "json":
+                response["Content-Disposition"] = f'attachment; filename="{kind}-report-page-{page}.{data["output"]}"'
+            return response
         if data["output"] in {"xlsx", "pdf"}:
-            return report_document(kind, currency, rows, data["output"])
+            return with_continuation(report_document(kind, currency, rows, data["output"]))
         if data["output"] == "csv":
             response = HttpResponse(content_type="text/csv; charset=utf-8")
             response["Content-Disposition"] = (
@@ -224,8 +237,11 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
                 writer.writerows(
                     [[safe_csv(value) for value in row.values()] for row in rows]
                 )
-            return response
-        return Response({"kind": kind, "currency": currency, "rows": rows})
+            return with_continuation(response)
+        return with_continuation(Response({"kind": kind, "currency": currency, "rows": rows,
+            "count": count, "page": page, "page_size": page_size, "has_next": has_next,
+            "next_page": page + 1 if has_next else None,
+            "previous_page": page - 1 if page > 1 else None}))
 
 
 def report_dates(queryset, data, field):
@@ -236,7 +252,7 @@ def report_dates(queryset, data, field):
     return queryset
 
 
-def financial_report(user, admin, kind, currency, data, limit):
+def financial_report(user, admin, kind, currency, data):
     from apps.payments.models import Refund
 
     from .models import WalletEntry, WalletTopUp
@@ -247,7 +263,7 @@ def financial_report(user, admin, kind, currency, data, limit):
         )
     if kind == "wallet_bonus":
         qs = report_dates(
-            WalletTopUp.objects.filter(currency=currency, status="captured"),
+            WalletTopUp.objects.filter(currency=currency, status="paid"),
             data,
             "created_at",
         )
@@ -327,11 +343,6 @@ def financial_report(user, admin, kind, currency, data, limit):
                 "occurred_at",
             )
             .order_by("-occurred_at", "pk")
-        )
-    rows = list(rows[: limit + 1])
-    if len(rows) > limit:
-        raise ValidationError(
-            "This report exceeds the configured row limit. Narrow the date range."
         )
     return rows
 

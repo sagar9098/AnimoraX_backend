@@ -48,7 +48,12 @@ BUILTIN_SLUGS = {
 
 
 @pytest.fixture(autouse=True)
-def clear_theme_cache():
+def clear_theme_cache(db):
+    if not Theme.objects.filter(is_builtin=True).exists():
+        from importlib import import_module
+        from django.apps import apps
+
+        import_module("apps.themes.migrations.0002_seed_builtin_themes").seed_themes(apps, None)
     cache.clear()
 
 

@@ -165,7 +165,7 @@ class SubscribersAdminViewSet(AdminResource):
         raise ValidationError("Subscribers must give consent through the public form.")
 
     @action(detail=True, methods=("post",))
-    def unsubscribe(self, request, pk=None):
+    def unsubscribe(self, request, pk=None, **kwargs):
         subscriber = self.get_object()
         subscriber.status = "unsubscribed"
         subscriber.unsubscribed_at = timezone.now()

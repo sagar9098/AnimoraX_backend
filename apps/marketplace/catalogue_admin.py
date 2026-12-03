@@ -75,7 +75,7 @@ class AdminProductViewSet(AdminResource):
         self._save(serializer, "update")
 
     @action(detail=True, methods=("post",))
-    def publish(self, request, pk=None):
+    def publish(self, request, pk=None, **kwargs):
         from apps.products.services.workflow import _missing_submission_requirements
 
         with transaction.atomic():
@@ -100,7 +100,7 @@ class AdminProductViewSet(AdminResource):
         return Response(self.get_serializer(product).data)
 
     @action(detail=True, methods=("post",))
-    def archive(self, request, pk=None):
+    def archive(self, request, pk=None, **kwargs):
         product = self.get_object()
         product.status = "archived"
         product.save(update_fields=("status", "updated_at"))

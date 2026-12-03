@@ -125,7 +125,7 @@ class AdminThemeViewSet(SuccessEnvelopeMixin, ModelViewSet):
         super().perform_destroy(instance)
 
     @action(detail=True, methods=("post",))
-    def duplicate(self, request, pk=None):
+    def duplicate(self, request, pk=None, **kwargs):
         serializer = DuplicateThemeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -148,7 +148,7 @@ class AdminThemeViewSet(SuccessEnvelopeMixin, ModelViewSet):
         )
 
     @action(detail=True, methods=("get",))
-    def export(self, request, pk=None):
+    def export(self, request, pk=None, **kwargs):
         try:
             data = export_theme(self.get_object())
         except DjangoValidationError as error:
@@ -156,7 +156,7 @@ class AdminThemeViewSet(SuccessEnvelopeMixin, ModelViewSet):
         return Response({"status": "success", "data": data})
 
     @action(detail=False, methods=("post",), url_path="import")
-    def import_configuration(self, request):
+    def import_configuration(self, request, **kwargs):
         serializer = ThemeImportSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -184,7 +184,7 @@ class AdminThemeVersionViewSet(SuccessEnvelopeMixin, ModelViewSet):
     queryset = ThemeVersion.objects.select_related("theme").all()
 
     @action(detail=True, methods=("post",))
-    def publish(self, request, pk=None):
+    def publish(self, request, pk=None, **kwargs):
         serializer = PublishThemeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -207,7 +207,7 @@ class AdminThemeVersionViewSet(SuccessEnvelopeMixin, ModelViewSet):
         )
 
     @action(detail=True, methods=("post",))
-    def preview(self, request, pk=None):
+    def preview(self, request, pk=None, **kwargs):
         serializer = PreviewCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         preview = create_preview(
@@ -224,7 +224,7 @@ class AdminThemeVersionViewSet(SuccessEnvelopeMixin, ModelViewSet):
         )
 
     @action(detail=True, methods=("post",), url_path="reset")
-    def reset_to_defaults(self, request, pk=None):
+    def reset_to_defaults(self, request, pk=None, **kwargs):
         try:
             version = reset_version(self.get_object())
         except DjangoValidationError as error:
@@ -249,7 +249,7 @@ class AdminThemeAssignmentViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
     queryset = ThemeAssignment.objects.select_related("version__theme").all()
 
     @action(detail=True, methods=("post",))
-    def rollback(self, request, pk=None):
+    def rollback(self, request, pk=None, **kwargs):
         try:
             assignment, publication = rollback_theme(
                 assignment=self.get_object(), actor=request.user

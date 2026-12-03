@@ -13,6 +13,7 @@ from apps.promotions.models import Coupon
 class Cart(models.Model):
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
+        POS = "pos", "Point of sale"
         MERGED = "merged", "Merged"
         CONVERTED = "converted", "Converted"
         ABANDONED = "abandoned", "Abandoned"

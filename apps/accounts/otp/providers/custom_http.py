@@ -2,7 +2,8 @@ import json
 import os
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from apps.common.outbound import urlopen
 
 from django.conf import settings
 

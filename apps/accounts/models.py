@@ -19,6 +19,7 @@ __all__ = (
 
 
 class User(AbstractUser):
+    deleted_at = models.DateTimeField(null=True, blank=True, editable=False)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     username = None
     admin_scopes = models.JSONField(null=True, default=None, editable=False)
@@ -57,6 +58,14 @@ class AdminWorkspaceSettings(models.Model):
     workspace_slug = models.SlugField(max_length=48, blank=True)
 
 
+class BrowserRefreshRotation(models.Model):
+    jti = models.CharField(max_length=255, primary_key=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    binding_hash = models.CharField(max_length=64)
+    encrypted_tokens = models.BinaryField()
+    expires_at = models.DateTimeField(db_index=True)
+
+
 class SellerProfile(models.Model):
     class KycStatus(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -72,9 +81,10 @@ class SellerProfile(models.Model):
     )
     store_name = models.CharField(max_length=180)
     store_slug = models.SlugField(max_length=180, unique=True)
+    onboarding_details = models.JSONField(default=dict, blank=True)
     description = models.TextField(blank=True)
     legal_name = models.CharField(max_length=180)
-    tax_identifier = models.CharField(max_length=64)
+    tax_identifier = models.CharField(max_length=64, blank=True)
     support_email = models.EmailField(blank=True)
     support_mobile = models.CharField(
         max_length=20,

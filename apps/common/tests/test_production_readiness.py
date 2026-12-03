@@ -51,12 +51,14 @@ def test_request_id_is_propagated_and_untrusted_values_are_replaced(client):
     assert record.request_id == "checkout-7f2b"
 
 
-def test_sqlite_database_path_can_be_isolated_by_environment(monkeypatch, tmp_path):
+def test_sqlite_database_is_rejected(monkeypatch, tmp_path):
     database_path = tmp_path / "isolated.sqlite3"
     monkeypatch.setenv("DB_ENGINE", "django.db.backends.sqlite3")
     monkeypatch.setenv("DB_NAME", str(database_path))
 
-    assert base_settings.database_config()["NAME"] == str(database_path)
+    from django.core.exceptions import ImproperlyConfigured
+    with pytest.raises(ImproperlyConfigured):
+        base_settings.database_config()
 
 
 def test_upload_validator_accepts_signature_and_rejects_spoof(settings):

@@ -3,7 +3,8 @@
 import hashlib
 import json
 from collections import defaultdict
-from decimal import Decimal
+from copy import deepcopy
+from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -195,8 +196,134 @@ def address_snapshot(data, fallback):
     return result
 
 
+def order_exchange_rate(order):
+    snapshot = order.pricing_snapshot
+    exchange = snapshot.get("exchange")
+    if not exchange:
+        if (
+            snapshot.get("base_pricing", {}).get("currency", order.currency)
+            != order.currency
+        ):
+            raise ValidationError("The order's original exchange rate is missing.")
+        return Decimal(1)
+    try:
+        rate = Decimal(exchange["rate"])
+        if (
+            not rate.is_finite()
+            or rate <= 0
+            or exchange["currency"] != order.currency
+            or exchange["base_currency"]
+            != snapshot.get("base_pricing", {}).get("currency", exchange["base_currency"])
+        ):
+            raise ValueError
+    except (KeyError, TypeError, ValueError, InvalidOperation) as error:
+        raise ValidationError("The order's original exchange rate is invalid.") from error
+    return rate
+
+
+def update_base_pricing(order, snapshot, edited_lines):
+    if not snapshot.get("exchange") and "base_pricing" not in snapshot:
+        return
+    rate = order_exchange_rate(order)
+    original = order.pricing_snapshot
+    base = deepcopy(original.get("base_pricing") or {})
+    previous = {line["variant_id"]: line for line in original.get("lines", [])}
+    previous_base = {line["variant_id"]: line for line in base.get("lines", [])}
+    edited = {line["id"]: line for line in edited_lines}
+    base_lines = []
+    fields = (
+        "quantity",
+        "unit_price",
+        "subtotal",
+        "promotion_discount",
+        "coupon_discount",
+        "tax",
+        "total",
+    )
+    for line in snapshot["lines"]:
+        old = previous.get(line["variant_id"])
+        old_base = previous_base.get(line["variant_id"])
+        if (
+            old
+            and old_base
+            and all(Decimal(line[key]) == Decimal(old[key]) for key in fields)
+            and line.get("tax_components", []) == old.get("tax_components", [])
+        ):
+            base_line = deepcopy(old_base)
+            base_line["item_id"] = line["item_id"]
+        else:
+            base_line = deepcopy(line)
+            proposed = edited.get(line["item_id"], {})
+            base_price = (
+                Decimal(proposed["base_unit_price"])
+                if "base_unit_price" in proposed
+                else money(Decimal(line["unit_price"]) / rate)
+            )
+            subtotal = money(base_price * Decimal(line["quantity"]))
+            discount = min(subtotal, money(Decimal(line["promotion_discount"]) / rate))
+            coupon = min(
+                subtotal - discount, money(Decimal(line["coupon_discount"]) / rate)
+            )
+            net = subtotal - discount - coupon
+            components = base_line.get("tax_components", [])
+            for component in components:
+                component["amount"] = str(
+                    money(net * Decimal(component["rate"]) / 100)
+                )
+            tax = (
+                sum((Decimal(component["amount"]) for component in components), Decimal(0))
+                if components
+                else money(Decimal(line["tax"]) / rate)
+            )
+            base_line.update(
+                unit_price=str(base_price),
+                subtotal=str(subtotal),
+                promotion_discount=str(discount),
+                coupon_discount=str(coupon),
+                tax=str(tax),
+                total=str(net + tax),
+            )
+            for promotion in base_line.get("applied_promotions", []):
+                promotion["amount"] = str(money(Decimal(promotion["amount"]) / rate))
+        base_lines.append(base_line)
+    base["currency"] = snapshot.get("exchange", {}).get("base_currency", order.currency)
+    base["staff_edit"] = snapshot["staff_edit"]
+    base["lines"] = base_lines
+    for key, field in (
+        ("subtotal", "subtotal"),
+        ("item_discount", "promotion_discount"),
+        ("coupon_discount", "coupon_discount"),
+        ("tax", "tax"),
+        ("grand_total", "total"),
+    ):
+        base[key] = str(sum((Decimal(line[field]) for line in base_lines), Decimal(0)))
+    base["total_discount"] = str(
+        Decimal(base["item_discount"]) + Decimal(base["coupon_discount"])
+    )
+    if snapshot.get("shipping_coupon"):
+        old_shipping = original.get("shipping_coupon", {}).get("sellers", {})
+        old_base_shipping = base.get("shipping_coupon", {}).get("sellers", {})
+        shipping = {
+            seller: old_base_shipping[seller]
+            if seller in old_base_shipping
+            and Decimal(value) == Decimal(old_shipping.get(seller, "0"))
+            else str(money(Decimal(value) / rate))
+            for seller, value in snapshot["shipping_coupon"]["sellers"].items()
+        }
+        base["shipping_coupon"] = {
+            "sellers": shipping,
+            "total": str(sum((Decimal(value) for value in shipping.values()), Decimal(0))),
+        }
+    snapshot["base_pricing"] = base
+
+
 def price_lines(part, data, config, destination):
     current = {str(item.pk): item for item in part.items.select_related("variant")}
+    exchange_rate = order_exchange_rate(part.order)
+    base_lines = {
+        line["variant_id"]: line
+        for line in part.order.pricing_snapshot.get("base_pricing", {}).get("lines", [])
+    }
     resolver = TaxResolver(destination)
     result = []
     for row in data["items"]:
@@ -225,12 +352,22 @@ def price_lines(part, data, config, destination):
         included_rate = sum(
             (tax["rate"] for tax in components if tax["included"]), Decimal(0)
         )
+        catalogue_price = money(variant.selling_price / (1 + included_rate / 100))
         default_price = (
             old.unit_price
             if old and old.variant_id == variant.pk
-            else money(variant.selling_price / (1 + included_rate / 100))
+            else money(catalogue_price * exchange_rate)
         )
         price = row.get("unit_price", default_price)
+        if (
+            old and old.variant_id == variant.pk and price == old.unit_price
+            and str(variant.pk) in base_lines
+        ):
+            base_unit_price = Decimal(base_lines[str(variant.pk)]["unit_price"])
+        elif not (old and old.variant_id == variant.pk) and price == default_price:
+            base_unit_price = catalogue_price
+        else:
+            base_unit_price = money(price / exchange_rate)
         discount = row.get(
             "discount",
             money(old.promotion_discount * row["quantity"] / old.quantity)
@@ -280,6 +417,7 @@ def price_lines(part, data, config, destination):
                 "product": str(variant.product_id),
                 "quantity": str(row["quantity"]),
                 "unit_price": str(price),
+                "base_unit_price": str(base_unit_price),
                 "subtotal": str(subtotal),
                 "promotion_discount": str(discount),
                 "coupon_discount": str(coupon),
@@ -357,13 +495,20 @@ def shipping_for_edit(part, lines, destination, data, config):
     dimensions = _shipping_dimensions(items)
     if not dimensions.pop("requires_shipping"):
         return Decimal(0), None
+    exchange_rate = order_exchange_rate(part.order)
+    shipping_currency = part.order.pricing_snapshot.get("exchange", {}).get(
+        "base_currency", part.order.currency
+    )
     try:
         quote, _ = checkout_shipping_options(
             items=items,
             warehouse=part.warehouse,
             destination=destination,
-            declared_value=sum((Decimal(line["total"]) for line in lines), Decimal(0)),
-            currency=part.order.currency,
+            declared_value=money(
+                sum((Decimal(line["total"]) for line in lines), Decimal(0))
+                / exchange_rate
+            ),
+            currency=shipping_currency,
             cod=part.order.payment_method == "cod",
             **dimensions,
         )
@@ -371,9 +516,9 @@ def shipping_for_edit(part, lines, destination, data, config):
         raise ValidationError(
             "No shipping option matches the revised order/address. Configure delivery before saving."
         ) from error
-    if quote.currency.upper() != part.order.currency:
+    if quote.currency.upper() != shipping_currency:
         raise ValidationError("The shipping quote currency does not match this order.")
-    return money(quote.rate), quote
+    return money(quote.rate * exchange_rate), quote
 
 
 @transaction.atomic
@@ -605,8 +750,16 @@ def apply_staff_edit(row, actor):
     if order.status != "revision_pending" or row.status in TERMINAL:
         raise ValidationError("The edit is no longer pending reconciliation.")
     proposed = row.proposed
+    from .models import OrderEditCollection
+
+    cod_due = OrderEditCollection.objects.filter(
+        change=row, method="cod", status="pending"
+    ).exists()
     if proposed["settlement_required"] and (
-        not payment or settled_amount(payment) != Decimal(proposed["grand_total"])
+        not payment or (
+            settled_amount(payment) != Decimal(proposed["grand_total"])
+            and not (cod_due and settled_amount(payment) - row.refund_amount == Decimal(proposed["grand_total"]))
+        )
     ):
         raise ValidationError("The verified funds do not match the revised total.")
     part = (
@@ -769,10 +922,8 @@ def apply_staff_edit(row, actor):
             else "confirmed"
         )
     )
-    snapshot = dict(order.pricing_snapshot)
+    snapshot = deepcopy(order.pricing_snapshot)
     snapshot["staff_edit"] = str(row.pk)
-    snapshot.pop("base_pricing", None)
-    snapshot.pop("exchange", None)
     snapshot["lines"] = [
         {
             "item_id": str(item.pk),
@@ -829,6 +980,7 @@ def apply_staff_edit(row, actor):
                 Decimal(0),
             )
         )
+    update_base_pricing(order, snapshot, proposed["items"])
     order.pricing_snapshot = snapshot
     order.save()
     regenerate_invoice(part)
@@ -874,6 +1026,7 @@ class StaffOrderEditView(EnvelopeMixin, GenericAPIView):
             )
         part = self.scoped_part(request, part_id)
         config = require_edit(request.user, part)
+        exchange_rate = order_exchange_rate(part.order)
         old = list(part.items.all())
         choices = (
             ProductVariant.objects.filter(
@@ -925,7 +1078,7 @@ class StaffOrderEditView(EnvelopeMixin, GenericAPIView):
                         "id": str(item.pk),
                         "name": item.product.name,
                         "sku": item.sku,
-                        "price": str(item.selling_price),
+                        "price": str(money(item.selling_price * exchange_rate)),
                     }
                     for item in choices[:100]
                 ],
@@ -1009,7 +1162,7 @@ class StaffChangeViewSet(
         return qs
 
     @action(detail=True, methods=("post",))
-    def finalize(self, request, pk=None):
+    def finalize(self, request, pk=None, **kwargs):
         class EmptySerializer(serializers.Serializer):
             pass
 

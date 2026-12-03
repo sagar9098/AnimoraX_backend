@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import fakeredis
 import pytest
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.test import override_settings
 from redis.exceptions import ConnectionError as RedisConnectionError
 
@@ -108,9 +108,10 @@ def test_failed_leader_releases_lock_and_retry_recovers(redis_backend):
     assert singleflight("failure", lambda: "recovered", 10)[0] == "recovered"
 
 
-def test_redis_failure_does_not_fall_through_to_database(redis_backend, monkeypatch):
+def test_redis_failure_does_not_fall_through_to_database(redis_backend, monkeypatch, settings):
+    settings.API_CACHE_DB_FALLBACK = False
     monkeypatch.setattr(
-        cache, "get", lambda *args: (_ for _ in ()).throw(RedisConnectionError("down"))
+        caches["default"], "get", lambda *args: (_ for _ in ()).throw(RedisConnectionError("down"))
     )
     with pytest.raises(CacheBusy):
         singleflight("offline", lambda: pytest.fail("No database fallback"), 10)

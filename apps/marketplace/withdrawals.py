@@ -31,13 +31,14 @@ def request_withdrawal(
     User.objects.select_for_update().get(pk=seller.pk)
     from .payment_fields import validate_payment_details
 
-    currency = currency or get_store_currency()
+    base_currency = get_store_currency()
+    currency = currency or base_currency
     from .models import CurrencyRate
 
     minimum = business_settings().minimum_withdrawal
-    if currency != get_store_currency():
+    if currency != base_currency:
         rate = CurrencyRate.objects.filter(
-            base_currency=currency, code=currency
+            base_currency=base_currency, code=currency, is_active=True
         ).first()
         if not rate:
             raise ValidationError("Unsupported payout currency.")

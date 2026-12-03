@@ -31,6 +31,7 @@ class ProductCardSerializer(serializers.ModelSerializer):
 
     primary_image_url = serializers.SerializerMethodField()
     minimum_price = serializers.SerializerMethodField()
+    minimum_mrp = serializers.SerializerMethodField()
     available_quantity = serializers.SerializerMethodField()
     is_in_stock = serializers.SerializerMethodField()
 
@@ -45,6 +46,7 @@ class ProductCardSerializer(serializers.ModelSerializer):
             "brand",
             "primary_image_url",
             "minimum_price",
+            "minimum_mrp",
             "available_quantity",
             "is_in_stock",
             "brand_name",
@@ -54,10 +56,13 @@ class ProductCardSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.URLField(allow_null=True))
     def get_primary_image_url(self, product):
+        images = list(product.images.all())
         image = next(
-            (image for image in product.images.all() if image.is_primary),
-            None,
+            (image for image in images if image.is_primary),
+            images[0] if images else None,
         )
+        if image and image.asset_id:
+            return f"/api/backend/uploads/{image.asset_id}/download/"
         return image.image_url if image else None
 
     @extend_schema_field(
@@ -74,6 +79,12 @@ class ProductCardSerializer(serializers.ModelSerializer):
             if variant.is_active
         ]
         return min(prices) if prices else None
+
+    @extend_schema_field(serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True))
+    def get_minimum_mrp(self, product):
+        variants = [variant for variant in product.variants.all() if variant.is_active]
+        cheapest = min(variants, key=lambda variant: variant.selling_price, default=None)
+        return cheapest.mrp if cheapest else None
 
     @extend_schema_field(serializers.DecimalField(max_digits=15, decimal_places=3))
     def get_available_quantity(self, product):
@@ -128,6 +139,8 @@ class HomepageSectionSerializer(serializers.ModelSerializer):
     def get_resolved_items(self, section):
         source = section.content_source or {}
         if section.section_type == HomepageSection.Type.CATEGORY_GRID:
+            if section.configuration.get("items"):
+                return section.configuration["items"][:section.item_limit]
             categories = Category.objects.filter(is_active=True)
             slugs = source.get("slugs")
             if isinstance(slugs, list) and slugs:
@@ -138,6 +151,8 @@ class HomepageSectionSerializer(serializers.ModelSerializer):
                 )[: section.item_limit]
             )
         if section.section_type == HomepageSection.Type.TOP_BRANDS:
+            if section.configuration.get("items"):
+                return section.configuration["items"][:section.item_limit]
             brands = Brand.objects.filter(is_active=True)
             slugs = source.get("slugs")
             if isinstance(slugs, list) and slugs:
@@ -183,6 +198,27 @@ class HomepageSectionSerializer(serializers.ModelSerializer):
 
 
 class AdminHomepageSectionSerializer(serializers.ModelSerializer):
+    def validate_configuration(self, value):
+        from .composition import validate_composition
+        return validate_composition(value)
+
+    def validate_content_source(self, value):
+        from uuid import UUID
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Enter a content source object.")
+        for key in ("slugs", "product_ids"):
+            if key in value and (not isinstance(value[key], list) or len(value[key]) > 100 or any(not isinstance(item, str) for item in value[key])):
+                raise serializers.ValidationError(f"{key} must contain at most 100 text values.")
+        try:
+            for product_id in value.get("product_ids", []):
+                UUID(product_id)
+        except (ValueError, TypeError, AttributeError):
+            raise serializers.ValidationError("Selected products must have valid UUIDs.")
+        for key in ("category_slug", "brand_slug", "ordering"):
+            if key in value and (not isinstance(value[key], str) or len(value[key]) > 180):
+                raise serializers.ValidationError(f"Invalid {key}.")
+        return value
+
     class Meta:
         model = HomepageSection
         fields = (

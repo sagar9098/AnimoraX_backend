@@ -190,7 +190,7 @@ def test_templates_dispatch_all_channels_and_notifications_are_private(
         assert timeout == 10
         return {"message_id": f"provider-{payload['recipient']}"}
 
-    def fake_email_sender(subject, body, sender, recipients, fail_silently):
+    def fake_email_sender(subject, body, sender, recipients, fail_silently, html_message=None):
         assert recipients == [engagement_setup["customer"].email]
         assert fail_silently is False
         return 1

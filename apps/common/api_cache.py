@@ -13,6 +13,10 @@ from django.conf import settings
 from django.core.cache import cache
 from rest_framework.exceptions import APIException
 from rest_framework.response import Response
+from redis.exceptions import RedisError
+from django_redis.exceptions import ConnectionInterrupted
+
+CACHE_ERRORS = (RedisError, ConnectionInterrupted)
 
 # Policies are intentionally different; key-specific jitter spreads expiration.
 POLICIES = {
@@ -132,6 +136,8 @@ def invalidate(family="public"):
 
 
 def _redis_client():
+    if getattr(cache, "using_fallback", False):
+        return None
     client = getattr(cache, "client", None)
     return (
         client.get_client(write=True)
@@ -140,31 +146,38 @@ def _redis_client():
     )
 
 
+def local_singleflight(key, loader, ttl, loaded=_MISSING):
+    lock = _local_locks[
+        int(hashlib.sha256(key.encode()).hexdigest(), 16) % len(_local_locks)
+    ]
+    # During an outage, queue local followers instead of returning a cache-only 503.
+    with lock:
+        hit = cache.get(key, _MISSING)
+        if hit is not _MISSING:
+            return hit, "FALLBACK" if getattr(cache, "using_fallback", False) else "WAIT"
+        value = loader() if loaded is _MISSING else loaded
+        expiry = ttl(value) if callable(ttl) else ttl
+        fallback = getattr(cache, "using_fallback", False)
+        if fallback:
+            expiry = min(expiry, settings.API_CACHE_FALLBACK_TTL)
+            if isinstance(value, dict) and "ttl" in value:
+                value["ttl"] = expiry
+        cache.set(key, value, timeout=expiry)
+        return value, "FALLBACK" if fallback else "MISS"
+
+
 def singleflight(key, loader, ttl):
     """Never fall through to duplicate database work when followers time out."""
     wait = float(getattr(settings, "API_CACHE_WAIT_SECONDS", 3))
     lease = float(getattr(settings, "API_CACHE_LOCK_SECONDS", 30))
+    loaded = _MISSING
     try:
         hit = cache.get(key, _MISSING)
         if hit is not _MISSING:
-            return hit, "HIT"
+            return hit, "FALLBACK" if getattr(cache, "using_fallback", False) else "HIT"
         redis = _redis_client()
         if redis is None:
-            # Development-only fallback; production checks require shared Redis.
-            lock = _local_locks[
-                int(hashlib.sha256(key.encode()).hexdigest(), 16) % len(_local_locks)
-            ]
-            if not lock.acquire(timeout=wait):
-                raise CacheBusy()
-            try:
-                hit = cache.get(key, _MISSING)
-                if hit is not _MISSING:
-                    return hit, "WAIT"
-                value = loader()
-                cache.set(key, value, timeout=ttl(value) if callable(ttl) else ttl)
-                return value, "MISS"
-            finally:
-                lock.release()
+            return local_singleflight(key, loader, ttl)
         owner = secrets.token_hex(24)
         lock_key, data_key = cache.make_key(key + ":refresh"), cache.make_key(key)
         deadline = time.monotonic() + wait
@@ -196,6 +209,7 @@ def singleflight(key, loader, ttl):
             if hit is not _MISSING:
                 return hit, "WAIT" if waited else "HIT"
             value = loader()
+            loaded = value
             encoded = cache.client.encode(value)
             expiry = ttl(value) if callable(ttl) else ttl
             if not redis.eval(
@@ -212,16 +226,19 @@ def singleflight(key, loader, ttl):
         finally:
             stop.set()
             renewal.join(timeout=0.1)
-            redis.eval(RELEASE, 1, lock_key, owner)
+            try:
+                redis.eval(RELEASE, 1, lock_key, owner)
+            except CACHE_ERRORS:
+                if hasattr(cache, "mark_unavailable"):
+                    cache.mark_unavailable()
     except (CacheBusy, NotCacheable):
         raise
-    except Exception as error:
-        # Redis failure must not create a database stampede or leak credentials.
-        from redis.exceptions import RedisError
-
-        if isinstance(error, (RedisError, ConnectionError, TimeoutError)):
-            raise CacheBusy() from error
-        raise
+    except CACHE_ERRORS:
+        if not settings.API_CACHE_DB_FALLBACK:
+            raise CacheBusy()
+        if hasattr(cache, "mark_unavailable"):
+            cache.mark_unavailable()
+        return local_singleflight(key, loader, ttl, loaded)
 
 
 def response_cache(request, loader, policy, private=False):
@@ -281,12 +298,14 @@ def response_cache(request, loader, policy, private=False):
         return result.response
     except CacheBusy:
         raise
-    except Exception as error:
-        from redis.exceptions import RedisError
-
-        if isinstance(error, RedisError):
-            raise CacheBusy() from error
-        raise
+    except CACHE_ERRORS:
+        if not settings.API_CACHE_DB_FALLBACK:
+            raise CacheBusy()
+        response = loader()
+        response["X-API-Cache"] = "FALLBACK"
+        response["X-API-Cache-TTL"] = "0"
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 def cached_read(**methods):

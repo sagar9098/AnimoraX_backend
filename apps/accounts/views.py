@@ -66,7 +66,22 @@ class RefreshTokenView(TokenRefreshView):
 
     @extend_schema(responses={status.HTTP_200_OK: TokenResponseSerializer})
     def post(self, request, *args, **kwargs):
-        response = super().post(request, *args, **kwargs)
+        from rest_framework.exceptions import AuthenticationFailed
+
+        from .browser_refresh import signed_refresh_user
+        from .models import User
+
+        form = self.get_serializer(data=request.data)
+        # Validate the strict input shape before inspecting the signed token.
+        validated = form.to_internal_value(request.data)
+        _, user_id = signed_refresh_user(validated["refresh"])
+        with transaction.atomic():
+            user = User.objects.select_for_update().filter(
+                pk=user_id, is_active=True, deleted_at__isnull=True
+            ).first()
+            if not user:
+                raise AuthenticationFailed("The refresh session is unavailable.")
+            response = super().post(request, *args, **kwargs)
         response.data = {
             "status": "success",
             "data": {

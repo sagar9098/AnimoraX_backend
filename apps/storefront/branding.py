@@ -53,12 +53,43 @@ def logo_bytes(branding):
 
 
 class BrandingSerializer(serializers.Serializer):
+    cdn_enabled = serializers.BooleanField(required=False)
+    cdn_base_url = serializers.URLField(
+        max_length=500, allow_blank=True, required=False
+    )
     currency = serializers.ChoiceField(choices=STORE_CURRENCIES)
     name = serializers.CharField(max_length=100, allow_blank=True)
     seo_title = serializers.CharField(max_length=120, allow_blank=True)
     seo_description = serializers.CharField(max_length=320, allow_blank=True)
     logo = serializers.FileField(write_only=True)
     reset_logo = serializers.BooleanField(write_only=True)
+
+    def validate_cdn_base_url(self, value):
+        if value:
+            from urllib.parse import urlsplit
+
+            from apps.common.outbound import validate_public_url
+
+            try:
+                validate_public_url(value, resolve=True)
+                if urlsplit(value).query:
+                    raise ValueError("Query parameters are not supported.")
+            except ValueError as error:
+                raise serializers.ValidationError(
+                    "Choose a public HTTPS CDN base URL without credentials "
+                    "or query parameters."
+                ) from error
+        return value.rstrip("/")
+
+    def validate(self, attrs):
+        current = get_branding()
+        if attrs.get("cdn_enabled", current.cdn_enabled) and not attrs.get(
+            "cdn_base_url", current.cdn_base_url
+        ):
+            raise serializers.ValidationError(
+                {"cdn_base_url": "A CDN base URL is required before enabling it."}
+            )
+        return attrs
 
     def validate_logo(self, upload):
         if upload.size > 2 * 1024 * 1024:
@@ -100,6 +131,8 @@ class PublicBrandingView(GenericAPIView):
             "seo_description": branding.seo_description,
             "has_custom_logo": bool(branding.logo),
             "logo_version": hashlib.sha256(logo_bytes(branding)).hexdigest()[:16],
+            "cdn_enabled": branding.cdn_enabled,
+            "cdn_base_url": branding.cdn_base_url,
         }
         return Response({"status": "success", "data": data})
 

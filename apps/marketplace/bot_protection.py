@@ -3,7 +3,8 @@ import os
 from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from apps.common.outbound import urlopen
 
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime

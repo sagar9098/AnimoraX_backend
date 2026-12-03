@@ -348,6 +348,18 @@ def finalize_reduction(row_id, actor):
         return row
     if row.status in {"rejected", "expired"}:
         raise ValidationError("This order change is closed.")
+    from .models import OrderExtraCharge
+
+    late_charge = OrderExtraCharge.objects.filter(
+        change=row, status="captured", captured_at__gte=row.payment_deadline
+    ).first() if row.payment_deadline else None
+    if late_charge:
+        from .order_recovery import expire_change, refund_expired_charge
+
+        expire_change(row.pk, late_capture=True)
+        transaction.on_commit(lambda: refund_expired_charge(late_charge.pk), robust=True)
+        row.refresh_from_db()
+        return row
     if row.proposed.get("full_edit"):
         if row.refund_amount > 0 and (
             not row.refund_id or row.refund.status != "processed"
@@ -537,6 +549,7 @@ class ReductionSerializer(serializers.ModelSerializer):
             "currency": charge.currency,
             "checkout_url": charge.checkout_url,
             "refunded_amount": str(charge.refunded_amount),
+            "manual": charge.provider.adapter_code == "internal_cash",
         }
 
     class Meta:
@@ -570,7 +583,7 @@ class GatewayStartSerializer(serializers.Serializer):
 
 class OriginalInvoiceMixin:
     @action(detail=True, methods=("get",), url_path="original-invoice")
-    def original_invoice(self, request, pk=None):
+    def original_invoice(self, request, pk=None, **kwargs):
         from django.http import HttpResponse
 
         from apps.billing.models import Invoice
@@ -651,7 +664,7 @@ class CustomerReductionViewSet(
     @extend_schema(
         request=ReductionCreateSerializer, responses={202: ReductionSerializer}
     )
-    def create(self, request):
+    def create(self, request, **kwargs):
         form = ReductionCreateSerializer(data=request.data)
         form.is_valid(raise_exception=True)
         row = request_reduction(user=request.user, **form.validated_data)
@@ -659,7 +672,7 @@ class CustomerReductionViewSet(
 
     @action(detail=True, methods=("post",), url_path="gateway-payment")
     @extend_schema(request=GatewayStartSerializer, responses=ReductionSerializer)
-    def gateway_payment(self, request, pk=None):
+    def gateway_payment(self, request, pk=None, **kwargs):
         from apps.payments.models import PaymentProvider
 
         from .gateway_order_changes import start_charge
@@ -676,7 +689,7 @@ class CustomerReductionViewSet(
 
     @action(detail=True, methods=("post",), url_path="verify-gateway-payment")
     @extend_schema(request=None, responses=ReductionSerializer)
-    def verify_gateway_payment(self, request, pk=None):
+    def verify_gateway_payment(self, request, pk=None, **kwargs):
         from .gateway_order_changes import verify_charge
         from .models import OrderExtraCharge
 
@@ -704,7 +717,7 @@ class AdminReductionViewSet(OriginalInvoiceMixin, AdminResource):
 
     @action(detail=True, methods=("post",))
     @extend_schema(request=ReductionReviewSerializer, responses=ReductionSerializer)
-    def review(self, request, pk=None):
+    def review(self, request, pk=None, **kwargs):
         form = ReductionReviewSerializer(data=request.data)
         form.is_valid(raise_exception=True)
         data = form.validated_data

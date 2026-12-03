@@ -1,5 +1,6 @@
 from decimal import Decimal
 from urllib.parse import urlparse
+from django.core.exceptions import ValidationError as DjangoValidationError
 
 from apps.accounts.models import User
 from apps.common import api_serializers as serializers
@@ -124,6 +125,30 @@ class ContentPageSerializer(serializers.ModelSerializer):
 
 
 class StoreSettingsSerializer(serializers.ModelSerializer):
+    def validate_storefront(self, value):
+        from apps.storefront.composition import validate_composition
+        from .policies import business_settings
+
+        if not business_settings().seller_storefront_enabled:
+            raise serializers.ValidationError("Storefront customization is disabled by the administrator.")
+        validate_composition(value)
+        allowed = {"enabled", "slides", "promotions", "featured_product_ids", "heading", "show_categories", "autoplay", "slide_interval_seconds"}
+        if set(value) - allowed:
+            raise serializers.ValidationError("Unsupported storefront configuration fields.")
+        if "heading" in value and (not isinstance(value["heading"], str) or len(value["heading"]) > 180):
+            raise serializers.ValidationError("Store heading must be at most 180 characters.")
+        ids = value.get("featured_product_ids", [])
+        if not isinstance(ids, list) or len(ids) > 20 or any(not isinstance(item, str) for item in ids):
+            raise serializers.ValidationError("Select at most 20 featured products.")
+        seller = getattr(self.instance, "seller", None)
+        try:
+            owned = {str(pk) for pk in Product.objects.filter(seller=seller, status=Product.Status.APPROVED, pk__in=ids).values_list("pk", flat=True)}
+        except (ValueError, DjangoValidationError):
+            raise serializers.ValidationError("Choose valid product IDs.")
+        if set(ids) - owned:
+            raise serializers.ValidationError("Featured products must belong to your store and be approved.")
+        return value
+
     class Meta:
         model = models.StoreSettings
         exclude = ("seller",)
@@ -461,8 +486,12 @@ class PosCreateSerializer(serializers.Serializer):
     )
     items = PosLineSerializer(many=True, allow_empty=False, max_length=100)
     cash_received = serializers.DecimalField(
-        max_digits=14, decimal_places=2, min_value=0
+        max_digits=14, decimal_places=2, min_value=0, default=Decimal(0)
     )
+    payment_method = serializers.ChoiceField(choices=("cash", "card", "bank"), default="cash")
+    payment_reference = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
+    funds_received = serializers.BooleanField(default=False)
+    held_cart = serializers.PrimaryKeyRelatedField(queryset=models.PosHeldCart.objects.all(), required=False, allow_null=True)
     idempotency_key = serializers.CharField(max_length=80)
 
 

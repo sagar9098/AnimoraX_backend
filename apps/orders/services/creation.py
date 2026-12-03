@@ -103,7 +103,7 @@ def _variant_snapshot(variant):
     }
 
 
-def create_order_from_quote(*, user, quote_id, idempotency_key):
+def create_order_from_quote(*, user, quote_id, idempotency_key, guest_session_id=None):
     existing = Order.objects.filter(idempotency_key=idempotency_key).first()
     if existing:
         if existing.user_id != user.id:
@@ -115,7 +115,7 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
         with transaction.atomic():
             from apps.accounts.models import User
 
-            User.objects.select_for_update().get(pk=user.pk)
+            locked_user = User.objects.select_for_update().get(pk=user.pk)
             try:
                 quote = (
                     CheckoutQuote.objects.select_for_update()
@@ -135,6 +135,20 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                 raise CheckoutQuoteConflict(
                     "The checkout quote belongs to another customer."
                 )
+            valid_guest = False
+            if guest_session_id and not locked_user.has_usable_password():
+                from apps.marketplace.models import GuestCheckoutSession
+
+                valid_guest = GuestCheckoutSession.objects.select_for_update().filter(
+                    pk=guest_session_id, user=locked_user, cart_id=quote.cart_id,
+                    expires_at__gt=timezone.now(),
+                ).exists()
+            if locked_user.deleted_at or (
+                not locked_user.is_active
+                and quote.payment_method not in {"pos_cash", "pos_card", "pos_bank"}
+                and not valid_guest
+            ):
+                raise CheckoutQuoteConflict("This customer account is no longer active.")
             if (
                 quote.status != CheckoutQuote.Status.ACTIVE
                 or quote.expires_at <= timezone.now()
@@ -161,7 +175,9 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                 cart = Cart.objects.select_for_update().get(
                     pk=quote.cart_id,
                     user=user,
-                    status=Cart.Status.ACTIVE,
+                    status=Cart.Status.POS
+                    if quote.payment_method in {"pos_cash", "pos_card", "pos_bank"}
+                    else Cart.Status.ACTIVE,
                 )
             except Cart.DoesNotExist as error:
                 raise CheckoutQuoteConflict(
@@ -348,7 +364,7 @@ def create_order_from_quote(*, user, quote_id, idempotency_key):
                 from apps.marketplace.wallets import pay_order_from_wallet
 
                 pay_order_from_wallet(order)
-            if order.payment_method in {"cod", "wallet", "pos_cash"}:
+            if order.payment_method in {"cod", "wallet", "pos_cash", "pos_card", "pos_bank"}:
                 for reservation, seller in reservations:
                     consume_reservation(reservation=reservation, actor=seller)
                 order.status = OrderStatus.CONFIRMED

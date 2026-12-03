@@ -1,0 +1,21 @@
+[Unit]
+Description=AnimoraX expired-order stock recovery
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=animorax
+Group=animorax
+WorkingDirectory=/opt/animorax/backend
+EnvironmentFile=/etc/animorax/backend.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/animorax/backend/.venv/bin/python manage.py run_order_recovery_worker --settings=config.settings.production
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=60
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

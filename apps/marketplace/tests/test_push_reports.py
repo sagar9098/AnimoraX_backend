@@ -116,7 +116,7 @@ def test_customer_and_tax_reports_keep_seller_totals_separate(orders):
 def test_device_ownership_and_public_configuration():
     data = build_order_setup()
     user = data["client"].handler._force_user
-    IntegrationSettings.objects.create(
+    IntegrationSettings.objects.create(pk=1,
         push_enabled=True,
         firebase_project_id="test-project",
         firebase_vapid_key="public-key",
@@ -141,7 +141,7 @@ def test_device_ownership_and_public_configuration():
 def test_push_retry_does_not_resend_successful_devices(monkeypatch):
     data = build_order_setup()
     user = data["client"].handler._force_user
-    IntegrationSettings.objects.create(
+    IntegrationSettings.objects.create(pk=1,
         push_enabled=True, firebase_project_id="test-project"
     )
     template = NotificationTemplate.objects.create(
@@ -186,7 +186,7 @@ def test_push_retry_does_not_resend_successful_devices(monkeypatch):
 def test_unregistered_push_token_is_disabled(monkeypatch):
     data = build_order_setup()
     user = data["client"].handler._force_user
-    IntegrationSettings.objects.create(
+    IntegrationSettings.objects.create(pk=1,
         push_enabled=True, firebase_project_id="test-project"
     )
     device = PushDevice.objects.create(

@@ -134,7 +134,12 @@ def create_checkout_quote(
     billing_address=None,
     currency=None,
 ):
-    if cart.user_id != user.id or cart.status != Cart.Status.ACTIVE:
+    cart_status = (
+        Cart.Status.POS
+        if payment_method in {"pos_cash", "pos_card", "pos_bank"} and collection_warehouse is not None
+        else Cart.Status.ACTIVE
+    )
+    if cart.user_id != user.id or cart.status != cart_status:
         raise CheckoutOwnershipError("Use your active customer cart.")
     if address.user_id != user.id:
         raise CheckoutOwnershipError("Use an address owned by this customer.")
@@ -143,7 +148,7 @@ def create_checkout_quote(
     from apps.marketplace.policies import business_settings
 
     config = business_settings()
-    if config.maintenance_enabled and payment_method != "pos_cash":
+    if config.maintenance_enabled and payment_method not in {"pos_cash", "pos_card", "pos_bank"}:
         raise CheckoutUnavailable(config.maintenance_message)
     if payment_method == "cod" and not config.cod_enabled:
         raise CheckoutUnavailable("Cash on delivery is disabled.")

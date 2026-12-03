@@ -25,7 +25,9 @@ def require_feature(name):
 
 def validate_purchase_policy(*, method, merchandise_total):
     config = business_settings()
-    if method == "pos_cash":
+    if method in {"pos_cash", "pos_card", "pos_bank"}:
+        if method != "pos_cash" and not config.pos_non_cash_enabled:
+            raise ValidationError("Non-cash POS receipts are disabled.")
         require_feature("pos_enabled")
         return
     if config.maintenance_enabled:

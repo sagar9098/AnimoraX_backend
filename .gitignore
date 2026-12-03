@@ -16,6 +16,7 @@ private_media/
 staticfiles/
 openapi*.yml
 *.log
+logs/
 .idea/
 .vscode/
 .DS_Store

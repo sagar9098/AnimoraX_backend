@@ -6,8 +6,9 @@ from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from apps.accounts.permissions import IsCustomer, IsSeller
 from apps.catalogue.pagination import CataloguePageNumberPagination
+from apps.common import api_serializers as serializers
 
-from .models import Order, SellerOrder
+from .models import Order, OrderStatus, SellerOrder
 from .serializers import (
     OrderCancellationSerializer,
     OrderCreateSerializer,
@@ -89,7 +90,7 @@ class CustomerOrderViewSet(
         )
 
     @action(detail=True, methods=("post",))
-    def cancel(self, request, pk=None):
+    def cancel(self, request, pk=None, **kwargs):
         serializer = OrderCancellationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -110,8 +111,17 @@ class SellerOrderViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
     queryset = SellerOrder.objects.none()
 
     def get_queryset(self):
+        orders = SellerOrder.objects.filter(seller=self.request.user)
+        if "open_only" in self.request.query_params:
+            open_only = serializers.BooleanField().run_validation(
+                self.request.query_params["open_only"]
+            )
+            if open_only:
+                orders = orders.exclude(status__in=(
+                    OrderStatus.DELIVERED, OrderStatus.CANCELLED, OrderStatus.REFUNDED,
+                ))
         return (
-            SellerOrder.objects.filter(seller=self.request.user)
+            orders
             .select_related(
                 "order",
                 "warehouse",
@@ -126,7 +136,7 @@ class SellerOrderViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
         )
 
     @action(detail=True, methods=("post",))
-    def pack(self, request, pk=None):
+    def pack(self, request, pk=None, **kwargs):
         from apps.shipping.services.shipments import (
             ShipmentError,
             ShipmentOwnershipError,

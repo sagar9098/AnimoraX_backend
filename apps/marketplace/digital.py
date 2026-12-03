@@ -104,7 +104,7 @@ class CustomerDownloadViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
             variant__order_items__seller_order__order__user=self.request.user,
         ).distinct()
 
-    def list(self, request):
+    def list(self, request, **kwargs):
         require_feature("digital_products_enabled")
         items = OrderItem.objects.filter(
             seller_order__order__user=request.user,
@@ -139,7 +139,7 @@ class CustomerDownloadViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         raise PermissionDenied("Use the purchased download action.")
 
     @action(detail=True, methods=("get", "post"))
-    def download(self, request, pk=None):
+    def download(self, request, pk=None, **kwargs):
         require_feature("digital_products_enabled")
         with transaction.atomic():
             item = get_object_or_404(

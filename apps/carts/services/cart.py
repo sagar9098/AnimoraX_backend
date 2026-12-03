@@ -133,11 +133,11 @@ def validate_variant(variant, quantity, *, check_stock=True):
     return normalized
 
 
-def add_cart_item(*, cart, variant, quantity, saved_for_later=False):
+def add_cart_item(*, cart, variant, quantity, saved_for_later=False, for_pos=False):
     with transaction.atomic():
         locked_cart = Cart.objects.select_for_update().get(
             pk=cart.pk,
-            status=Cart.Status.ACTIVE,
+            status=Cart.Status.POS if for_pos else Cart.Status.ACTIVE,
         )
         existing = (
             CartItem.objects.select_for_update()

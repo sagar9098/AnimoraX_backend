@@ -55,7 +55,7 @@ def test_razorpay_adapter_uses_server_contract_and_refund_idempotency(
         requests.append((request, timeout))
         return FakeResponse(next(responses))
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("apps.payments.providers.razorpay.safe_urlopen", fake_urlopen)
     provider = SimpleNamespace(
         key_id_env_var="RAZORPAY_TEST_KEY_ID",
         key_secret_env_var="RAZORPAY_TEST_KEY_SECRET",

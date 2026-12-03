@@ -366,18 +366,55 @@ def transition_settlement(
         return locked
 
 
-def seller_report(*, seller, start=None, end=None, currency=None):
-    currency = currency or get_store_currency()
-    entries = SellerLedgerEntry.objects.filter(seller=seller, currency=currency)
+def seller_report(*, seller, start=None, end=None, currency=None, report_currency=None):
+    # Preserve the existing currency filter for API consumers. Display conversion
+    # is explicit and never rewrites ledger amounts or settlement currencies.
+    entries = SellerLedgerEntry.objects.filter(seller=seller)
+    if currency or not report_currency:
+        entries = entries.filter(currency=currency or get_store_currency())
     if start:
         entries = entries.filter(occurred_at__gte=start)
     if end:
         entries = entries.filter(occurred_at__lte=end)
-    totals = entries.aggregate(
-        gross=Sum("gross_amount"),
-        tax=Sum("tax_amount"),
-        commission=Sum("commission_amount"),
-        net=Sum("net_amount"),
-    )
-    summary = {key: value or Decimal("0.00") for key, value in totals.items()}
-    return {**summary, "currency": currency}, entries
+    fields = ("gross", "tax", "commission", "net")
+    amounts = {key: Sum(f"{key}_amount") for key in fields}
+    if not report_currency:
+        totals = entries.aggregate(**amounts)
+        summary = {key: value or Decimal("0.00") for key, value in totals.items()}
+        return {**summary, "currency": currency or get_store_currency()}, entries
+
+    from apps.marketplace.models import CurrencyRate
+
+    base = get_store_currency()
+    rates = {
+        (rate.base_currency, rate.code): rate.rate
+        for rate in CurrencyRate.objects.filter(is_active=True, rate__gt=0)
+    }
+
+    def conversion_rate(source, target):
+        if source == target:
+            return Decimal(1)
+        if (source, target) in rates:
+            return rates[source, target]
+        if (target, source) in rates:
+            return Decimal(1) / rates[target, source]
+        # Cross-currency reports use the store's configured base, not a guessed rate.
+        if source != base and target != base:
+            return conversion_rate(source, base) * conversion_rate(base, target)
+        raise FinanceError(
+            f"No active exchange rate for {source} to {target}. "
+            "Ask an administrator to configure it in Business tools > currencies."
+        )
+
+    if report_currency != base:
+        conversion_rate(base, report_currency)
+    summary = {key: Decimal("0.00") for key in fields}
+    for group in entries.order_by().values("currency").annotate(**amounts):
+        rate = conversion_rate(group["currency"], report_currency)
+        for key in fields:
+            summary[key] += (group[key] or Decimal("0.00")) * rate
+    summary = {
+        key: value.quantize(MONEY, rounding=ROUND_HALF_UP)
+        for key, value in summary.items()
+    }
+    return {**summary, "currency": report_currency}, entries

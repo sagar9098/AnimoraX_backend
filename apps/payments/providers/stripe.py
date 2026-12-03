@@ -1,3 +1,4 @@
+from apps.common.outbound import urlopen as safe_urlopen
 import hashlib
 import hmac
 import json
@@ -45,7 +46,7 @@ class StripePaymentAdapter(BasePaymentProviderAdapter):
             method=method,
         )
         try:
-            with urllib.request.urlopen(
+            with safe_urlopen(
                 request,
                 timeout=int(provider.configuration.get("timeout_seconds", 10)),
             ) as response:

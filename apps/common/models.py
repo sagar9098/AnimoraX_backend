@@ -4,6 +4,21 @@ from django.conf import settings
 from django.db import models
 
 
+class ApiRateBucket(models.Model):
+    """Shared limiter fallback when Redis is unavailable; no request payloads."""
+
+    key = models.CharField(max_length=64, primary_key=True)
+    tokens = models.FloatField()
+    updated_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(tokens__gte=0), name="api_bucket_nonnegative"
+            )
+        ]
+
+
 class MediaAsset(models.Model):
     class Purpose(models.TextChoices):
         PRODUCT_IMAGE = "product_image", "Product image"

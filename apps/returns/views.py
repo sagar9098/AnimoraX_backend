@@ -105,7 +105,7 @@ class CustomerReturnViewSet(
 
 class ReturnReviewActionsMixin:
     @action(detail=True, methods=("post",))
-    def approve(self, request, pk=None):
+    def approve(self, request, pk=None, **kwargs):
         serializer = ReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -119,7 +119,7 @@ class ReturnReviewActionsMixin:
         return Response({"status": "success", "data": self.get_serializer(result).data})
 
     @action(detail=True, methods=("post",))
-    def reject(self, request, pk=None):
+    def reject(self, request, pk=None, **kwargs):
         serializer = ReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -133,7 +133,7 @@ class ReturnReviewActionsMixin:
         return Response({"status": "success", "data": self.get_serializer(result).data})
 
     @action(detail=True, methods=("post",), url_path="create-reverse-pickup")
-    def create_reverse(self, request, pk=None):
+    def create_reverse(self, request, pk=None, **kwargs):
         serializer = IdempotencySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -148,7 +148,7 @@ class ReturnReviewActionsMixin:
         return Response({"status": "success", "data": self.get_serializer(result).data})
 
     @action(detail=True, methods=("post",))
-    def receive(self, request, pk=None):
+    def receive(self, request, pk=None, **kwargs):
         try:
             result = mark_return_received(
                 return_request=self.get_object(), actor=request.user
@@ -158,7 +158,7 @@ class ReturnReviewActionsMixin:
         return Response({"status": "success", "data": self.get_serializer(result).data})
 
     @action(detail=True, methods=("post",), url_path="process-refund")
-    def refund(self, request, pk=None):
+    def refund(self, request, pk=None, **kwargs):
         serializer = RefundProcessSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -172,7 +172,7 @@ class ReturnReviewActionsMixin:
         return Response({"status": "success", "data": self.get_serializer(result).data})
 
     @action(detail=True, methods=("post",), url_path="process-replacement")
-    def replacement(self, request, pk=None):
+    def replacement(self, request, pk=None, **kwargs):
         serializer = IdempotencySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:

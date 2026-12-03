@@ -220,7 +220,7 @@ class InventoryViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
         return InventorySerializer
 
     @action(detail=False, methods=("post",))
-    def adjust(self, request):
+    def adjust(self, request, **kwargs):
         request_serializer = self.get_serializer(data=request.data)
         request_serializer.is_valid(raise_exception=True)
         data = dict(request_serializer.validated_data)
@@ -259,7 +259,7 @@ class InventoryViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
         )
 
     @action(detail=True, methods=("post",))
-    def reserve(self, request, pk=None):
+    def reserve(self, request, pk=None, **kwargs):
         inventory = self.get_object()
         request_serializer = self.get_serializer(data=request.data)
         request_serializer.is_valid(raise_exception=True)
@@ -328,11 +328,11 @@ class InventoryReservationViewSet(
         )
 
     @action(detail=True, methods=("post",))
-    def release(self, request, pk=None):
+    def release(self, request, pk=None, **kwargs):
         return self._change_status(request, release_reservation)
 
     @action(detail=True, methods=("post",))
-    def consume(self, request, pk=None):
+    def consume(self, request, pk=None, **kwargs):
         return self._change_status(request, consume_reservation)
 
 

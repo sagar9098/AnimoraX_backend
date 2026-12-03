@@ -7,7 +7,8 @@ import time
 from datetime import timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from apps.common.outbound import urlopen
 
 import jwt
 from django.contrib.auth.models import Group

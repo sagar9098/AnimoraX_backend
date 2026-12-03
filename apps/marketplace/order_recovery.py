@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -17,7 +17,7 @@ from .policies import business_settings
 
 
 @transaction.atomic
-def expire_change(row_id, *, force=False, actor=None):
+def expire_change(row_id, *, force=False, actor=None, late_capture=False):
     initial = OrderReduction.objects.get(pk=row_id)
     Payment.objects.select_for_update().filter(order_id=initial.order_id).first()
     order = Order.objects.select_for_update().get(pk=initial.order_id)
@@ -25,11 +25,17 @@ def expire_change(row_id, *, force=False, actor=None):
     charge = OrderExtraCharge.objects.select_for_update().filter(change=row).first()
     if row.status in ("completed", "rejected", "expired"):
         return False
-    if row.status != "awaiting_payment" or (charge and charge.status == "captured"):
+    if row.status != "awaiting_payment" and not late_capture:
+        return False
+    if charge and charge.status == "captured" and not late_capture:
         return False
     deadline = row.payment_deadline or row.updated_at + timedelta(
         minutes=business_settings().extra_payment_timeout_minutes
     )
+    if late_capture and (
+        not charge or not charge.captured_at or charge.captured_at < deadline
+    ):
+        return False
     if not force and deadline > timezone.now():
         return False
     if force and deadline > timezone.now():
@@ -43,7 +49,7 @@ def expire_change(row_id, *, force=False, actor=None):
     row.status, row.stock_released_at = "expired", timezone.now()
     row.note = "Extra-payment deadline expired; held additional stock released. Late captures are refunded without applying the edit."
     row.save(update_fields=("status", "stock_released_at", "note", "updated_at"))
-    if charge:
+    if charge and charge.status != "captured":
         charge.status = "expired"
         charge.save(update_fields=("status", "updated_at"))
     if order.status == "revision_pending":
@@ -136,17 +142,23 @@ def refund_expired_charge(charge_id):
         if existing:
             # An unconfirmed external refund is not submitted a second time.
             return
+        pending = OrderRefundPart.objects.filter(
+            charge=charge, refund__status="pending"
+        ).aggregate(total=Sum("amount"))["total"] or 0
+        remaining = charge.amount - charge.refunded_amount - pending
+        if remaining <= 0:
+            return
         refund = Refund.objects.create(
             payment=payment,
             recovery_extra_charge=charge,
             idempotency_key=f"expired-extra-{charge.pk}",
-            amount=charge.amount,
+            amount=remaining,
             currency=charge.currency,
-            supplemental_amount=charge.amount,
+            supplemental_amount=remaining,
             reason="Extra payment captured after its reserved-stock deadline.",
         )
         OrderRefundPart.objects.create(
-            refund=refund, charge=charge, provider=charge.provider, amount=charge.amount
+            refund=refund, charge=charge, provider=charge.provider, amount=remaining
         )
     try:
         dispatch_refund_parts(refund, payment)

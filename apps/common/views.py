@@ -72,9 +72,11 @@ class ReadinessCheckView(APIView):
             if cache.get(cache_key) != "ok":
                 checks["cache"] = "unavailable"
             cache.delete(cache_key)
+            if getattr(cache, "using_fallback", False):
+                checks["cache"] = "fallback"
         except Exception:
             checks["cache"] = "unavailable"
-        ready = all(value == "ok" for value in checks.values())
+        ready = checks["database"] == "ok" and checks["cache"] in {"ok", "fallback"}
         return Response(
             {
                 "status": "ok" if ready else "unavailable",

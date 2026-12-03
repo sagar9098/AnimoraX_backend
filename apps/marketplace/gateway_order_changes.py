@@ -214,15 +214,10 @@ def capture_charge(
 
     row = OrderReduction.objects.select_for_update().get(pk=charge.change_id)
     late = row.stock_released_at is not None or row.status in {"expired", "rejected"}
-    if not late and row.payment_deadline and row.payment_deadline <= timezone.now():
-        # The captured row is temporarily marked unknown so expiry can release its holds.
-        charge.status = "unknown"
-        charge.save(update_fields=("status", "updated_at"))
-        expire_change(row.pk)
-        charge.status = "captured"
-        charge.save(update_fields=("status", "updated_at"))
+    if not late and row.payment_deadline and row.payment_deadline <= charge.captured_at:
+        late = True
+        expire_change(row.pk, late_capture=True)
         row.refresh_from_db()
-        late = bool(row.stock_released_at)
     if late:
         transaction.on_commit(lambda: refund_expired_charge(charge.pk), robust=True)
         return charge

@@ -279,6 +279,7 @@ def apply_extras(row, actor, product, variant, key):
                 reference=f"catalogue:{product.pk}",
                 note="Catalogue import stock count",
                 idempotency_key=f"catalogue:{key}:{variant.pk}",
+                allow_admin=True,
             )
     if taxes is not None:
         product.taxes.set(taxes)

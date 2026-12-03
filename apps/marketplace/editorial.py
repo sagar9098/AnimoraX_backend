@@ -107,7 +107,7 @@ class EditorialViewSet(AdminResource):
         serializer_class=DraftSerializer,
     )
     @transaction.atomic
-    def save_draft(self, request, pk=None):
+    def save_draft(self, request, pk=None, **kwargs):
         page = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
         serializer = DraftSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -124,7 +124,7 @@ class EditorialViewSet(AdminResource):
 
     @action(detail=True, methods=("post",), url_path="publish-draft")
     @transaction.atomic
-    def publish_draft(self, request, pk=None):
+    def publish_draft(self, request, pk=None, **kwargs):
         class PublishSerializer(serializers.Serializer):
             base_updated_at = serializers.DateTimeField()
 
@@ -152,7 +152,7 @@ class EditorialViewSet(AdminResource):
         return Response(ContentPageSerializer(page).data)
 
     @action(detail=True, methods=("get",))
-    def revisions(self, request, pk=None):
+    def revisions(self, request, pk=None, **kwargs):
         return Response(
             list(
                 self.get_object()
@@ -227,7 +227,7 @@ class ContentTranslationViewSet(AdminResource):
 
     @action(detail=True, methods=("post",), url_path="save-draft")
     @transaction.atomic
-    def save_draft(self, request, pk=None):
+    def save_draft(self, request, pk=None, **kwargs):
         class ScheduleSerializer(ContentTranslationDraftSerializer):
             publish_at = serializers.DateTimeField(required=False, allow_null=True)
             base_updated_at = serializers.DateTimeField()
@@ -249,7 +249,7 @@ class ContentTranslationViewSet(AdminResource):
 
     @action(detail=True, methods=("post",), url_path="publish-draft")
     @transaction.atomic
-    def publish_draft(self, request, pk=None):
+    def publish_draft(self, request, pk=None, **kwargs):
         class PublishSerializer(serializers.Serializer):
             base_updated_at = serializers.DateTimeField()
 

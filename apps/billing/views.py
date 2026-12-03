@@ -107,7 +107,7 @@ class InvoiceViewSet(ReadOnlyModelViewSet):
         responses={(200, "application/pdf"): bytes},
     )
     @action(detail=True, methods=("get",), url_path="pdf")
-    def pdf(self, request, pk=None):
+    def pdf(self, request, pk=None, **kwargs):
         invoice = self.get_object()
         filename = f"{invoice.number.replace('/', '-')}.pdf"
         disposition = (
@@ -127,7 +127,7 @@ class InvoiceViewSet(ReadOnlyModelViewSet):
         url_path="email",
         throttle_classes=(InvoiceEmailThrottle,),
     )
-    def email(self, request, pk=None):
+    def email(self, request, pk=None, **kwargs):
         invoice = self.get_object()
         if invoice.order.user_id != request.user.id and not _is_admin(request.user):
             raise ValidationError(

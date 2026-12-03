@@ -115,7 +115,7 @@ class PaymentViewSet(
         )
 
     @action(detail=True, methods=("post",))
-    def verify(self, request, pk=None):
+    def verify(self, request, pk=None, **kwargs):
         serializer = PaymentVerifySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -134,7 +134,7 @@ class PaymentViewSet(
         )
 
     @action(detail=True, methods=("post",))
-    def retry(self, request, pk=None):
+    def retry(self, request, pk=None, **kwargs):
         serializer = PaymentRetrySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:

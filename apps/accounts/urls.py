@@ -1,6 +1,8 @@
 from django.urls import include, path
 
 from .admin_access import AdminPasswordView
+from .deletion import AccountDeletionView
+from .browser_refresh import BrowserRefreshView
 from .views import (
     AdminWorkspaceView,
     LoginView,
@@ -16,6 +18,8 @@ from .views import (
 app_name = "accounts"
 
 urlpatterns = [
+    path("browser-refresh/", BrowserRefreshView.as_view(), name="browser-refresh"),
+    path("delete-account/", AccountDeletionView.as_view(), name="delete-account"),
     path("otp/", include("apps.accounts.otp.urls")),
     path("register/", RegistrationView.as_view(), name="register"),
     path("login/", LoginView.as_view(), name="login"),
