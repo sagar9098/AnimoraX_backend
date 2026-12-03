@@ -1,326 +1,330 @@
 # AnimoraX Backend
 
-Production-ready Django REST API for the AnimoraX multi-vendor marketplace.
+Django REST API for the AnimoraX multi-vendor marketplace, serving customer,
+seller, administrator, support and delivery representative web workspaces.
 
-**Current release:** `1.1.0`
-**API version:** `v1`  
-**Companion website:** [sagar9098/AnimoraX_website](https://github.com/sagar9098/AnimoraX_website)
+**Product release:** 1.1.0 · **API version:** v1
 
-## What is included
+**Companion frontend:** [AnimoraX Website](https://github.com/sagar9098/AnimoraX_website)
 
-- Customer, seller, Admin, and Super Admin role workflows
-- OTP registration, password reset, JWT rotation, logout, and token revocation
-- Catalogue, dynamic attributes, products, variants, inventory, and warehouses
-- Guest/customer carts, coupons, checkout quotes, multi-seller orders, and stock reservations
-- Razorpay, Stripe, PayPal, PhonePe, COD, refund, shipping, tracking,
-  reverse-pickup, and webhook workflows
-- Returns, reviews, notifications, support tickets, seller finance, and settlements
-- Purpose-bound private uploads with signed targets, malware scanning, atomic claims, and authorized downloads
-- Homepage composition and a ten-theme scheduling/versioning engine
-- Customer/author licensing modes with Ed25519-signed entitlements
-- OpenAPI schema, Swagger UI, health/readiness checks, request IDs, throttling, and operational logging
+## Features
 
-## Technology and supported versions
+| Area | Included functionality |
+| --- | --- |
+| Accounts | OTP registration/recovery, social-login integrations, profiles, seller onboarding with generated slugs, roles, block/unblock and account deletion |
+| Catalogue | Categories, brands, units, attributes, variants, specifications, approval, translations and bulk import/export |
+| Inventory | Warehouses, adjustments, stock reservations, release/consumption and transaction history |
+| Checkout/orders | Guest/customer carts, coupons, server-priced quotes, multi-seller orders, controlled edits, extra-payment collection and stock-hold recovery |
+| Payments/finance | 14 gateway adapters, COD, offline review, wallet, loyalty/referrals, commissions, ledgers, settlements and withdrawals |
+| Fulfilment | Per-store accounts, zones, rates, carrier bridges, labels, tracking, delivery verification and returns |
+| Business tools | POS/held carts, confirmed card/bank receipts, expenses and paginated CSV/XLSX/PDF reports |
+| Engagement | Reviews, messages, follows, restock alerts, support tickets, newsletters and notifications |
+| Storefront | Homepage/store composition, branding, optional image CDN, SEO, blog/FAQs and language/currency settings |
+| Themes | 11 built-in themes, light/dark palettes, previews, versions, assignments, publishing and rollback |
+| Integrations | OTP, SMTP, Firebase push, optional AI tools and scoped ERP tokens/webhooks |
+| Operations | MySQL migrations, Redis caching, rate limits, demo restrictions, private media, logging and supervised jobs |
 
-| Component | Supported version |
+Features depend on administrator settings, ownership permissions and provider
+capabilities. Native mobile applications are outside this repository's scope.
+
+## Requirements
+
+| Component | Requirement |
 | --- | --- |
 | Python | 3.12+ |
-| Django | 5.2.x |
-| Django REST Framework | 3.16.x |
-| MySQL | 8.0.16+; MySQL 8.4 used by Compose |
-| Redis | 7+ |
-| Gunicorn | 23.x |
-| API/product release | 1.1.0 |
+| Django | >=5.2.20, <5.3 |
+| Django REST Framework | >=3.18.3, <3.19 |
+| MySQL | 8.0.16+; InnoDB and utf8mb4; staging Compose uses 8.4 |
+| Redis | Redis-compatible shared service; supplied examples use Redis 7 or 8.2 |
+| Production API server | Gunicorn 23.x behind a trusted HTTPS reverse proxy |
 
-Runtime dependencies are pinned to compatible ranges in
-`requirements/base.txt`; development and production additions live in
-`requirements/development.txt` and `requirements/production.txt`.
+MySQL is the supported database. **SQLite and MariaDB are not supported; there
+is no SQLite fallback.** See [MYSQL.md](docs/MYSQL.md).
+
+Dependency ranges are in [requirements/base.txt](requirements/base.txt).
+Install the platform's MySQL client headers/libraries if mysqlclient requires
+them. Native mysql/mysqldump tools are also needed for backup/restore.
 
 ## Repository layout
 
-```text
-apps/                  Domain applications and tests
-config/settings/       Base, development, and production settings
-config/urls.py         API, schema, Swagger, and Django Admin routes
-loadtests/             Locust workload
-ops/                   Predeploy, backup, and restore scripts
-requirements/          Python dependency sets
-compose.staging.yml    MySQL/Redis/API staging stack
-Dockerfile             Non-root production API image
-manage.py              Django command entrypoint
-```
+~~~text
+apps/                  Domain models, services, APIs, migrations and tests
+config/settings/       Environment-based development/production settings
+config/db/             MySQL backend compatibility and checks
+docs/                  Database, API, integration and security guides
+ops/                   Worker units, predeploy and backup/restore scripts
+requirements/          Base, development and production dependencies
+compose.redis.yml      Loopback-only local Redis example
+compose.staging.yml    MySQL, Redis, API and recovery-worker example
+Dockerfile             Non-root Gunicorn API image
+manage.py              Django management commands
+~~~
 
-## Local development
+## Local setup
 
-### 1. Clone and create a virtual environment
+Run commands from the backend repository.
 
-```bash
+### 1. Install and configure
+
+~~~bash
 git clone https://github.com/sagar9098/AnimoraX_backend.git
 cd AnimoraX_backend
 python -m venv .venv
-```
+~~~
 
-Activate it:
+Windows PowerShell:
 
-```powershell
+~~~powershell
 .\.venv\Scripts\Activate.ps1
-```
-
-or:
-
-```bash
-source .venv/bin/activate
-```
-
-### 2. Install dependencies
-
-```bash
-python -m pip install --upgrade pip
-python -m pip install -r requirements/development.txt
-```
-
-### 3. Configure the environment
-
-Copy the template to use local MySQL and enter the credentials for your
-database user. Development without a database configuration falls back to
-SQLite. See [MySQL setup](docs/MYSQL.md) for engine requirements.
-
-```powershell
 Copy-Item .env.example .env
-```
+~~~
 
-```bash
+Linux/macOS:
+
+~~~bash
+source .venv/bin/activate
 cp .env.example .env
-```
+~~~
 
-Never commit `.env`, credentials, databases, `private_media/`, or provider
-tokens. Replace every placeholder before using production settings.
+~~~bash
+python -m pip install -r requirements/development.txt
+~~~
 
-### 4. Initialize and run
+Create a dedicated MySQL database and application user following
+[MYSQL.md](docs/MYSQL.md). Fill the copied environment file:
 
-```bash
+~~~dotenv
+DJANGO_SETTINGS_MODULE=config.settings.development
+DJANGO_DEBUG=true
+DJANGO_SECRET_KEY=<unique-random-secret>
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+DB_ENGINE=django.db.backends.mysql
+DB_NAME=animorax
+DB_USER=<application-database-user>
+DB_PASSWORD=<application-database-password>
+DB_HOST=127.0.0.1
+DB_PORT=3306
+REDIS_URL=redis://127.0.0.1:6379/0
+PUBLIC_SITE_URL=http://localhost:3000
+READ_ONLY_DEMO=false
+~~~
+
+Replace angle-bracket placeholders. Keep a stable random secret so signed data
+and sessions survive restarts. Never commit the configured environment file.
+
+For local Redis with Docker:
+
+~~~bash
+docker compose -f compose.redis.yml up -d
+~~~
+
+Alternatively use an existing Redis-compatible service. The local Compose file
+binds its unauthenticated development service to 127.0.0.1; keep it private.
+
+### 2. Initialize and run
+
+~~~bash
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py seed_builtin_themes
+python manage.py seed_payment_gateways
+python manage.py seed_shipping_providers
 python manage.py runserver 127.0.0.1:8000
-```
+~~~
 
-Useful URLs:
+Payment/carrier seeds preserve existing configurations and add missing
+providers disabled. Configure credentials, return URLs and webhooks before
+enabling them. Keep migrations as the schema source.
 
-| URL | Purpose |
+Development settings default to the author licensing role. Buyer production
+installations use customer mode and configure their licence server.
+
+### 3. Optional demo data
+
+For a disposable development database only:
+
+~~~bash
+python manage.py seed_demo_data
+python manage.py seed_showcase_data
+python manage.py seed_reference_home
+~~~
+
+These commands modify accounts, catalogue, orders and settings. The showcase
+and reference-home commands require the base demo catalogue. Read
+[SHOWCASE_DATA.md](docs/SHOWCASE_DATA.md) and the command sources first.
+Demo seeding is not a production upgrade procedure.
+
+## API access
+
+| Path | Purpose |
 | --- | --- |
-| `http://127.0.0.1:8000/api/v1/health/` | Liveness |
-| `http://127.0.0.1:8000/api/v1/health/ready/` | Database/cache readiness |
-| `http://127.0.0.1:8000/api/v1/schema/` | OpenAPI document |
-| `http://127.0.0.1:8000/api/v1/docs/` | Swagger UI |
-| `http://127.0.0.1:8000/admin/` | Django administration |
+| /api/v1/health/ | Liveness |
+| /api/v1/health/ready/ | Database/cache readiness |
+| /api/v1/schema/, /api/v1/docs/ | OpenAPI schema / Swagger UI |
+| /admin/ | Django administration; separate from Next.js admin |
+| /api/v1/auth/ | Authentication, profile and seller onboarding |
+| /api/v1/products/, /api/v1/catalogue/ | Public catalogue |
+| /api/v1/cart/, /api/v1/checkout/, /api/v1/orders/ | Commerce workflows |
+| /api/v1/payments/, /api/v1/shipping/, /api/v1/returns/ | Payment and fulfilment |
+| /api/v1/seller/, /api/v1/admin/ | Role/ownership-protected operations |
+| /api/v1/marketplace/, /api/v1/themes/ | Marketplace features and theme resolution |
 
-Import the [Postman collection](docs/AnimoraX.postman_collection.json) and
-follow the [Postman guide](docs/POSTMAN.md) for login and API workflows.
+Endpoints enforce their own authentication, ownership and feature settings.
+The backend root is not an endpoint directory. Use the schema and
+[Postman guide](docs/POSTMAN.md) for contracts.
 
-The companion website expects `http://127.0.0.1:8000/api/v1` by default.
+Browser traffic goes through the frontend's same-origin /api/backend/* proxy.
+Django remains authoritative for validation, prices, inventory and permissions.
 
-## Environment reference
+## Payments and shipping
 
-The complete, commented reference is `.env.example`. Important groups are:
+Registered online adapters: **Razorpay, Stripe, PayPal, PhonePe, Paystack,
+Flutterwave, Mercado Pago, bKash, SSLCOMMERZ, PayTabs, Paymob, Paytm, LiqPay and
+senangPay**. COD, configurable offline submissions and wallet flows are also
+available when enabled.
 
-| Group | Variables |
-| --- | --- |
-| Django | `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS` |
-| MySQL | `DB_ENGINE`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` |
-| Cache | `REDIS_URL`, `CACHE_KEY_PREFIX`, `CACHE_DEFAULT_TIMEOUT` |
-| Private media | `MEDIA_STORAGE_*`, `MEDIA_SCANNER_*`, `MAX_UPLOAD_SIZE` |
-| Licensing | `LICENSE_SERVER_ROLE`, Ed25519 keys, Envato author settings |
-| Notifications | SMTP values, `NOTIFICATION_SMS_*`, `NOTIFICATION_PUSH_*` |
-| Payments | Razorpay, Stripe, PayPal, and PhonePe credential variables |
-| Security | HTTPS, HSTS, throttle, cookie, and trusted-origin values |
+Provider records store environment-variable names, not secret values.
+Configure backend credentials, country/currency eligibility, HTTPS return URLs
+and webhooks. Verification/refund capabilities vary by adapter. Merchant
+accounts, fees and real sandbox acceptance are the buyer's responsibility.
 
-Production fails closed unless private media uses the `custom_http` storage
-and scanner backends with HTTPS sign-upload, sign-download, delete, and scan
-endpoints. Secrets are read from environment variables and must come from a
-secret manager in production.
+Shipping options include **Delhivery, Shiprocket, DTDC, XpressBees, DHL Express,
+Australia Post, Canada Post, USPS, Royal Mail, Easyship, Shippo, EasyPost and
+Sendcloud**, plus manual/custom HTTP.
 
-## Docker
+Named carrier connectors use a **configured HTTP bridge contract**, not
+separate turnkey native SDK integrations. A compatible bridge and credentials
+are required for rates, labels, tracking, customs and reverse pickup.
 
-Docker Engine with Compose v2 is required. The included staging topology runs
-MySQL 8.4, Redis 7, and the non-root Gunicorn API image.
+- [Payment and delivery configuration](docs/PAYMENTS_DELIVERY.md)
+- [Regional payments, push and reports](docs/REGIONAL_PAYMENTS_PUSH_REPORTS.md)
+- [Store shipping](docs/STORE_SHIPPING.md)
+- [Delivery partners](docs/DELIVERY_PARTNERS.md)
 
-Create a private `.env` containing at minimum:
+## Cache, rate limits and demo mode
 
-```dotenv
-STAGING_DB_PASSWORD=replace-with-a-long-random-password
-STAGING_REDIS_PASSWORD=replace-with-a-long-random-password
-DJANGO_SECRET_KEY=replace-with-a-long-random-secret
-DJANGO_ALLOWED_HOSTS=api.example.com
-DJANGO_CSRF_TRUSTED_ORIGINS=https://app.example.com
-MEDIA_STORAGE_SIGN_ENDPOINT=https://media.example.com/v1/sign-upload
-MEDIA_STORAGE_DOWNLOAD_ENDPOINT=https://media.example.com/v1/sign-download
-MEDIA_STORAGE_DELETE_ENDPOINT=https://media.example.com/v1/delete-object
-MEDIA_STORAGE_TOKEN=replace-with-storage-token
-MEDIA_SCANNER_ENDPOINT=https://scanner.example.com/v1/scan-object
-MEDIA_SCANNER_TOKEN=replace-with-scanner-token
-```
+Selected read APIs use Redis TTLs and coordinated cache fills. Normal mode can
+fall back to database-backed reads if Redis is unavailable.
 
-Then build, migrate, and start:
+Per-user/IP token buckets default to capacity 60 and refill one token/second;
+endpoint-specific login/OTP throttles also apply. Redis failure uses a shared
+MySQL limiter fallback. If both shared stores fail, production can return 503.
 
-```bash
+READ_ONLY_DEMO defaults to false. Enable it in both backend and frontend
+environments and restart them for strict showcase restrictions. It blocks
+mutations, including login/refresh, checkout, uploads and webhooks, plus
+export/backup paths. It provides no authentication bypass. Strict demo reads
+require Redis; seed data first and disable background writers for a frozen demo.
+
+[SECURITY_CONTROLS.md](docs/SECURITY_CONTROLS.md) covers trusted proxy CIDRs,
+client-IP forwarding, session refresh, outbound URL validation, private media
+and the optional public-image CDN.
+
+## Production deployment
+
+Install requirements/production.txt and set
+DJANGO_SETTINGS_MODULE=config.settings.production in the service environment.
+Configure:
+
+- A unique DJANGO_SECRET_KEY of at least 50 characters.
+- MySQL, Redis, allowed hosts, public site URL and trusted origins.
+- HTTPS ingress and secure cookies.
+- MEDIA_STORAGE_BACKEND=custom_http and MEDIA_SCANNER_BACKEND=custom_http,
+  with HTTPS signing/download/delete/scan endpoints and server-only tokens.
+- Licensing and the selected payment, OTP, SMTP, carrier and optional services.
+- Writable private log/media paths, backups and worker supervision.
+
+Only enable DJANGO_TRUST_PROXY_SSL_HEADER behind a trusted proxy that replaces
+forwarding headers. Keep database/cache/application ports private.
+
+~~~bash
+python -m pip install -r requirements/production.txt
+python manage.py migrate --noinput --settings=config.settings.production
+python manage.py collectstatic --noinput --settings=config.settings.production
+python manage.py check --deploy --settings=config.settings.production
+gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 3 --timeout 60
+~~~
+
+Gunicorn must inherit the production settings environment.
+
+### Background processes
+
+~~~bash
+# Long-running recovery worker
+python manage.py run_order_recovery_worker --settings=config.settings.production
+
+# Schedule these finite batches
+python manage.py process_notifications --limit 200 --retry-failed --settings=config.settings.production
+python manage.py run_scheduled_jobs --settings=config.settings.production
+python manage.py cleanup_media_assets --settings=config.settings.production
+~~~
+
+Recovery enablement, interval and timeouts are administrator-controlled.
+Use one recovery scheduler mechanism. Systemd instructions and log/Sentry
+configuration are in [PRODUCTION_WORKERS.md](ops/PRODUCTION_WORKERS.md).
+
+### Docker
+
+[compose.staging.yml](compose.staging.yml) runs MySQL, Redis, the API and a
+recovery worker. It is a staging example, not a complete HTTPS deployment.
+
+Set STAGING_DB_ROOT_PASSWORD, STAGING_DB_PASSWORD, STAGING_REDIS_PASSWORD,
+DJANGO_SECRET_KEY, hosts/origins and the media endpoints/tokens referenced by
+the file. Adapt ingress, licensing and notification configuration to the host.
+
+~~~bash
 docker compose -f compose.staging.yml build
 docker compose -f compose.staging.yml run --rm api python manage.py migrate
-docker compose -f compose.staging.yml run --rm api python manage.py seed_builtin_themes
 docker compose -f compose.staging.yml up -d
-docker compose -f compose.staging.yml ps
-```
+~~~
 
-Inspect health and logs:
+Provision notification/scheduled/media-cleanup supervision separately; the
+Compose example does not start all these processes.
 
-```bash
-docker compose -f compose.staging.yml logs -f api
-curl http://127.0.0.1:8000/api/v1/health/
-```
+### Backups and upgrades
 
-The Compose port is intended to sit behind an HTTPS reverse proxy. Do not expose
-MySQL or Redis publicly. Docker was unavailable on the release workstation,
-so image execution must be confirmed in CI or on the deployment host.
+Use native MySQL backup, verification and guarded restore commands in
+[MYSQL.md](docs/MYSQL.md). Restore to a separate empty database and verify it.
+Back up before migrations: MySQL schema operations do not offer a
+transaction-wide rollback for a failed migration.
+
+Deploy compatible frontend/backend releases and migrate before serving new
+code. Licensing provides update notices/downloads; automatic OTA installation
+is not included.
+
+## Licensing
+
+Customer mode uses LICENSE_SERVER_ROLE=customer, LICENSE_SERVER_URL,
+LICENSE_PRODUCT_CODE and LICENSE_ED25519_PUBLIC_KEY. Activate through the
+frontend's Licence & updates screen.
+
+Author mode manages products, releases and activations and requires signing,
+purchase-protection and Envato author configuration. Author private keys must
+remain on the author server, never in buyer environments.
 
 ## Verification
 
-Run every gate before pushing:
+Available checks for the intended development/staging environment:
 
-```bash
+~~~bash
 python -m ruff format . --check
 python -m ruff check .
 python manage.py check
 python manage.py makemigrations --check --dry-run
-python -m pytest -q -W error
-```
+python -m pytest -q
+~~~
 
-Release 1.0.0 baseline verification: **202 backend tests passed** with warnings
-treated as errors, Ruff passed, and migration drift was absent. Release 1.1.0
-adds the multi-gateway contract and selection regressions documented below.
+Use ops/predeploy.ps1 for the stricter gate. Tests need a MySQL test database
+and suitable test-only privileges. These commands are documentation, not a new
+test result. Historical test counts are omitted.
 
-The GitHub Actions workflow repeats formatting, lint, Django checks, migration
-drift detection, the warning-strict test suite, and Docker image compilation.
+Contract tests do not replace real provider sandbox acceptance. Verify TLS,
+containers, workers, load, monitoring and restored backups on the target host.
 
-## Production operations
+## Licence and security reporting
 
-Before deployment:
+Copyright © 2026 AnimoraX. Distribution/use are subject to the applicable
+AnimoraX/CodeCanyon licence.
 
-```bash
-python manage.py migrate
-python manage.py collectstatic --noinput
-python manage.py check --deploy --settings=config.settings.production
-```
-
-Run these commands from supervised workers or scheduled jobs:
-
-```bash
-python manage.py process_notifications --limit 100 --retry-failed
-python manage.py cleanup_media_assets
-```
-
-- Run `process_notifications` frequently enough for the required delivery SLA.
-- Run `cleanup_media_assets` daily.
-- Use `ops/predeploy.ps1` as the release gate.
-- Use `ops/backup.ps1` and `ops/restore.ps1` for MySQL backup/restore; see docs/MYSQL.md for client tools and empty-target requirements.
-- Retain request-ID-correlated logs and alert on readiness, HTTP 5xx, payment,
-  shipping, scanner, and notification failures.
-- Take and verify a backup before migrations or upgrades.
-
-## Payment gateways and coupons
-
-AnimoraX uses one payment model, provider registry, webhook endpoint, refund
-service, and audit trail. Razorpay, Stripe, PayPal, and PhonePe are adapters
-inside that existing system; no gateway stores credentials in the database.
-
-Create providers through Django Admin or
-`/api/v1/admin/payments/providers/`. The credential fields contain
-environment-variable **names**, never secret values.
-
-| Adapter | Coverage | Credential mapping | Checkout |
-| --- | --- | --- | --- |
-| `razorpay` | India and Razorpay-enabled markets | key ID, key secret, webhook secret | Embedded Razorpay Checkout |
-| `stripe` | International; account-enabled countries/currencies/methods | secret key, webhook signing secret | Stripe-hosted Checkout |
-| `paypal` | International PayPal-supported markets/currencies | client ID, client secret, webhook ID | PayPal-hosted approval |
-| `phonepe` | India; INR, UPI/cards/wallet/net banking | client ID, client secret, SHA webhook username/password reference | PhonePe-hosted checkout |
-
-Safe configuration example:
-
-```json
-{
-  "base_url": "https://api.stripe.com/v1",
-  "return_url": "https://app.example.com/account/orders/{order_id}?payment={payment_id}",
-  "cancel_url": "https://app.example.com/account/orders/{order_id}?payment={payment_id}",
-  "supported_countries": ["US", "GB", "CA", "AU"],
-  "supported_currencies": ["USD", "GBP", "CAD", "AUD"],
-  "timeout_seconds": 10
-}
-```
-
-Use the provider's sandbox URL during acceptance. PhonePe additionally needs
-`auth_url` and `client_version`; configure its dashboard webhook in SHA
-username/password mode. PayPal's `webhook_secret_env_var` points to its
-dashboard webhook ID. Empty country/currency arrays mean the merchant accepts
-the provider/account defaults; PhonePe defaults strictly to `IN` and `INR`.
-The backend rechecks country and currency before creating the payment.
-
-Customers select an eligible active gateway through the existing
-`POST /api/v1/payments/` request's optional `provider` code. All adapters
-verify the provider order, payment reference, exact amount, and currency on the
-server. Raw signed webhooks are deduplicated through the existing webhook event
-model. Refunds retain the existing idempotency and refundable-balance rules.
-
-Coupons already exist and were not recreated. Admin-managed coupons support:
-
-- fixed or percentage discounts and an optional maximum discount;
-- activation schedules, minimum order value, total usage limits, and per-user limits;
-- case-insensitive codes, cart apply/remove, guest-to-customer cart merge;
-- backend-owned allocation across order lines, tax/quote recalculation,
-  immutable order snapshots, and redemption records.
-
-Apply or remove a code at `/api/v1/cart/coupon/`; manage coupons in Django
-Admin. The client never supplies trusted prices or discount totals.
-
-## Website integration
-
-The browser application should use its server-only setting:
-
-```dotenv
-ANIMORAX_API_URL=https://api.example.com/api/v1
-ANIMORAX_APP_ORIGIN=https://app.example.com
-```
-
-Browser traffic goes through the website's same-origin `/api/backend/*` proxy.
-JWT access/refresh values are held in secure HttpOnly cookies by that proxy;
-they should not be placed in browser storage.
-
-For end-to-end tests, clone both repositories as siblings:
-
-```text
-workspace/
-  AnimoraX_backend/
-  AnimoraX_website/
-```
-
-The website Playwright configuration starts this backend from
-`../AnimoraX_backend/manage.py`.
-
-## Versioning and changes
-
-- Release tags use semantic versions, for example `v1.0.0`.
-- Update this README and the OpenAPI version when requirements or commands change.
-- Run the full verification block before committing.
-- Use descriptive Conventional Commit messages such as
-  `fix: reject quarantined remote uploads` or
-  `feat: add seller settlement endpoint`.
-- Do not force-push `main`; review migrations and environment changes carefully.
-
-## Security
-
-Report security issues privately to the repository owner. Do not open a public
-issue containing credentials, purchase codes, customer data, private upload
-URLs, or provider responses.
-
-## License
-
-Copyright © 2026 AnimoraX. All rights reserved. Distribution and use are subject
-to the applicable AnimoraX/CodeCanyon license.
+Keep .env, private keys, SQL dumps, logs and private media out of Git. Report
+security issues privately without credentials, purchase codes or customer data.
