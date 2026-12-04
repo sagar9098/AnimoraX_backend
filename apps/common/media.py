@@ -9,7 +9,6 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request
-from apps.common.outbound import urlopen
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -19,6 +18,9 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
+from apps.common.outbound import urlopen
+
+from .media_errors import MediaOperationError
 from .models import MediaAsset
 from .uploads import SIGNATURES, validate_uploaded_file
 
@@ -35,14 +37,6 @@ PURPOSE_CONTENT_TYPES = {
         {"application/pdf", "application/zip"}
     ),
 }
-
-
-class MediaOperationError(Exception):
-    def __init__(self, safe_code, message, *, unavailable=False):
-        self.safe_code = safe_code
-        self.message = message
-        self.unavailable = unavailable
-        super().__init__(message)
 
 
 @dataclass(frozen=True)
@@ -123,6 +117,8 @@ def _extension_for(filename, content_type):
 
 
 def create_media_asset(*, owner, purpose, original_name, content_type, size):
+    from .media_storage import default_storage
+
     content_type = content_type.casefold()
     if purpose not in PURPOSE_CONTENT_TYPES:
         raise ValidationError({"purpose": "This media purpose is not supported."})
@@ -142,6 +138,7 @@ def create_media_asset(*, owner, purpose, original_name, content_type, size):
     storage_key = (
         f"{owner.id}/{purpose}/{timezone.now():%Y/%m}/{asset_id.hex}{extension}"
     )
+    backend, account_id = default_storage()
     return MediaAsset.objects.create(
         id=asset_id,
         owner=owner,
@@ -150,6 +147,8 @@ def create_media_asset(*, owner, purpose, original_name, content_type, size):
         content_type=content_type,
         expected_size=size,
         storage_key=storage_key,
+        storage_backend=backend,
+        storage_account_id=account_id,
         expires_at=timezone.now()
         + timedelta(seconds=settings.MEDIA_UPLOAD_TTL_SECONDS),
     )
@@ -173,14 +172,14 @@ def verify_upload_token(asset, token):
 
 
 def issue_upload_target(asset):
-    if settings.MEDIA_STORAGE_BACKEND == "local":
+    if asset.storage_backend in {"local", "s3", "cloudinary"}:
         token = upload_token(asset)
         return {
             "upload_url": f"/api/backend/uploads/{asset.id}/content/?token={token}",
             "upload_headers": {},
             "upload_method": "POST",
         }
-    if settings.MEDIA_STORAGE_BACKEND == "custom_http":
+    if asset.storage_backend == "custom_http":
         result = post_provider_json(
             settings.MEDIA_STORAGE_SIGN_ENDPOINT,
             {
@@ -337,15 +336,17 @@ def accept_local_upload(*, asset_id, token, upload):
     for chunk in iter(lambda: upload.read(64 * 1024), b""):
         digest.update(chunk)
     upload.seek(0)
-    storage = FileSystemStorage(location=settings.PRIVATE_MEDIA_ROOT)
-    stored_name = storage.save(asset.storage_key, upload)
-    if stored_name != asset.storage_key:
-        storage.delete(stored_name)
-        mark_asset_failure(asset, "storage_conflict", quarantined=False)
-        raise MediaOperationError(
-            "storage_conflict",
-            "The private storage key already exists.",
-        )
+    from .media_storage import read_blob, save_blob
+
+    asset.sha256 = digest.hexdigest()
+    try:
+        asset.storage_metadata = save_blob(asset, upload)
+        if asset.storage_backend == "cloudinary":
+            # Account delivery restrictions must fail before a file becomes usable.
+            read_blob(asset)
+    except MediaOperationError as error:
+        mark_asset_failure(asset, error.safe_code, quarantined=False)
+        raise
     now = timezone.now()
     asset.status = MediaAsset.Status.CLEAN
     asset.size = upload.size
@@ -363,6 +364,7 @@ def accept_local_upload(*, asset_id, token, upload):
             "safe_error_code",
             "uploaded_at",
             "scanned_at",
+            "storage_metadata",
         )
     )
     return asset
@@ -485,6 +487,10 @@ def local_asset_path(asset):
 
 
 def remote_download_url(asset):
+    if asset.storage_backend in {"s3", "cloudinary"}:
+        from .media_storage import download_url
+
+        return download_url(asset)
     result = post_provider_json(
         settings.MEDIA_STORAGE_DOWNLOAD_ENDPOINT,
         {
@@ -506,12 +512,12 @@ def remote_download_url(asset):
 
 
 def delete_stored_asset(asset):
-    if settings.MEDIA_STORAGE_BACKEND == "local":
+    if asset.storage_backend == "local":
         FileSystemStorage(location=settings.PRIVATE_MEDIA_ROOT).delete(
             asset.storage_key
         )
         return
-    if settings.MEDIA_STORAGE_BACKEND == "custom_http":
+    if asset.storage_backend == "custom_http":
         result = post_provider_json(
             settings.MEDIA_STORAGE_DELETE_ENDPOINT,
             {"asset_id": str(asset.id), "storage_key": asset.storage_key},
@@ -524,6 +530,11 @@ def delete_stored_asset(asset):
                 "The storage provider did not confirm object deletion.",
                 unavailable=True,
             )
+        return
+    if asset.storage_backend in {"s3", "cloudinary"}:
+        from .media_storage import delete_blob
+
+        delete_blob(asset)
         return
     raise MediaOperationError(
         "storage_not_configured",

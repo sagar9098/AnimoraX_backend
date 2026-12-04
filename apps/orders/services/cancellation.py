@@ -1,5 +1,6 @@
 from django.db import transaction
 
+from apps.common.db_locks import row_lock_options
 from apps.inventory.models import InventoryReservation
 from apps.inventory.services.stock import adjust_inventory, release_order_reservation
 from apps.payments.models import Payment, PaymentTransaction
@@ -81,7 +82,7 @@ def cancellation_blocker(order, *, allow_refunded=False):
 def cancel_customer_order(*, user, order_id, reason, allow_refunded=False):
     try:
         order = (
-            Order.objects.select_for_update()
+            Order.objects.select_for_update(**row_lock_options())
             .select_related("payment")
             .prefetch_related(
                 "seller_orders__seller",

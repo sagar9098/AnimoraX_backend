@@ -8,11 +8,11 @@ The normal application defaults to `READ_ONLY_DEMO=false`. Both `READ_ONLY_DEMO`
 READ_ONLY_DEMO=false
 ```
 
-Set it to `true` for a strict showcase. Django rejects every method except GET/HEAD/OPTIONS, even for superusers. Next.js rejects those mutations before forwarding and blocks session-creating OAuth starts/callbacks. Login, logout, refresh, OTP, checkout, refunds, webhooks, uploads, private POST-based preview lookups and all other POST/PUT/PATCH/DELETE actions are intentionally disabled. Existing sessions retain their ordinary expiry; the flag does not create a demo authentication bypass. Browser requests show a read-only notice and mutation errors explain the restriction.
+Set it to `true` for a showcase. Existing accounts can sign in, refresh their sessions and sign out using the exact password-login/session endpoints. These endpoints retain their normal authentication checks, rate limits and refresh/blacklist bookkeeping. All business mutations remain disabled for every role, including superusers: registration/OTP, checkout, refunds, webhooks, uploads and profile/settings updates. Social sign-in remains disabled because it may create accounts. Next.js enforces the same exception before forwarding. The flag does not bypass passwords or account permissions.
 
 Export/backup/restore paths and common export query formats are blocked, including format aliases such as `export.json` and `.csv`. Ordinary synchronous Django request SQL is guarded against writes and SELECT INTO OUTFILE/DUMPFILE, including lazy writes made by GET handlers and synchronous streams. Seed the required settings before enabling the flag. Keep background workers disabled for a frozen showcase: the HTTP policy does not make shell commands, external processes or database administrators read-only.
 
-Readable information can always be copied from a browser or API. This flag prevents mutation/export actions; it is not DRM and does not replace permissions, synthetic demo data or a dedicated database. Never publish real customer/private financial records as showcase fixtures. The application does not provide a database-dump API; native backup tools remain server-only.
+Readable information can always be copied from a browser or API. This flag prevents mutation/export actions; it is not DRM and does not replace permissions, synthetic demo data or a dedicated database. Never publish real customer/private financial records as showcase fixtures. Admin database export/verified-import tools are super-admin-only and are disabled in read-only mode, including archive downloads. See [database administration](DATABASE_ADMIN.md).
 
 ## Token buckets
 
@@ -39,7 +39,7 @@ An account's verified JWT identity takes precedence over network address. For an
 
 1. Keep Django private behind the trusted Next.js/reverse-proxy network.
 2. Configure the public reverse proxy to replace incoming `X-Forwarded-For` with the actual client IP/controlled chain.
-3. Set Next.js `ANIMORAX_TRUST_PROXY_IP_HEADERS=true` only with that trusted ingress. Default is false.
+3. Set Next.js `TRUST_PROXY_IP_HEADERS=true` only with that trusted ingress. Default is false.
 4. Set Django `API_TRUSTED_PROXY_CIDRS` to the actual trusted proxy networks. Default is empty. The backend removes only trusted hops from the right side of the chain.
 
 Do not trust arbitrary public CIDRs or enable forwarding while allowing clients to connect directly to the unprotected application ports.
@@ -61,3 +61,13 @@ Trusted client IP forwarding is applied consistently to public server rendering,
 ## Verification and buyer deployment
 
 Fresh remediation evidence is in `qa/chromium/RELEASE_FIXES.md`; historical findings remain in `qa/chromium/SECURITY_AUDIT.md`. Provider contract tests use synthetic/mocked integrations. Real payment, OTP, email, carrier and CDN acceptance requires the buyer's selected credentials and infrastructure. Domain TLS, trusted ingress, database firewall/least-privilege access, production Redis, backups/restoration and worker supervision must be verified on that deployment.
+
+## First-run installer exception
+
+The public /install page needs no prior login or licence activation on a fresh
+installation. Only its exact status/configuration/completion bootstrap endpoints
+are exempt from the read-only demo middleware. Configuration and completion still
+require a private expiring setup key and no existing users/completion receipt.
+A MySQL lock and transaction serialize first-owner creation. Completion consumes
+the key and saves a permanent database receipt; there is no web reset endpoint.
+Normal business APIs retain their licence, role, ownership and demo-write checks.

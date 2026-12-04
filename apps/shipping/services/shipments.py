@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.common.db_locks import row_lock_options
 from apps.marketplace.policies import business_settings
 from apps.orders.models import (
     OrderStatus,
@@ -261,7 +262,7 @@ def _set_seller_order_status(seller_order, status, note, actor=None):
 def pack_seller_order(*, seller_order, actor):
     with transaction.atomic():
         locked = (
-            SellerOrder.objects.select_for_update()
+            SellerOrder.objects.select_for_update(**row_lock_options())
             .select_related("order")
             .get(pk=seller_order.pk)
         )
@@ -483,7 +484,7 @@ def create_shipment(*, seller, seller_order_id, idempotency_key):
         with transaction.atomic():
             try:
                 seller_order = (
-                    SellerOrder.objects.select_for_update()
+                    SellerOrder.objects.select_for_update(**row_lock_options())
                     .select_related("order", "shipping_quote__provider")
                     .get(pk=seller_order_id, seller=seller)
                 )
@@ -531,7 +532,7 @@ def apply_tracking_event(
         )
     with transaction.atomic():
         shipment = (
-            Shipment.objects.select_for_update()
+            Shipment.objects.select_for_update(**row_lock_options())
             .select_related("seller_order__order")
             .get(pk=shipment_id)
         )
@@ -695,7 +696,7 @@ def cancel_shipment(*, shipment, actor):
     )
     with transaction.atomic():
         seller_order = (
-            SellerOrder.objects.select_for_update()
+            SellerOrder.objects.select_for_update(**row_lock_options())
             .select_related("order")
             .get(pk=updated.seller_order_id)
         )

@@ -4,6 +4,7 @@ import json
 import os
 from datetime import timedelta
 from urllib.request import Request
+from apps.common.db_locks import row_lock_options
 from apps.common.outbound import urlopen
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -231,7 +232,7 @@ def process_ai_images(limit=10):
     for _ in range(limit):
         with transaction.atomic():
             job = (
-                AIImageJob.objects.select_for_update()
+                AIImageJob.objects.select_for_update(**row_lock_options())
                 .filter(status="queued")
                 .select_related("owner", "usage")
                 .order_by("created_at")

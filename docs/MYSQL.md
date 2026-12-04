@@ -1,7 +1,7 @@
 # MySQL setup and backup
 
-AnimoraX supports MySQL 8.0.16+ with InnoDB. MariaDB and other database engines
-are not supported. Set DB_ENGINE=django.db.backends.mysql and configure DB_NAME,
+AnimoraX supports MySQL 8.0.16+ with InnoDB and optional [PostgreSQL](POSTGRESQL.md).
+MariaDB and SQLite are not supported. Set DB_ENGINE=django.db.backends.mysql and configure DB_NAME,
 DB_USER, DB_PASSWORD, DB_HOST and DB_PORT in the backend environment only.
 Create the database with utf8mb4 and utf8mb4_0900_as_cs collation, then run
 `python manage.py migrate`. Existing migration files remain the schema source.

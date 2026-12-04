@@ -6,11 +6,13 @@ from .views import (
     LicenceRefreshView,
     LicenceUpdateLinkView,
     LicenceView,
+    SetupSummaryView,
 )
 
 app_name = "installation"
 
 urlpatterns = [
+    path("setup-summary/", SetupSummaryView.as_view(), name="setup-summary"),
     path("", LicenceView.as_view(), name="licence"),
     path("activate/", LicenceActivateView.as_view(), name="activate"),
     path("refresh/", LicenceRefreshView.as_view(), name="refresh"),

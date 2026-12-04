@@ -1,6 +1,5 @@
 import uuid
 
-from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import connection
@@ -155,9 +154,9 @@ class MediaContentView(APIView):
         description="Send the file when using local media storage.",
     )
     def post(self, request, asset_id):
-        if settings.MEDIA_STORAGE_BACKEND != "local":
+        asset = get_object_or_404(MediaAsset, pk=asset_id)
+        if asset.storage_backend not in {"local", "s3", "cloudinary"}:
             raise ValidationError("Direct application uploads are disabled.")
-        get_object_or_404(MediaAsset, pk=asset_id)
         token = request.query_params.get("token", "")
         upload = request.FILES.get("file")
         if upload is None:
@@ -180,9 +179,9 @@ class MediaCompleteView(APIView):
         description="Complete an upload after sending the file to the storage gateway.",
     )
     def post(self, request, asset_id):
-        if settings.MEDIA_STORAGE_BACKEND != "custom_http":
-            raise ValidationError("Remote completion is not enabled.")
         asset = get_object_or_404(MediaAsset, pk=asset_id, owner=request.user)
+        if asset.storage_backend != "custom_http":
+            raise ValidationError("Remote completion is not enabled.")
         try:
             asset = complete_remote_upload(asset)
         except (MediaOperationError, DjangoValidationError) as error:
@@ -191,7 +190,6 @@ class MediaCompleteView(APIView):
 
 
 class MediaDownloadView(APIView):
-    authentication_classes = ()
     permission_classes = (AllowAny,)
 
     @extend_schema(
@@ -210,7 +208,7 @@ class MediaDownloadView(APIView):
 
 
 def download_media_asset(asset):
-    if settings.MEDIA_STORAGE_BACKEND == "local":
+    if asset.storage_backend == "local":
         path = local_asset_path(asset)
         if not path.is_file():
             exception = APIException("The media file is unavailable.")
@@ -223,6 +221,8 @@ def download_media_asset(asset):
             filename=asset.original_name,
         )
     try:
-        return HttpResponseRedirect(remote_download_url(asset))
+        response = HttpResponseRedirect(remote_download_url(asset))
+        response["Cache-Control"] = "private, no-store"
+        return response
     except MediaOperationError as error:
         _raise_media_error(error)

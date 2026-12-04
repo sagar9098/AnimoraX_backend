@@ -16,6 +16,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
+from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsCustomer
 from apps.common import api_serializers as serializers
 from apps.inventory.models import InventoryReservation
@@ -340,7 +341,7 @@ def finalize_reduction(row_id, actor):
     Payment.objects.select_for_update().filter(order_id=order_id).first()
     Order.objects.select_for_update().get(pk=order_id)
     row = (
-        OrderReduction.objects.select_for_update()
+        OrderReduction.objects.select_for_update(**row_lock_options())
         .select_related("refund")
         .get(pk=row_id)
     )
@@ -403,7 +404,7 @@ def finalize_reduction(row_id, actor):
             Decimal(0),
         )
         part_subtotal = part_tax = Decimal(0)
-        for item in part.items.select_for_update().select_related(
+        for item in part.items.select_for_update(**row_lock_options()).select_related(
             "inventory_reservation__inventory__warehouse", "variant"
         ):
             target = targets[str(item.pk)]

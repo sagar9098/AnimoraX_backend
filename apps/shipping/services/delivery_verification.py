@@ -8,6 +8,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common.db_locks import row_lock_options
 from apps.shipping.models import Shipment
 
 from .shipments import ShipmentConflict, ShipmentOwnershipError, apply_tracking_event
@@ -20,7 +21,7 @@ MAX_ATTEMPTS = 5
 def issue_delivery_code(*, shipment_id, customer):
     with transaction.atomic():
         shipment = (
-            Shipment.objects.select_for_update()
+            Shipment.objects.select_for_update(**row_lock_options())
             .select_related("seller_order__order")
             .get(pk=shipment_id)
         )
@@ -74,7 +75,7 @@ def verify_delivery_code(
     error = None
     with transaction.atomic():
         shipment = (
-            Shipment.objects.select_for_update()
+            Shipment.objects.select_for_update(**row_lock_options())
             .select_related("seller_order__order")
             .get(pk=shipment_id)
         )

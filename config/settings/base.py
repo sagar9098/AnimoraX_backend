@@ -2,6 +2,8 @@ import os
 import secrets
 from pathlib import Path
 
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -127,35 +129,75 @@ ASGI_APPLICATION = "config.asgi.application"
 
 
 def database_config():
-    engine = env_value("DB_ENGINE", "django.db.backends.mysql")
-    if engine not in {"django.db.backends.mysql", "config.db.backends.mysql"}:
-        from django.core.exceptions import ImproperlyConfigured
-
-        raise ImproperlyConfigured("This installation requires MySQL.")
-
-    configuration = {
-        "ENGINE": engine,
-        "NAME": env_value("DB_NAME", ""),
-        "USER": env_value("DB_USER", ""),
-        "PASSWORD": env_value("DB_PASSWORD", ""),
-        "HOST": env_value("DB_HOST", ""),
-        "PORT": env_value("DB_PORT", ""),
-        "CONN_MAX_AGE": 60,
+    engines = {
+        "mysql": "config.db.backends.mysql",
+        "django.db.backends.mysql": "config.db.backends.mysql",
+        "config.db.backends.mysql": "config.db.backends.mysql",
+        "postgres": "django.db.backends.postgresql",
+        "postgresql": "django.db.backends.postgresql",
+        "django.db.backends.postgresql": "django.db.backends.postgresql",
     }
-    if engine in {"django.db.backends.mysql", "config.db.backends.mysql"}:
-        configuration["ENGINE"] = "config.db.backends.mysql"
-        configuration["PORT"] = env_value("DB_PORT", "3306")
-        configuration["OPTIONS"] = {
-            "charset": "utf8mb4",
-            "isolation_level": "read committed",
-            "init_command": (
-                "SET sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,"
-                "NO_ENGINE_SUBSTITUTION,ONLY_FULL_GROUP_BY', "
-                "default_storage_engine=INNODB"
+    url = env_value("DATABASE_URL").strip()
+    if url:
+        try:
+            configuration = dj_database_url.parse(
+                url, conn_max_age=60, conn_health_checks=True
+            )
+        except (ValueError, TypeError):
+            raise ImproperlyConfigured(
+                "DATABASE_URL must be a valid MySQL or PostgreSQL URL."
+            ) from None
+        engine = engines.get(configuration.get("ENGINE"))
+    else:
+        engine = engines.get(
+            env_value("DB_ENGINE", "django.db.backends.mysql").strip().lower()
+        )
+        configuration = {
+            "NAME": env_value("DB_NAME", ""),
+            "USER": env_value("DB_USER", ""),
+            "PASSWORD": env_value("DB_PASSWORD", ""),
+            "HOST": env_value("DB_HOST", ""),
+            "PORT": env_value(
+                "DB_PORT",
+                "5432" if engine == "django.db.backends.postgresql" else "3306",
             ),
+            "CONN_MAX_AGE": 60,
+            "CONN_HEALTH_CHECKS": True,
         }
+    if engine is None:
+        raise ImproperlyConfigured(
+            "Choose MySQL or PostgreSQL using DB_ENGINE or DATABASE_URL."
+        )
+    configuration["ENGINE"] = engine
+    options = configuration.setdefault("OPTIONS", {})
+    if engine == "config.db.backends.mysql":
+        options.update(
+            {
+                "charset": "utf8mb4",
+                "isolation_level": "read committed",
+                "init_command": (
+                    "SET sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,"
+                    "NO_ENGINE_SUBSTITUTION,ONLY_FULL_GROUP_BY', "
+                    "default_storage_engine=INNODB"
+                ),
+            }
+        )
+    else:
+        sslmode = options.get("sslmode") or env_value("DB_SSLMODE").strip()
+        if sslmode:
+            if sslmode not in {
+                "disable",
+                "allow",
+                "prefer",
+                "require",
+                "verify-ca",
+                "verify-full",
+            }:
+                raise ImproperlyConfigured(
+                    "DB_SSLMODE must be a valid PostgreSQL TLS mode."
+                )
+            options["sslmode"] = sslmode
     return configuration
-
 
 DATABASES = {"default": database_config()}
 
@@ -220,6 +262,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 PRIVATE_MEDIA_ROOT = Path(
     env_value("PRIVATE_MEDIA_ROOT") or str(BASE_DIR / "private_media")
 )
+INSTALLATION_STATE_DIR = Path(env_value("INSTALLATION_STATE_DIR") or str(BASE_DIR / ".installation"))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "accounts.User"
@@ -255,6 +298,7 @@ REST_FRAMEWORK = {
         "licence_validate": env_value("LICENCE_VALIDATE_THROTTLE_RATE", "60/hour"),
         "media_intent": env_value("MEDIA_INTENT_THROTTLE_RATE", "30/min"),
         "media_upload": env_value("MEDIA_UPLOAD_THROTTLE_RATE", "60/min"),
+        "database_management": "12/hour",
     },
 }
 
@@ -296,14 +340,16 @@ CHECKOUT_QUOTE_TTL_MINUTES = 10
 ORDER_RESERVATION_EXPIRY_MINUTES = 30
 PAYMENT_REQUEST_TIMEOUT_SECONDS = 10
 LICENSE_SERVER_ROLE = env_value("LICENSE_SERVER_ROLE", "customer")
-ANIMORAX_VERSION = env_value("ANIMORAX_VERSION", "1.1.0")
+APP_VERSION = env_value("APP_VERSION", "1.1.0")
 # Name printed on invoices as the marketplace ("Sold by X via ...").
 INVOICE_MARKETPLACE_NAME = env_value("INVOICE_MARKETPLACE_NAME", "AnimoraX")
 # Public storefront origin used for links in emails, sitemaps, and SEO.
 PUBLIC_SITE_URL = env_value("PUBLIC_SITE_URL", "")
-# Buyer installations: the author's licence API base, e.g.
-# https://licence.example.com/api/v1/licences
-LICENSE_SERVER_URL = env_value("LICENSE_SERVER_URL", "")
+# Buyer installations call the independent author's API, never the owner portal.
+LICENSE_SERVER_URL = env_value(
+    "LICENSE_SERVER_URL",
+    "https://licence.indorefreelancer.in/api/v1/licences",
+)
 LICENSE_PRODUCT_CODE = env_value("LICENSE_PRODUCT_CODE", "animorax")
 LICENSE_CLIENT_TIMEOUT_SECONDS = int(env_value("LICENSE_CLIENT_TIMEOUT_SECONDS", "8"))
 LICENSE_CLIENT_REFRESH_SECONDS = int(
@@ -361,6 +407,11 @@ DEFAULT_FROM_EMAIL = env_value("DEFAULT_FROM_EMAIL", "no-reply@animorax.local")
 # Applied to newly created shipments; existing shipments retain their policy.
 DELIVERY_VERIFICATION_REQUIRED = env_bool("DELIVERY_VERIFICATION_REQUIRED", True)
 MEDIA_STORAGE_BACKEND = env_value("MEDIA_STORAGE_BACKEND", "local")
+MEDIA_STORAGE_ENCRYPTION_KEY = env_value("MEDIA_STORAGE_ENCRYPTION_KEY", "")
+DATABASE_BACKUP_ROOT = Path(env_value("DATABASE_BACKUP_ROOT", str(BASE_DIR / "private_backups")))
+DATABASE_BACKUP_SIGNING_KEY = env_value("DATABASE_BACKUP_SIGNING_KEY", "")
+DATABASE_BACKUP_MAX_BYTES = int(env_value("DATABASE_BACKUP_MAX_BYTES", str(128 * 1024 * 1024)))
+DATABASE_BACKUP_TIMEOUT_SECONDS = int(env_value("DATABASE_BACKUP_TIMEOUT_SECONDS", "300"))
 MEDIA_STORAGE_SIGN_ENDPOINT = env_value("MEDIA_STORAGE_SIGN_ENDPOINT", "")
 MEDIA_STORAGE_DOWNLOAD_ENDPOINT = env_value("MEDIA_STORAGE_DOWNLOAD_ENDPOINT", "")
 MEDIA_STORAGE_DELETE_ENDPOINT = env_value("MEDIA_STORAGE_DELETE_ENDPOINT", "")

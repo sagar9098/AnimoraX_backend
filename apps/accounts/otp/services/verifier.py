@@ -7,6 +7,7 @@ from ..models import OTPRequest
 from ..providers.registry import get_adapter
 
 
+from apps.common.db_locks import row_lock_options
 class OTPVerificationFailed(Exception):
     pass
 
@@ -15,7 +16,7 @@ def _record_provider_verification_attempt(*, request_id, mobile_number):
     with transaction.atomic():
         try:
             otp_request = (
-                OTPRequest.objects.select_for_update()
+                OTPRequest.objects.select_for_update(**row_lock_options())
                 .select_related("provider")
                 .get(id=request_id, mobile_number=mobile_number)
             )

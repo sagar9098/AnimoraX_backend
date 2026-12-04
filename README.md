@@ -22,7 +22,7 @@ seller, administrator, support and delivery representative web workspaces.
 | Storefront | Homepage/store composition, branding, optional image CDN, SEO, blog/FAQs and language/currency settings |
 | Themes | 11 built-in themes, light/dark palettes, previews, versions, assignments, publishing and rollback |
 | Integrations | OTP, SMTP, Firebase push, optional AI tools and scoped ERP tokens/webhooks |
-| Operations | MySQL migrations, Redis caching, rate limits, demo restrictions, private media, logging and supervised jobs |
+| Operations | Buyer-selectable MySQL/PostgreSQL, migrations, Redis caching, rate limits, demo restrictions, private media, logging and supervised jobs |
 
 Features depend on administrator settings, ownership permissions and provider
 capabilities. Native mobile applications are outside this repository's scope.
@@ -35,15 +35,41 @@ capabilities. Native mobile applications are outside this repository's scope.
 | Django | >=5.2.20, <5.3 |
 | Django REST Framework | >=3.18.3, <3.19 |
 | MySQL | 8.0.16+; InnoDB and utf8mb4; staging Compose uses 8.4 |
+| PostgreSQL (alternative) | 14+ with UTF-8; Psycopg 3; use a maintained server release |
 | Redis | Redis-compatible shared service; supplied examples use Redis 7 or 8.2 |
 | Production API server | Gunicorn 23.x behind a trusted HTTPS reverse proxy |
 
-MySQL is the supported database. **SQLite and MariaDB are not supported; there
-is no SQLite fallback.** See [MYSQL.md](docs/MYSQL.md).
+Buyers can choose **MySQL or PostgreSQL** using the backend environment.
+MySQL remains the default. **SQLite and MariaDB are not supported; there is no
+SQLite fallback.** See [MYSQL.md](docs/MYSQL.md) and [POSTGRESQL.md](docs/POSTGRESQL.md).
 
 Dependency ranges are in [requirements/base.txt](requirements/base.txt).
 Install the platform's MySQL client headers/libraries if mysqlclient requires
-them. Native mysql/mysqldump tools are also needed for backup/restore.
+them. Native mysql/mysqldump or psql/pg_dump tools are needed for backup/restore.
+
+### Choose the database
+
+For MySQL keep `DATABASE_URL` blank and set `DB_ENGINE=mysql`, `DB_PORT=3306`,
+and your `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` values.
+
+For PostgreSQL keep `DATABASE_URL` blank and use:
+
+```dotenv
+DB_ENGINE=postgresql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_NAME=store
+DB_USER=store_owner
+DB_PASSWORD=YOUR_PRIVATE_PASSWORD
+DB_SSLMODE=
+```
+
+Hosted PostgreSQL can instead use `DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require`.
+`DATABASE_URL` takes precedence over DB_* connection fields. Percent-encode URL
+credentials and follow the provider's TLS/certificate requirements. Never put
+database credentials in the frontend. Run the existing migrations against the
+chosen empty database; changing connection settings does not copy existing data.
+The `/install` wizard, row locks and database tools support either engine.
 
 ## Repository layout
 
@@ -125,7 +151,7 @@ binds its unauthenticated development service to 127.0.0.1; keep it private.
 
 ~~~bash
 python manage.py migrate
-python manage.py createsuperuser
+python manage.py prepare_installation
 python manage.py seed_builtin_themes
 python manage.py seed_payment_gateways
 python manage.py seed_shipping_providers
@@ -136,8 +162,8 @@ Payment/carrier seeds preserve existing configurations and add missing
 providers disabled. Configure credentials, return URLs and webhooks before
 enabling them. Keep migrations as the schema source.
 
-Development settings default to the author licensing role. Buyer production
-installations use customer mode and configure their licence server.
+Development and production use customer licensing mode by default. The author
+console is hosted by the independent licence-server project.
 
 ### 3. Optional demo data
 
@@ -212,8 +238,9 @@ MySQL limiter fallback. If both shared stores fail, production can return 503.
 
 READ_ONLY_DEMO defaults to false. Enable it in both backend and frontend
 environments and restart them for strict showcase restrictions. It blocks
-mutations, including login/refresh, checkout, uploads and webhooks, plus
-export/backup paths. It provides no authentication bypass. Strict demo reads
+business mutations, including checkout, uploads and webhooks, plus
+export/backup paths. Existing users can log in, refresh and log out normally;
+passwords and permissions still apply. Strict demo reads
 require Redis; seed data first and disable background writers for a frozen demo.
 
 [SECURITY_CONTROLS.md](docs/SECURITY_CONTROLS.md) covers trusted proxy CIDRs,
@@ -227,7 +254,7 @@ DJANGO_SETTINGS_MODULE=config.settings.production in the service environment.
 Configure:
 
 - A unique DJANGO_SECRET_KEY of at least 50 characters.
-- MySQL, Redis, allowed hosts, public site URL and trusted origins.
+- MySQL or PostgreSQL, Redis, allowed hosts, public site URL and trusted origins.
 - HTTPS ingress and secure cookies.
 - MEDIA_STORAGE_BACKEND=custom_http and MEDIA_SCANNER_BACKEND=custom_http,
   with HTTPS signing/download/delete/scan endpoints and server-only tokens.
@@ -298,9 +325,28 @@ Customer mode uses LICENSE_SERVER_ROLE=customer, LICENSE_SERVER_URL,
 LICENSE_PRODUCT_CODE and LICENSE_ED25519_PUBLIC_KEY. Activate through the
 frontend's Licence & updates screen.
 
-Author mode manages products, releases and activations and requires signing,
-purchase-protection and Envato author configuration. Author private keys must
-remain on the author server, never in buyer environments.
+```dotenv
+LICENSE_SERVER_ROLE=customer
+LICENSE_SERVER_URL=https://licence.indorefreelancer.in/api/v1/licences
+LICENSE_PRODUCT_CODE=animorax
+LICENSE_ISSUER=animorax-author
+```
+
+Keep the supplied public Ed25519 key. Signing keys, Envato credentials and the
+owner-demo secret remain on the independent author server. The website's backend
+sends activation/validation requests; Next.js only receives status and a masked
+purchase-code hint, not the signed token or author secrets.
+
+Open Admin → Licence & updates and enter a genuine purchase code or an owner-issued
+demo licence code. Use this store's real public domain; IP addresses, ports and
+localhost cannot be used as production domains. Staging must use a permitted
+subdomain of an already activated production domain. Local development does not
+automatically bypass licence enforcement.
+
+Complete owner activation with READ_ONLY_DEMO=false on both backend and frontend,
+then enable the read-only showcase if needed. Demo write protection remains in
+effect for licence mutations too. Restart the backend after environment changes.
+Existing signed tokens retain their normal online/grace validation behavior.
 
 ## Verification
 
@@ -328,3 +374,26 @@ AnimoraX/CodeCanyon licence.
 
 Keep .env, private keys, SQL dumps, logs and private media out of Git. Report
 security issues privately without credentials, purchase codes or customer data.
+
+## First-run browser installation
+
+Configure an empty MySQL database, Redis, stable secrets and hosting/security
+environment first. Run `python manage.py migrate` followed by
+`python manage.py prepare_installation`. Use the printed private key on the
+frontend `/install` page; it expires in 24 hours. `--rotate` replaces an unused key
+only before any users/completion receipt exist. Never publish the key.
+
+The fresh-install page requires no login or purchase activation. The three exact
+bootstrap endpoints can run before demo mode is initialized; normal business-write
+restrictions remain in place. The wizard validates all input on the backend and atomically creates the initial
+super administrator, approved in-house seller, warehouse, optional manual domestic
+shipping, tax defaults, business settings, branding/languages and initial theme.
+The database receipt closes setup permanently. Existing accounts are preserved and
+the migration records their installation as already initialized.
+
+`GET /api/v1/install/status/` exposes only availability. Configuration and completion
+require `X-Installation-Key` and fresh-store checks. The private `.installation/`
+directory must be writable and persistent, outside public web roots. Selected
+external integrations stay unconfigured until their actual credentials are added;
+licence enforcement is unchanged. Existing administrators can still use authorized
+Django account-management commands for recovery; the installer does not reset them.

@@ -7,6 +7,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.common.db_locks import row_lock_options
 from apps.inventory.models import InventoryReservation
 from apps.inventory.services.stock import release_order_reservation
 from apps.orders.models import Order, OrderStatusHistory
@@ -128,7 +129,7 @@ def refund_expired_charge(charge_id):
             order_id=initial.change.order_id
         )
         charge = (
-            OrderExtraCharge.objects.select_for_update()
+            OrderExtraCharge.objects.select_for_update(**row_lock_options())
             .select_related("change")
             .get(pk=charge_id)
         )

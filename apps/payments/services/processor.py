@@ -6,6 +6,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Sum
 from django.utils import timezone
 
+from apps.common.db_locks import row_lock_options
 from apps.inventory.models import InventoryReservation
 from apps.inventory.services.stock import (
     InventoryError,
@@ -158,7 +159,7 @@ def _adapter(provider):
 def _mark_failed(payment_id, error_code, source_key):
     with transaction.atomic():
         payment = (
-            Payment.objects.select_for_update()
+            Payment.objects.select_for_update(**row_lock_options())
             .select_related("order")
             .get(pk=payment_id)
         )
@@ -300,7 +301,7 @@ def create_payment(*, user, order_id, idempotency_key, provider_code=None):
 def _capture_verified(payment_id, result, source_key):
     with transaction.atomic():
         payment = (
-            Payment.objects.select_for_update()
+            Payment.objects.select_for_update(**row_lock_options())
             .select_related("order")
             .get(pk=payment_id)
         )
@@ -407,7 +408,7 @@ def retry_payment(*, user, payment_id, idempotency_key):
     with transaction.atomic():
         try:
             payment = (
-                Payment.objects.select_for_update()
+                Payment.objects.select_for_update(**row_lock_options())
                 .select_related("order")
                 .get(pk=payment_id, order__user=user)
             )
@@ -557,7 +558,7 @@ def create_refund(
         )
     with transaction.atomic():
         payment = (
-            Payment.objects.select_for_update()
+            Payment.objects.select_for_update(**row_lock_options())
             .select_related("provider", "order")
             .get(pk=payment_id)
         )
@@ -741,7 +742,7 @@ def create_refund(
 def complete_refund(*, refund_id, source_key, actor=None):
     with transaction.atomic():
         refund = (
-            Refund.objects.select_for_update()
+            Refund.objects.select_for_update(**row_lock_options())
             .select_related("payment__order")
             .get(pk=refund_id)
         )

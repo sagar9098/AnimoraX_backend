@@ -1,6 +1,7 @@
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common.db_locks import row_lock_options
 from apps.accounts.models import User
 from apps.engagement.models import Notification, NotificationTemplate
 from apps.engagement.services import EngagementConflict, dispatch_template
@@ -47,7 +48,7 @@ def notify_restock(variant_id):
     ).values_list("pk", flat=True)[:200]:
         with transaction.atomic():
             subscription = (
-                RestockSubscription.objects.select_for_update()
+                RestockSubscription.objects.select_for_update(**row_lock_options())
                 .select_related("customer", "variant__product")
                 .get(pk=pk)
             )

@@ -143,6 +143,8 @@ class BusinessSettings(models.Model):
     company_phone = models.CharField(max_length=30, blank=True)
     company_address = models.TextField(blank=True)
     social_links = models.JSONField(default=dict, blank=True)
+    footer_tax_notice_enabled = models.BooleanField(default=True)
+    footer_tax_notice = models.CharField(max_length=300, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
 

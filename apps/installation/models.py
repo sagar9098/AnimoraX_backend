@@ -1,13 +1,26 @@
 import uuid
 
 from django.db import models
+from django.conf import settings
+
+
+class InitialSetup(models.Model):
+    """A permanent installation receipt, independent of the current admin account."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    completed_at = models.DateTimeField()
+    administrator = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+        related_name="initial_installations",
+    )
+    configuration = models.JSONField(default=dict)
 
 
 class InstallationLicence(models.Model):
     """The CodeCanyon licence of this AnimoraX installation (one row only).
 
-    Licence state never gates the storefront or customer data: an unactivated
-    or lapsed installation keeps working and only shows admins a reminder.
+    Customer-mode storefront access follows the signed-token enforcement policy.
+    Licensing never deletes or modifies store/customer business records.
     """
 
     class Environment(models.TextChoices):

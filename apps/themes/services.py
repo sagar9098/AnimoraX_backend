@@ -16,6 +16,7 @@ from .models import (
     ThemeVersion,
 )
 
+from apps.common.db_locks import row_lock_options
 DEFAULT_THEME_SLUG = "modern"
 
 REQUIRED_TOKEN_CATEGORIES = {
@@ -355,7 +356,7 @@ def publish_theme(*, version, scope, target_id="", effective_at=None, actor=None
 def activate_scheduled_assignments(now=None):
     now = now or timezone.now()
     assignments = list(
-        ThemeAssignment.objects.select_for_update()
+        ThemeAssignment.objects.select_for_update(**row_lock_options())
         .filter(
             state=ThemeAssignment.State.SCHEDULED,
             starts_at__lte=now,

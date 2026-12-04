@@ -2,6 +2,14 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
+
+STORAGE_BACKENDS = (
+    ("local", "Local"),
+    ("s3", "S3"),
+    ("cloudinary", "Cloudinary"),
+    ("custom_http", "Legacy HTTP gateway"),
+)
 
 
 class ApiRateBucket(models.Model):
@@ -17,6 +25,45 @@ class ApiRateBucket(models.Model):
                 condition=models.Q(tokens__gte=0), name="api_bucket_nonnegative"
             )
         ]
+
+
+class MediaStorageAccount(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    provider = models.CharField(max_length=20)
+    location = models.CharField(max_length=64, unique=True)
+    options = models.JSONField(default=dict)
+    encrypted_credentials = models.BinaryField(default=bytes, editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class MediaStorageSettings(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    default_backend = models.CharField(
+        max_length=20, default="local", choices=STORAGE_BACKENDS
+    )
+    default_account = models.ForeignKey(
+        MediaStorageAccount, null=True, blank=True, on_delete=models.PROTECT
+    )
+
+
+class MediaStorageTask(models.Model):
+    operation = models.CharField(max_length=12)
+    payload = models.JSONField(default=dict)
+    status = models.CharField(max_length=12, default="pending", db_index=True)
+    attempts = models.PositiveIntegerField(default=0)
+    available_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class DatabaseArchive(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    status = models.CharField(max_length=16)
+    manifest = models.JSONField(default=dict)
+    package_sha256 = models.CharField(max_length=64)
+    target_database = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
 
 
 class MediaAsset(models.Model):
@@ -47,6 +94,14 @@ class MediaAsset(models.Model):
     expected_size = models.PositiveBigIntegerField()
     size = models.PositiveBigIntegerField(null=True, blank=True)
     storage_key = models.CharField(max_length=500, unique=True)
+    storage_backend = models.CharField(
+        max_length=20, default="local", choices=STORAGE_BACKENDS
+    )
+    storage_account = models.ForeignKey(
+        MediaStorageAccount, null=True, blank=True, on_delete=models.PROTECT
+    )
+    storage_metadata = models.JSONField(default=dict, blank=True)
+    storage_revision = models.PositiveIntegerField(default=0)
     status = models.CharField(
         max_length=16,
         choices=Status.choices,

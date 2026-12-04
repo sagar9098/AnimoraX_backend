@@ -5,6 +5,14 @@ from .admin_dashboard import (
     AdminOrderDetailView,
     AdminOrderListView,
 )
+from .database_views import (
+    DatabaseDownloadView,
+    DatabaseExportView,
+    DatabaseRestoreView,
+    DatabaseStatusView,
+    DatabaseVerifyView,
+)
+from .storage_views import AdminStorageView
 from .views import (
     HealthCheckView,
     MediaAssetDetailView,
@@ -18,6 +26,28 @@ from .views import (
 app_name = "common"
 
 urlpatterns = [
+    path("admin/database/", DatabaseStatusView.as_view(), name="admin-database"),
+    path(
+        "admin/database/export/",
+        DatabaseExportView.as_view(),
+        name="admin-database-export",
+    ),
+    path(
+        "admin/database/verify/",
+        DatabaseVerifyView.as_view(),
+        name="admin-database-verify",
+    ),
+    path(
+        "admin/database/restore/",
+        DatabaseRestoreView.as_view(),
+        name="admin-database-restore",
+    ),
+    path(
+        "admin/database/<uuid:archive_id>/download/",
+        DatabaseDownloadView.as_view(),
+        name="admin-database-download",
+    ),
+    path("admin/storage/", AdminStorageView.as_view(), name="admin-storage"),
     path("admin/dashboard/", AdminDashboardView.as_view(), name="admin-dashboard"),
     path("admin/orders/", AdminOrderListView.as_view(), name="admin-orders"),
     path(

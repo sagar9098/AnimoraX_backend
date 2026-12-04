@@ -210,6 +210,11 @@ def test_all_registered_api_routes_safely():
                         for value in row["methods"]
                         if value not in {"GET", "HEAD", "OPTIONS"}
                     ):
+                        from apps.common.request_policy import demo_session_request
+                        from django.test import RequestFactory
+
+                        if demo_session_request(RequestFactory().generic(method, row["path"])):
+                            continue
                         response = client.generic(
                             method,
                             row["path"],

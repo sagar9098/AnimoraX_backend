@@ -25,6 +25,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
+from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsUnrestrictedAdmin
 from apps.common import api_serializers as serializers
 from apps.orders.models import Order
@@ -320,7 +321,7 @@ def dispatch_erp_webhooks(limit=100):
         with transaction.atomic():
             now = timezone.now()
             row = (
-                ERPWebhookDelivery.objects.select_for_update()
+                ERPWebhookDelivery.objects.select_for_update(**row_lock_options())
                 .filter(
                     Q(status__in=("pending", "failed"))
                     | Q(

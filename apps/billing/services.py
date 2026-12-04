@@ -9,6 +9,7 @@ from django.core.mail import EmailMessage
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common.db_locks import row_lock_options
 from apps.catalogue.services.tax import is_intra_state
 from apps.orders.models import OrderStatus, SellerOrder
 from apps.storefront.branding import brand_name, get_branding
@@ -197,7 +198,7 @@ def issue_invoice(seller_order):
     """Issue (once) the invoice for a seller order. Safe to call repeatedly."""
     with transaction.atomic():
         locked = (
-            SellerOrder.objects.select_for_update()
+            SellerOrder.objects.select_for_update(**row_lock_options())
             .select_related("order__user", "seller__seller_profile", "warehouse")
             .get(pk=seller_order.pk)
         )

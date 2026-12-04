@@ -57,7 +57,9 @@ def client_options(config):
         Path(name).unlink(missing_ok=True)
 
 
-def run_client(binary, options, arguments, *, source=None, destination=None):
+def run_client(
+    binary, options, arguments, *, source=None, destination=None, timeout=None
+):
     try:
         subprocess.run(
             [binary, f"--defaults-extra-file={options}", *arguments],
@@ -65,8 +67,9 @@ def run_client(binary, options, arguments, *, source=None, destination=None):
             stdout=destination if destination is not None else subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             check=True,
+            timeout=timeout,
         )
-    except (OSError, subprocess.CalledProcessError) as error:
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         raise CommandError(
             "MySQL client operation failed. Check the native client installation, "
             "server permissions and backend connection configuration."

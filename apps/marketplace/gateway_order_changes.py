@@ -11,6 +11,7 @@ from django.db.models import Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.common.db_locks import row_lock_options
 from apps.inventory.services.stock import reserve_inventory_for_checkout
 from apps.payments.models import Refund
 from apps.payments.providers.base import PaymentProviderError
@@ -85,7 +86,7 @@ def start_charge(row_id, user, provider):
     require_feature("online_payment_enabled")
     with transaction.atomic():
         row = (
-            OrderReduction.objects.select_for_update()
+            OrderReduction.objects.select_for_update(**row_lock_options())
             .select_related("order")
             .get(pk=row_id, order__user=user)
         )
@@ -183,7 +184,7 @@ def capture_charge(
     Order.objects.select_for_update().get(pk=initial.change.order_id)
     OrderReduction.objects.select_for_update().get(pk=initial.change_id)
     charge = (
-        OrderExtraCharge.objects.select_for_update()
+        OrderExtraCharge.objects.select_for_update(**row_lock_options())
         .select_related("change__order")
         .get(pk=charge_id)
     )
@@ -339,7 +340,7 @@ def complete_refund_part(part_id, amount, currency):
     )
     Refund.objects.select_for_update().get(pk=root_id)
     part = (
-        OrderRefundPart.objects.select_for_update()
+        OrderRefundPart.objects.select_for_update(**row_lock_options())
         .select_related("refund")
         .get(pk=part_id)
     )

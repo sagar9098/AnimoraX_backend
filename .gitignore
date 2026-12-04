@@ -13,6 +13,8 @@ coverage.xml
 htmlcov/
 media/
 private_media/
+private_backups/
+.installation/
 staticfiles/
 openapi*.yml
 *.log

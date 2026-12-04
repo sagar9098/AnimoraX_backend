@@ -10,6 +10,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
+from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsCustomer
 from apps.common import api_serializers as serializers
 from apps.orders.models import (
@@ -193,7 +194,7 @@ def finalize_paid_revision(request_id, actor):
     # the replacement is no longer available. The buyer already has a refund.
     with transaction.atomic():
         row = (
-            PaidOrderRevision.objects.select_for_update()
+            PaidOrderRevision.objects.select_for_update(**row_lock_options())
             .select_related("original_order__user", "refund", "revision")
             .get(pk=request_id)
         )
@@ -330,7 +331,7 @@ class PaidRevisionAdminViewSet(AdminResource):
             return Response(PaidRevisionSerializer(row).data)
         with transaction.atomic():
             row = (
-                PaidOrderRevision.objects.select_for_update()
+                PaidOrderRevision.objects.select_for_update(**row_lock_options())
                 .select_related("original_order__payment")
                 .get(pk=row.pk)
             )
@@ -416,7 +417,7 @@ def settle_wallet_difference(request_id, actor, review_note=""):
 
     require_feature("wallet_enabled")
     row = (
-        PaidOrderRevision.objects.select_for_update()
+        PaidOrderRevision.objects.select_for_update(**row_lock_options())
         .select_related("original_order__user")
         .get(pk=request_id)
     )

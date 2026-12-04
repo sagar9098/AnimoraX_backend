@@ -6,6 +6,7 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsAdmin, IsSeller
 from apps.common import api_serializers as serializers
 from apps.orders.models import Order, SellerOrder
@@ -73,7 +74,7 @@ def collect_due(collection_id, actor, reference):
     Payment.objects.select_for_update().get(order_id=initial.change.order_id)
     Order.objects.select_for_update().get(pk=initial.change.order_id)
     OrderReduction.objects.select_for_update().get(pk=initial.change_id)
-    collection = OrderEditCollection.objects.select_for_update().select_related("change__gateway_charge").get(pk=collection_id)
+    collection = OrderEditCollection.objects.select_for_update(**row_lock_options()).select_related("change__gateway_charge").get(pk=collection_id)
     if collection.status != "pending":
         if collection.reference != reference:
             raise ValidationError("This collection already has a different receipt.")

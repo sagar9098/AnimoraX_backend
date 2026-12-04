@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsAdmin
 from apps.carts.models import Cart
 from apps.carts.services.cart import CartError, add_cart_item
@@ -60,7 +61,7 @@ def revise_order(
     from apps.accounts.models import User
 
     order = get_object_or_404(
-        Order.objects.select_for_update().select_related("user"), pk=order_id
+        Order.objects.select_for_update(**row_lock_options()).select_related("user"), pk=order_id
     )
     User.objects.select_for_update().get(pk=order.user_id)
     existing = OrderRevision.objects.filter(idempotency_key=idempotency_key).first()

@@ -11,3 +11,6 @@ class CommonConfig(AppConfig):
 
         connect()
         from . import cache_checks  # noqa: F401
+        from .storage_signals import connect as connect_storage
+
+        connect_storage()

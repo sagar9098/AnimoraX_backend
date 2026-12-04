@@ -6,6 +6,7 @@
 backups
 logs
 .git
+.installation
 .github
 .pytest_cache
 .ruff_cache
@@ -14,6 +15,7 @@ __pycache__
 *.sqlite3
 media
 private_media
+private_backups
 staticfiles
 openapi*.yml
 .coverage

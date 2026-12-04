@@ -17,7 +17,7 @@ from apps.common import request_policy as policy
 )
 @override_settings(READ_ONLY_DEMO=True)
 def test_read_only_demo_denies_all_mutation_methods(method):
-    request = RequestFactory().generic(method, "/api/v1/auth/login/")
+    request = RequestFactory().generic(method, "/api/v1/orders/")
     response = policy.ReadOnlyDemoMiddleware(
         lambda r: pytest.fail("Handler must not run")
     )(request)

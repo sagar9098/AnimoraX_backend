@@ -276,7 +276,7 @@ def image_input(request, asset_id):
     ):
         raise ValidationError("Choose an available scanned image smaller than 5 MB.")
     try:
-        if settings.MEDIA_STORAGE_BACKEND == "custom_http":
+        if asset.storage_backend != "local":
             return remote_download_url(asset)
         with local_asset_path(asset).open("rb") as handle:
             raw = handle.read(5 * 1024 * 1024 + 1)

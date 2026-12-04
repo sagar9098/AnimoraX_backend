@@ -53,7 +53,7 @@ def call(endpoint, payload, *, timeout=None):
         headers={
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "User-Agent": f"AnimoraX/{settings.ANIMORAX_VERSION}",
+            "User-Agent": f"AnimoraX/{settings.APP_VERSION}",
         },
     )
     timeout = timeout or settings.LICENSE_CLIENT_TIMEOUT_SECONDS

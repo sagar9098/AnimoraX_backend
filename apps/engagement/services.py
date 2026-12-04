@@ -5,6 +5,7 @@ from django.db import IntegrityError, transaction
 from django.template import Context, Template
 from django.utils import timezone
 
+from apps.common.db_locks import row_lock_options
 from apps.accounts.models import User
 from apps.common.media import claim_media_assets
 from apps.common.models import MediaAsset
@@ -36,7 +37,7 @@ def create_product_review(*, customer, order_item, rating, title, body, media):
     with transaction.atomic():
         try:
             item = (
-                OrderItem.objects.select_for_update()
+                OrderItem.objects.select_for_update(**row_lock_options())
                 .select_related("seller_order__order", "product")
                 .get(pk=order_item)
             )

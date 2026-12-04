@@ -61,7 +61,7 @@ def author_server(settings):
     settings.LICENSE_PURCHASE_ENCRYPTION_KEY = Fernet.generate_key().decode()
     settings.LICENSE_SERVER_URL = "https://licence.example.com/api/v1/licences"
     settings.LICENSE_PRODUCT_CODE = "animorax"
-    settings.ANIMORAX_VERSION = "1.1.0"
+    settings.APP_VERSION = "1.1.0"
     LicenseProduct.objects.create(
         code="animorax",
         name="AnimoraX",

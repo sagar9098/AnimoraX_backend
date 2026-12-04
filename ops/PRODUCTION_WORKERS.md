@@ -20,9 +20,11 @@ Production process commands:
 .venv/bin/python manage.py run_order_recovery_worker --settings=config.settings.production
 # One delivery batch, including bounded retries of failed notifications.
 .venv/bin/python manage.py process_notifications --limit 200 --retry-failed --settings=config.settings.production
-# One publication/newsletter/restock, ERP, AI-image and invoice-email batch.
+# One publication, ERP, AI, invoice and media relocation/cleanup batch.
 .venv/bin/python manage.py run_scheduled_jobs --settings=config.settings.production
 ```
+
+Media storage is configured in **Admin → Storage**. See [media storage](../docs/MEDIA_STORAGE.md) for Local/S3/Cloudinary setup, encrypted credentials and how updated images move without breaking existing files. Native storage requires ClamAV in production. The scheduled batch retries file transfers and deletions; keep the scheduled timer enabled.
 
 Use systemd to supervise recovery and repeat the two batches without overlapping the same unit:
 

@@ -8,7 +8,14 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.common.mysql_backup import client_options, database_config, run_client
+from apps.common.database_backup import (
+    client_options,
+    database_config,
+    dump_arguments,
+    dump_tool,
+    native_binary,
+    run_client,
+)
 
 
 def sha256_file(path):
@@ -34,7 +41,7 @@ def write_manifest(path, engine):
 
 
 class Command(BaseCommand):
-    help = "Create a consistent MySQL SQL dump and SHA-256 manifest."
+    help = "Create a consistent MySQL/PostgreSQL SQL dump and SHA-256 manifest."
 
     def add_arguments(self, parser):
         parser.add_argument("--output", required=True)
@@ -45,7 +52,7 @@ class Command(BaseCommand):
         if output.exists() or output.with_suffix(output.suffix + ".json").exists():
             raise CommandError("Choose a new filename; existing backups are preserved.")
         output.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, name = tempfile.mkstemp(prefix=".mysql-dump-", dir=output.parent)
+        descriptor, name = tempfile.mkstemp(prefix=".database-dump-", dir=output.parent)
         temporary = Path(name)
         try:
             with (
@@ -53,24 +60,9 @@ class Command(BaseCommand):
                 client_options(config) as defaults,
             ):
                 run_client(
-                    os.getenv("MYSQLDUMP_BINARY", "mysqldump"),
+                    native_binary(dump_tool(config)),
                     defaults,
-                    [
-                        "--single-transaction",
-                        "--quick",
-                        "--hex-blob",
-                        "--routines",
-                        "--triggers",
-                        "--events",
-                        "--no-tablespaces",
-                        "--set-gtid-purged=OFF",
-                        "--column-statistics=0",
-                        "--default-character-set=utf8mb4",
-                        "--comments",
-                        "--dump-date",
-                        "--skip-add-drop-table",
-                        str(config["NAME"]),
-                    ],
+                    dump_arguments(config),
                     destination=destination,
                 )
             with output.open("xb") as destination, temporary.open("rb") as source:

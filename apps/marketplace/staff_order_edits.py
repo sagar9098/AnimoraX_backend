@@ -20,6 +20,7 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
+from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsAdmin, IsSellerOrAdmin
 from apps.billing.models import Invoice
 from apps.carts.services.cart import CartError, validate_variant
@@ -526,7 +527,7 @@ def prepare_edit(actor, part_id, data):
     initial = get_object_or_404(SellerOrder, pk=part_id)
     order, payment = lock_order(initial.order_id)
     part = (
-        SellerOrder.objects.select_for_update()
+        SellerOrder.objects.select_for_update(**row_lock_options())
         .select_related("order", "seller", "warehouse")
         .get(pk=part_id)
     )
@@ -763,7 +764,7 @@ def apply_staff_edit(row, actor):
     ):
         raise ValidationError("The verified funds do not match the revised total.")
     part = (
-        SellerOrder.objects.select_for_update()
+        SellerOrder.objects.select_for_update(**row_lock_options())
         .select_related("order__user", "seller", "warehouse")
         .get(pk=proposed["seller_order"], order=order)
     )
@@ -776,7 +777,7 @@ def apply_staff_edit(row, actor):
         )
     old_items = {
         str(item.pk): item
-        for item in part.items.select_for_update().select_related(
+        for item in part.items.select_for_update(**row_lock_options()).select_related(
             "inventory_reservation__inventory"
         )
     }

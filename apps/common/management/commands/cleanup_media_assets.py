@@ -13,6 +13,11 @@ class Command(BaseCommand):
     help = "Expire stale media intents and delete old unclaimed private objects."
 
     def handle(self, *args, **options):
+        from apps.common.database_archives import cleanup_expired_archives
+        from apps.common.storage_tasks import process_storage_tasks
+
+        cleanup_expired_archives()
+        processed = process_storage_tasks()
         now = timezone.now()
         expired = MediaAsset.objects.filter(
             status__in=(MediaAsset.Status.ISSUED, MediaAsset.Status.UPLOADING),
@@ -50,7 +55,8 @@ class Command(BaseCommand):
                 failures.append(f"{asset.id}: {error}")
         self.stdout.write(
             self.style.SUCCESS(
-                f"Expired {expired} intent(s); deleted {deleted} object(s)."
+                f"Expired {expired} intent(s); deleted {deleted} object(s); "
+                f"completed {processed} storage task(s)."
             )
         )
         if failures:

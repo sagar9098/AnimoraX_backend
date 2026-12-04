@@ -12,12 +12,13 @@ RUN groupadd --system animorax \
 
 COPY requirements /app/requirements
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential default-libmysqlclient-dev pkg-config \
+    && apt-get install -y --no-install-recommends build-essential default-libmysqlclient-dev default-mysql-client postgresql-client pkg-config \
     && python -m pip install --no-cache-dir -r requirements/production.txt \
     && apt-get purge -y --auto-remove build-essential pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
 COPY . /app
+RUN mkdir -p .installation private_media
 RUN DJANGO_SETTINGS_MODULE=config.settings.development \
     python manage.py collectstatic --noinput \
     && chown -R animorax:animorax /app

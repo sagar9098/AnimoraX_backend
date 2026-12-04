@@ -5,6 +5,7 @@ from urllib.parse import urlparse, urlunparse
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
+from apps.common.db_locks import row_lock_options
 from apps.payments.providers.base import PaymentProviderError
 from apps.payments.providers.registry import registry
 from apps.storefront.currency import get_store_currency
@@ -120,7 +121,7 @@ def start_topup(*, user, provider, amount, country, idempotency_key):
 @transaction.atomic
 def capture_topup(*, topup_id, amount, currency, provider_payment_id):
     topup = (
-        WalletTopUp.objects.select_for_update().select_related("user").get(pk=topup_id)
+        WalletTopUp.objects.select_for_update(**row_lock_options()).select_related("user").get(pk=topup_id)
     )
     if (
         topup.amount != amount

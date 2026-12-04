@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.common.db_locks import row_lock_options
 from apps.carts.models import Cart
 from apps.carts.services.cart import CartError, validate_variant
 from apps.carts.services.pricing import CouponInvalid, calculate_cart_total
@@ -118,7 +119,7 @@ def create_order_from_quote(*, user, quote_id, idempotency_key, guest_session_id
             locked_user = User.objects.select_for_update().get(pk=user.pk)
             try:
                 quote = (
-                    CheckoutQuote.objects.select_for_update()
+                    CheckoutQuote.objects.select_for_update(**row_lock_options())
                     .select_related("cart__coupon", "address", "user")
                     .prefetch_related(
                         "seller_quotes__seller",

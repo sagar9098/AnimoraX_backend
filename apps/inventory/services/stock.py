@@ -10,6 +10,7 @@ from ..models import (
     InventoryTransaction,
 )
 
+from apps.common.db_locks import row_lock_options
 QUANTITY_STEP = Decimal("0.001")
 BALANCE_FIELDS = (
     "on_hand_quantity",
@@ -263,7 +264,7 @@ def reserve_inventory(
                 return existing
 
             locked = (
-                Inventory.objects.select_for_update()
+                Inventory.objects.select_for_update(**row_lock_options())
                 .select_related("warehouse", "variant__product")
                 .get(pk=inventory.pk)
             )
@@ -325,7 +326,7 @@ def _finish_reservation(
     def operation():
         with transaction.atomic():
             locked_reservation = (
-                InventoryReservation.objects.select_for_update()
+                InventoryReservation.objects.select_for_update(**row_lock_options())
                 .select_related("inventory__warehouse", "inventory__variant__product")
                 .get(pk=reservation.pk)
             )

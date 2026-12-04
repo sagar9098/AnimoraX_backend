@@ -66,7 +66,7 @@ def licence_status(licence=None):
     update_available = bool(
         licence.latest_version
         and _version_key(licence.latest_version)
-        > _version_key(settings.ANIMORAX_VERSION)
+        > _version_key(settings.APP_VERSION)
     )
     return {
         "status": status,
@@ -81,7 +81,7 @@ def licence_status(licence=None):
         "last_error": licence.last_error,
         "support_until": _timestamp(claims.get("support_until")) if claims else None,
         "grace_until": _timestamp(claims.get("grace_until")) if claims else None,
-        "app_version": settings.ANIMORAX_VERSION,
+        "app_version": settings.APP_VERSION,
         "latest_version": licence.latest_version,
         "update_available": update_available,
         "release_notes": licence.release_notes if update_available else "",
@@ -122,7 +122,7 @@ def activate(*, purchase_code, customer_email, domain, environment):
             "customer_email": customer_email,
             "domain": domain,
             "installation_id": str(licence.installation_id),
-            "app_version": settings.ANIMORAX_VERSION,
+            "app_version": settings.APP_VERSION,
             "environment": environment,
         },
     )
@@ -175,7 +175,7 @@ def refresh(*, force=False, licence=None):
     try:
         data = client.call(
             "validate",
-            {**_token_body(licence), "app_version": settings.ANIMORAX_VERSION},
+            {**_token_body(licence), "app_version": settings.APP_VERSION},
         )
     except client.LicenceServerError as error:
         licence.last_error = str(error)[:255]
@@ -204,7 +204,7 @@ def check_for_update(licence=None, *, quiet=False):
     try:
         data = client.call(
             "releases/check",
-            {**_token_body(licence), "current_version": settings.ANIMORAX_VERSION},
+            {**_token_body(licence), "current_version": settings.APP_VERSION},
         )
     except client.LicenceServerError:
         if quiet:

@@ -9,6 +9,7 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
+from apps.common.db_locks import row_lock_options
 from apps.accounts.models import User
 from apps.accounts.permissions import IsAdmin, IsDeliveryPartnerOrAdmin, IsSellerOrAdmin
 from apps.common import api_serializers as serializers
@@ -170,7 +171,7 @@ class DeliveryManagementViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
             )
         with transaction.atomic():
             shipment = (
-                Shipment.objects.select_for_update()
+                Shipment.objects.select_for_update(**row_lock_options())
                 .select_related("seller_order__order")
                 .get(pk=data["shipment"].pk)
             )

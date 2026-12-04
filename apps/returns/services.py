@@ -8,6 +8,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from apps.common.db_locks import row_lock_options
 from apps.common.media import claim_media_assets
 from apps.common.models import MediaAsset
 from apps.orders.models import OrderItem, OrderStatus, OrderStatusHistory, SellerOrder
@@ -118,7 +119,7 @@ def create_return_request(
     try:
         with transaction.atomic():
             suborder = (
-                SellerOrder.objects.select_for_update()
+                SellerOrder.objects.select_for_update(**row_lock_options())
                 .select_related("order")
                 .get(pk=seller_order, order__user=customer)
             )
@@ -127,7 +128,7 @@ def create_return_request(
             item_ids = [row["order_item"] for row in items]
             locked_items = {
                 item.id: item
-                for item in OrderItem.objects.select_for_update()
+                for item in OrderItem.objects.select_for_update(**row_lock_options())
                 .select_related("product__category__return_policy")
                 .filter(id__in=item_ids, seller_order=suborder)
             }

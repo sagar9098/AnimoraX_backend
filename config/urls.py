@@ -6,6 +6,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from apps.installation.views import PublicLicenceStateView
 
 urlpatterns = [
+    path("api/v1/install/", include("apps.installation.bootstrap_urls")),
     path("admin/", admin.site.urls),
     path("api/v1/", include("apps.common.urls")),
     path("api/v1/", include("apps.marketplace.urls")),

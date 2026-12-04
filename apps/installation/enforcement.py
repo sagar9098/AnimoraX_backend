@@ -37,11 +37,14 @@ REFRESH_ATTEMPT_SECONDS = 3600
 
 # Only what is needed to sign in and activate stays reachable while locked.
 ALWAYS_ALLOWED_PREFIXES = (
+    # Only the owner-key-protected first-run wizard; no storefront/business bypass.
+    "/api/v1/install/",
     "/api/v1/health/",
     "/api/v1/licence-state/",
     "/api/v1/admin/licence/",
     "/api/v1/auth/login/",
     "/api/v1/auth/token/",
+    "/api/v1/auth/browser-refresh/",
     "/api/v1/auth/logout/",
     "/api/v1/auth/profile/",
     "/api/v1/themes/resolve/",

@@ -6,6 +6,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.db.models.functions import Coalesce
 
+from apps.common.db_locks import row_lock_options
 from apps.inventory.models import Inventory
 from apps.products.models import Product
 from apps.storefront.currency import get_store_currency
@@ -170,7 +171,7 @@ def add_cart_item(*, cart, variant, quantity, saved_for_later=False, for_pos=Fal
 def update_cart_item(*, item, quantity=None, saved_for_later=None):
     with transaction.atomic():
         locked = (
-            CartItem.objects.select_for_update()
+            CartItem.objects.select_for_update(**row_lock_options())
             .select_related("cart", "variant__product__base_unit")
             .get(pk=item.pk, cart__status=Cart.Status.ACTIVE)
         )
@@ -205,12 +206,12 @@ def merge_guest_cart(*, guest_token, user):
         customer = Cart.objects.select_for_update().get(pk=customer.pk)
         customer_items = {
             item.variant_id: item
-            for item in CartItem.objects.select_for_update()
+            for item in CartItem.objects.select_for_update(**row_lock_options())
             .filter(cart=customer)
             .select_related("variant__product__base_unit")
         }
         guest_items = list(
-            CartItem.objects.select_for_update()
+            CartItem.objects.select_for_update(**row_lock_options())
             .filter(cart=guest)
             .select_related("variant__product__base_unit")
         )

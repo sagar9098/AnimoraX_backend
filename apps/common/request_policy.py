@@ -67,6 +67,8 @@ def policy_error(code, message, status):
 
 
 def demo_request_blocked(request):
+    if demo_session_request(request):
+        return False
     if request.method not in SAFE_METHODS:
         return True
     parts = request.path.strip("/").lower().split("/")
@@ -82,6 +84,16 @@ def demo_request_blocked(request):
         for key in ("output", "format", "export")
         for value in request.GET.getlist(key)
     )
+
+
+def demo_session_request(request):
+    return request.method == "POST" and request.path.rstrip("/") in {
+        "/api/v1/auth/login",
+        "/api/v1/auth/token",
+        "/api/v1/auth/token/refresh",
+        "/api/v1/auth/browser-refresh",
+        "/api/v1/auth/logout",
+    }
 
 
 def _deny_demo_writes(execute, sql, params, many, context):
@@ -119,14 +131,28 @@ class ReadOnlyDemoMiddleware:
     def __call__(self, request):
         if not settings.READ_ONLY_DEMO:
             return self.get_response(request)
+        # First-run ownership is checked by the setup-key permission and permanent
+        # database receipt. This exact bootstrap surface must work before login,
+        # including when the host enabled demo mode before its first installation.
+        if (request.method, request.path.rstrip("/")) in {
+            ("GET", "/api/v1/install/status"),
+            ("GET", "/api/v1/install/configuration"),
+            ("POST", "/api/v1/install/complete"),
+        }:
+            return self.get_response(request)
         if demo_request_blocked(request):
             return policy_error(
                 "read_only_demo",
                 "This demo is read-only. Data changes and exports are disabled.",
                 403,
             )
-        with connection.execute_wrapper(_deny_demo_writes):
+        if demo_session_request(request):
+            # These exact routes only create/revoke sessions for existing accounts.
+            # Refresh rotation/blacklisting must retain their security bookkeeping.
             response = self.get_response(request)
+        else:
+            with connection.execute_wrapper(_deny_demo_writes):
+                response = self.get_response(request)
         if getattr(response, "streaming", False) and not getattr(
             response, "is_async", False
         ):
@@ -253,7 +279,7 @@ class TokenBucketMiddleware:
                 if settings.READ_ONLY_DEMO:
                     raise ConnectionError("Demo mode forbids fallback database writes")
                 allowed, remaining, retry = consume_database(key, capacity, refill)
-                mode = "mysql-fallback"
+                mode = "postgresql-fallback" if connection.vendor == "postgresql" else "mysql-fallback"
             except Exception:
                 if settings.DEBUG and not settings.READ_ONLY_DEMO:
                     mode = "local-development"

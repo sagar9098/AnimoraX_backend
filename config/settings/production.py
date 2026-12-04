@@ -3,7 +3,9 @@ from django.core.exceptions import ImproperlyConfigured
 from .base import *  # noqa: F403
 
 if not env_value("DJANGO_SECRET_KEY") or len(SECRET_KEY) < 50:  # noqa: F405
-    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY to a unique random value of at least 50 characters.")
+    raise ImproperlyConfigured(
+        "Set DJANGO_SECRET_KEY to a unique random value of at least 50 characters."
+    )
 
 if not ALLOWED_HOSTS:  # noqa: F405
     raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must be set in production.")
@@ -27,26 +29,38 @@ CSRF_TRUSTED_ORIGINS = [
     for origin in env_value("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")  # noqa: F405
     if origin.strip()
 ]
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if env_bool("DJANGO_TRUST_PROXY_SSL_HEADER", False) else None  # noqa: F405
+SECURE_PROXY_SSL_HEADER = (
+    ("HTTP_X_FORWARDED_PROTO", "https")
+    if env_bool("DJANGO_TRUST_PROXY_SSL_HEADER", False)  # noqa: F405
+    else None
+)  # noqa: F405
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 
-if MEDIA_STORAGE_BACKEND != "custom_http":  # noqa: F405
+if MEDIA_STORAGE_BACKEND not in {"local", "s3", "cloudinary", "custom_http"}:  # noqa: F405
+    raise ImproperlyConfigured("Configure a supported media storage backend.")
+if MEDIA_SCANNER_BACKEND not in {"clamav", "custom_http"}:  # noqa: F405
     raise ImproperlyConfigured(
-        "MEDIA_STORAGE_BACKEND must be custom_http in production."
-    )
-if MEDIA_SCANNER_BACKEND != "custom_http":  # noqa: F405
-    raise ImproperlyConfigured(
-        "MEDIA_SCANNER_BACKEND must be custom_http in production."
+        "Configure ClamAV for native storage or the legacy HTTP scanner."
     )
 for setting_name in (
-    "MEDIA_STORAGE_SIGN_ENDPOINT",
-    "MEDIA_STORAGE_DOWNLOAD_ENDPOINT",
-    "MEDIA_STORAGE_DELETE_ENDPOINT",
+    ()
+    if MEDIA_STORAGE_BACKEND != "custom_http"  # noqa: F405
+    else (  # noqa: F405
+        "MEDIA_STORAGE_SIGN_ENDPOINT",
+        "MEDIA_STORAGE_DOWNLOAD_ENDPOINT",
+        "MEDIA_STORAGE_DELETE_ENDPOINT",
+    )
 ):
     value = globals()[setting_name]
     if not value.startswith("https://"):
         raise ImproperlyConfigured(f"{setting_name} must use HTTPS in production.")
-if not MEDIA_SCANNER_ENDPOINT.startswith("https://"):  # noqa: F405
+if MEDIA_SCANNER_BACKEND == "custom_http" and not MEDIA_SCANNER_ENDPOINT.startswith(  # noqa: F405
+    "https://"
+):  # noqa: F405
     raise ImproperlyConfigured("MEDIA_SCANNER_ENDPOINT must use HTTPS in production.")
+if MEDIA_STORAGE_BACKEND != "custom_http" and MEDIA_SCANNER_BACKEND != "clamav":  # noqa: F405
+    raise ImproperlyConfigured(
+        "Native media storage requires MEDIA_SCANNER_BACKEND=clamav."
+    )
