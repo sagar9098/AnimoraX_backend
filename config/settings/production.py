@@ -38,6 +38,10 @@ SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 
+# A missing/blank setting must not inherit development's signature-only scanner.
+# Explicit unsupported values still fail below; unavailable ClamAV blocks uploads.
+MEDIA_SCANNER_BACKEND = env_value("MEDIA_SCANNER_BACKEND", "clamav")  # noqa: F405
+
 if MEDIA_STORAGE_BACKEND not in {"local", "s3", "cloudinary", "custom_http"}:  # noqa: F405
     raise ImproperlyConfigured("Configure a supported media storage backend.")
 if MEDIA_SCANNER_BACKEND not in {"clamav", "custom_http"}:  # noqa: F405

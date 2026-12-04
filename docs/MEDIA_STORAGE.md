@@ -24,6 +24,20 @@ Repository assets under `frontend/public/images`, external image URLs and the da
 
 Install `requirements/production.txt` and apply migrations. Set `MEDIA_SCANNER_BACKEND=clamav` and configure the ClamAV host/port for native Local/S3/Cloudinary uploads. Production refuses the development signature-only scanner. Existing `custom_http` gateway installations remain supported; switch their scanner to ClamAV before selecting a native backend.
 
+### Render startup
+
+The Docker image already installs dependencies and collects static files. If
+Gunicorn exits with `Configure ClamAV for native storage or the legacy HTTP scanner`,
+the image build succeeded and production rejected the runtime scanner setting.
+Production now defaults missing/blank scanner settings to `clamav`. If Render's
+Environment explicitly sets `MEDIA_SCANNER_BACKEND=signature`, replace it with
+`clamav` and redeploy. Updating `.env.example` does not set Render environment values.
+
+Configure `CLAMAV_HOST` with your actual private scanner service hostname and
+`CLAMAV_PORT=3310`. `127.0.0.1` means the API container itself; use it only if the
+scanner runs there. Starting Django does not start a ClamAV service. Uploads fail
+closed when the scanner is unavailable; validation is not bypassed by this default.
+
 Storage encryption uses `MEDIA_STORAGE_ENCRYPTION_KEY` when set, otherwise a key derived from the stable `DJANGO_SECRET_KEY`. An optional dedicated key must be a Fernet key. Keep the selected encryption secret with database backups and do not change it without re-encrypting saved credentials. Never put storage secrets in `NEXT_PUBLIC_*` variables.
 
 The existing `run_scheduled_jobs` batch now includes `cleanup_media_assets`, which retries interrupted relocations/deletions and cleans expired unused uploads. Run the supplied scheduled systemd timer or execute this existing batch periodically:

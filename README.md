@@ -256,8 +256,9 @@ Configure:
 - A unique DJANGO_SECRET_KEY of at least 50 characters.
 - MySQL or PostgreSQL, Redis, allowed hosts, public site URL and trusted origins.
 - HTTPS ingress and secure cookies.
-- MEDIA_STORAGE_BACKEND=custom_http and MEDIA_SCANNER_BACKEND=custom_http,
-  with HTTPS signing/download/delete/scan endpoints and server-only tokens.
+- Local/S3/Cloudinary storage with MEDIA_SCANNER_BACKEND=clamav and a reachable
+  private CLAMAV_HOST/CLAMAV_PORT. Production defaults to ClamAV. Legacy
+  custom_http storage/scanning requires its HTTPS bridge endpoints and tokens.
 - Licensing and the selected payment, OTP, SMTP, carrier and optional services.
 - Writable private log/media paths, backups and worker supervision.
 
