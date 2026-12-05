@@ -186,8 +186,13 @@ For a **single-instance** deployment without a release command/shell, use this
 Docker Command to initialize before Gunicorn starts:
 
 ```sh
-sh -c 'python manage.py migrate --noinput && python manage.py seed_builtin_themes && python manage.py seed_payment_gateways && python manage.py seed_shipping_providers && python manage.py prepare_installation --if-new && exec gunicorn config.wsgi:application --bind "0.0.0.0:${PORT:-8000}" --workers "${WEB_CONCURRENCY:-1}" --timeout 60 --access-logfile - --error-logfile -'
+sh /app/ops/render-start.sh
 ```
+
+Paste this directly, without wrapping quotes or another `sh -c`. This script
+runs migrations and starts Gunicorn only when they succeed. For a fresh store,
+also run the seed and first-run preparation commands listed above through your
+initialization/release workflow; this script does not create an owner account.
 
 For multiple replicas, run migrations once through a release job instead.
 The initial setup key appears in private deployment logs: only the owner should

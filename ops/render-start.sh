@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+# Single-instance Render startup without shell quoting in the Docker Command.
+# Multiple replicas should run migrations separately through a release job.
+cd /app
+python manage.py migrate --noinput
+exec gunicorn config.wsgi:application \
+    --bind "0.0.0.0:${PORT:-8000}" \
+    --workers "${WEB_CONCURRENCY:-1}" \
+    --timeout 60 \
+    --access-logfile - \
+    --error-logfile -
