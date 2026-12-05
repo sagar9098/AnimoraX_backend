@@ -1,6 +1,7 @@
 """HTTPS client for the author's CodeCanyon licence server."""
 
 import json
+import logging
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request
@@ -71,6 +72,11 @@ def call(endpoint, payload, *, timeout=None):
             raise LicenceServerUnavailable(
                 "Too many licence requests. Please try again in a few minutes."
             ) from error
+        logging.getLogger("installation.licensing").warning(
+            "Licence server HTTP failure: status=%s endpoint=%s",
+            error.code,
+            endpoint.strip("/"),
+        )
         raise LicenceServerUnavailable(
             "The licence server is temporarily unavailable."
         ) from error
