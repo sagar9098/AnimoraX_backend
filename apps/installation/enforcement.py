@@ -37,7 +37,7 @@ REFRESH_ATTEMPT_SECONDS = 3600
 
 # Only what is needed to sign in and activate stays reachable while locked.
 ALWAYS_ALLOWED_PREFIXES = (
-    # Only the owner-key-protected first-run wizard; no storefront/business bypass.
+    # One-time database-guarded first-run wizard; no storefront/business bypass.
     "/api/v1/install/",
     "/api/v1/health/",
     "/api/v1/licence-state/",
@@ -111,6 +111,11 @@ class LicenceEnforcementMiddleware:
     @staticmethod
     def _allowed(request):
         path = request.path
+        # Sign-in fetches public CAPTCHA/site-key settings before posting login.
+        # Let the owner authenticate and activate; no settings writes or store
+        # data are exposed by this read-only public status endpoint.
+        if request.method in {"GET", "HEAD"} and path == "/api/v1/marketplace/integration-status/":
+            return True
         if path.startswith(ALWAYS_ALLOWED_PREFIXES):
             return True
         # Recovery and data export for the store owner; never for visitors.
