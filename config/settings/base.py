@@ -1,4 +1,5 @@
 import os
+import re
 import secrets
 from pathlib import Path
 
@@ -34,6 +35,15 @@ ALLOWED_HOSTS = [
     for host in env_value("DJANGO_ALLOWED_HOSTS", "").split(",")
     if host.strip()
 ]
+# Render supplies this hostname through deployment-owned environment variables.
+# Add that exact service host, never a wildcard or a browser-provided Host value.
+_render_hostname = env_value("RENDER_EXTERNAL_HOSTNAME").strip().lower()
+if (
+    env_bool("RENDER", False)
+    and re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.onrender\.com", _render_hostname)
+    and _render_hostname not in ALLOWED_HOSTS
+):
+    ALLOWED_HOSTS.append(_render_hostname)
 CORS_ALLOWED_ORIGINS = tuple(value.strip().rstrip("/") for value in env_value("CORS_ALLOWED_ORIGINS").split(",") if value.strip())
 CORS_ALLOW_CREDENTIALS = env_bool("CORS_ALLOW_CREDENTIALS", False)
 CORS_ALLOW_METHODS = tuple(value.strip().upper() for value in env_value("CORS_ALLOW_METHODS", "GET,POST,PUT,PATCH,DELETE,OPTIONS").split(",") if value.strip())

@@ -280,13 +280,17 @@ class TokenBucketMiddleware:
                     raise ConnectionError("Demo mode forbids fallback database writes")
                 allowed, remaining, retry = consume_database(key, capacity, refill)
                 mode = "postgresql-fallback" if connection.vendor == "postgresql" else "mysql-fallback"
-            except Exception:
+            except Exception as fallback_error:
                 if settings.DEBUG and not settings.READ_ONLY_DEMO:
                     mode = "local-development"
                     allowed, remaining, retry = consume_local(key, capacity, refill)
                 else:
                     logger.warning(
-                        "Shared rate limiter unavailable (%s).", type(error).__name__
+                        "Shared rate limiter unavailable "
+                        "(redis=%s, database=%s, read_only_demo=%s).",
+                        type(error).__name__,
+                        type(fallback_error).__name__,
+                        settings.READ_ONLY_DEMO,
                     )
                     response = policy_error(
                         "rate_limit_unavailable",

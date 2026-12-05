@@ -199,6 +199,21 @@ Configure your static asset host/reverse proxy for Django admin static files.
 Verify the public API at `/api/v1/health/` and database/cache readiness at
 `/api/v1/health/ready/`. Readiness checks do not test ClamAV or payment providers.
 
+If these requests return HTML **400** and the logs report `DisallowedHost`, set
+`DJANGO_ALLOWED_HOSTS` to the exact backend hostname (no scheme or path), then
+redeploy. Multiple hostnames are comma-separated. The platform-provided
+`RENDER_EXTERNAL_HOSTNAME` is also allowed automatically when `RENDER=true`;
+custom domains still need an explicit entry. Never use `*` to solve this error.
+The frontend's server-only `API_URL` must point to this backend with `/api/v1`.
+
+For JSON **503** with `rate_limit_unavailable`, inspect the
+`Shared rate limiter unavailable` log. Configure `REDIS_URL` with the actual
+reachable Redis service, not container-local `127.0.0.1`. Outside read-only demo
+mode, the database fallback also requires database connectivity and all
+migrations, including `common.0003_api_rate_bucket`. Read-only demos require
+Redis because their database cannot accept rate-bucket writes. Keep request
+protection enabled while correcting the configuration.
+
 ## 6. Existing Compose examples and troubleshooting
 
 | File/issue | Behavior or action |
