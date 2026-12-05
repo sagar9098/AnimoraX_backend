@@ -190,9 +190,11 @@ sh /app/ops/render-start.sh
 ```
 
 Paste this directly, without wrapping quotes or another `sh -c`. This script
-runs migrations and starts Gunicorn only when they succeed. For a fresh store,
-also run the seed and first-run preparation commands listed above through your
-initialization/release workflow; this script does not create an owner account.
+runs migrations, prepares the one-time installer only for a fresh store, and
+starts Gunicorn only when preparation succeeds. The private setup key is printed
+in deployment logs when first generated; paste it into the frontend `/install`
+page. Completed installations stay closed. Owner creation and selected provider
+and theme seeding happen when the installation wizard is completed.
 
 For multiple replicas, run migrations once through a release job instead.
 The initial setup key appears in private deployment logs: only the owner should
