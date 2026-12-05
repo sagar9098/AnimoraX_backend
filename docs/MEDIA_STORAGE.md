@@ -22,6 +22,9 @@ Repository assets under `frontend/public/images`, external image URLs and the da
 
 ## Production
 
+For Docker/Render build and deployment commands, scanner networking and persistent
+volumes, see [DOCKER.md](DOCKER.md).
+
 Install `requirements/production.txt` and apply migrations. Set `MEDIA_SCANNER_BACKEND=clamav` and configure the ClamAV host/port for native Local/S3/Cloudinary uploads. Production refuses the development signature-only scanner. Existing `custom_http` gateway installations remain supported; switch their scanner to ClamAV before selecting a native backend.
 
 ### Render startup

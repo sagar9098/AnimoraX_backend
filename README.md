@@ -293,8 +293,13 @@ configuration are in [PRODUCTION_WORKERS.md](ops/PRODUCTION_WORKERS.md).
 
 ### Docker
 
+Use [DOCKER.md](docs/DOCKER.md) for image build commands, production environment,
+MySQL/PostgreSQL choice, ClamAV networking, persistent volumes, first-run setup,
+static files, workers and Render Docker deployment/troubleshooting.
+
 [compose.staging.yml](compose.staging.yml) runs MySQL, Redis, the API and a
-recovery worker. It is a staging example, not a complete HTTPS deployment.
+recovery worker using legacy custom_http storage/scanner bridges. It is a
+staging example, not a complete HTTPS deployment or a ClamAV service.
 
 Set STAGING_DB_ROOT_PASSWORD, STAGING_DB_PASSWORD, STAGING_REDIS_PASSWORD,
 DJANGO_SECRET_KEY, hosts/origins and the media endpoints/tokens referenced by
@@ -311,8 +316,9 @@ Compose example does not start all these processes.
 
 ### Backups and upgrades
 
-Use native MySQL backup, verification and guarded restore commands in
-[MYSQL.md](docs/MYSQL.md). Restore to a separate empty database and verify it.
+Use the selected engine's native backup, verification and guarded restore
+commands in [MYSQL.md](docs/MYSQL.md) or [POSTGRESQL.md](docs/POSTGRESQL.md).
+Restore to a separate empty database and verify it.
 Back up before migrations: MySQL schema operations do not offer a
 transaction-wide rollback for a failed migration.
 
