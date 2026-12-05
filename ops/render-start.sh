@@ -5,6 +5,7 @@ set -eu
 # Multiple replicas should run migrations separately through a release job.
 cd /app
 python manage.py migrate --noinput
+python manage.py prepare_installation --if-new
 exec gunicorn config.wsgi:application \
     --bind "0.0.0.0:${PORT:-8000}" \
     --workers "${WEB_CONCURRENCY:-1}" \

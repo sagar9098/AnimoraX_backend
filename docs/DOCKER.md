@@ -206,8 +206,10 @@ sh /app/ops/render-start.sh
 ```
 
 Paste this directly, without wrapping quotes or another `sh -c`. This script
-runs migrations and starts Gunicorn. Open the frontend `/install` page on a fresh
-store; no setup key or server-check wizard is needed. Owner creation and selected
+runs migrations, prepares a private setup key for a fresh store and starts
+Gunicorn. Copy the newly generated key from private deployment logs into
+frontend `/install`, then continue with the current four-step wizard. No blocking
+server-check screen is required. Owner creation and selected
 provider/theme seeding happen when setup is completed. Database state permanently
 closes the page and installer APIs with 404 after initialization.
 

@@ -1,22 +1,46 @@
 """One-time first-owner setup, closed by database state after initialization."""
 from contextlib import contextmanager
+from datetime import timedelta
+import json
+import logging
+import os
+from pathlib import Path
+import secrets
 import hashlib
 
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.db import DatabaseError, connection, models, transaction
 from django.utils import timezone
 from django.utils.text import slugify
-from rest_framework.exceptions import APIException, NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
 from apps.accounts.models import SellerProfile, User
 from apps.common.db_locks import advisory_lock
 from .models import InitialSetup
+
+logger = logging.getLogger(__name__)
 
 
 class SetupConflict(APIException):
     status_code = 409
     default_detail = "Installation is unavailable or another setup is in progress."
     default_code = "installation_unavailable"
+
+
+def state_path():
+    return Path(settings.INSTALLATION_STATE_DIR) / "setup.json"
+
+
+def read_state():
+    try:
+        value = json.loads(state_path().read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {"closed": True}
+    except FileNotFoundError:
+        return {}
+    except (ValueError, OSError):
+        # A corrupt/unreadable lock must never silently reopen an installation.
+        return {"closed": True}
 
 
 def database_closed():
@@ -27,6 +51,8 @@ def database_closed():
 
 
 def available():
+    if read_state().get("closed"):
+        return False
     try:
         return not database_closed()
     except DatabaseError:
@@ -38,6 +64,24 @@ def require_open():
         raise NotFound("The installer is closed. Existing stores cannot be reinstalled.")
 
 
+def verify_key(value):
+    require_open()
+    state = read_state()
+    if not state.get("key_hash"):
+        raise PermissionDenied("Generate your private setup key on the server with prepare_installation.")
+    try:
+        expiry = timezone.datetime.fromisoformat(state["expires_at"])
+    except (KeyError, TypeError, ValueError):
+        raise PermissionDenied("Prepare a new setup key on the server.")
+    if timezone.is_naive(expiry):
+        raise PermissionDenied("Prepare a new setup key on the server.")
+    if timezone.now() >= expiry:
+        raise PermissionDenied("The setup key expired. Generate a replacement on the server with prepare_installation --rotate.")
+    supplied = value if isinstance(value, str) and len(value) <= 256 else ""
+    if not secrets.compare_digest(hashlib.sha256(supplied.encode()).hexdigest(), state["key_hash"]):
+        raise PermissionDenied("The setup key is incorrect.")
+
+
 @contextmanager
 def exclusive_setup():
     # Connection-owned locks span web workers and are released on disconnect.
@@ -46,6 +90,25 @@ def exclusive_setup():
         if not acquired:
             raise SetupConflict()
         yield
+
+
+def prepare_key(*, rotate=False):
+    with exclusive_setup():
+        if read_state().get("closed") or database_closed():
+            raise SetupConflict("This database already has users or a completed installation. Setup cannot be reopened.")
+        if read_state().get("key_hash") and not rotate:
+            return None
+        directory = state_path().parent
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        key = secrets.token_urlsafe(48)
+        expiry = timezone.now() + timedelta(hours=24)
+        data = {"key_hash": hashlib.sha256(key.encode()).hexdigest(), "expires_at": expiry.isoformat(), "closed": False}
+        temporary = directory / (".setup-" + secrets.token_hex(8))
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(data, stream)
+        os.replace(temporary, state_path())
+        return key
 
 
 def configuration_schema():
@@ -70,7 +133,7 @@ def configuration_schema():
     return {"business": fields, "integrations": [{"key": key, "label": key.replace("_enabled", "").replace("_", " ").capitalize()} for key in INTEGRATION_FLAGS], "themes": [{"value": theme["slug"], "label": theme["name"]} for theme in BUILTIN_THEMES], "currencies": list(STORE_CURRENCIES), "locales": list(SUPPORTED_LOCALES), "countries": sorted(COUNTRIES), "payment_gateways": [{"value": key, "label": label} for key, label in PaymentProvider.Adapter.choices if key not in {"manual", "wallet", "internal_cash"}], "shipping_carriers": [{"value": key, "label": key.replace("_", " ").title()} for key in registry._adapters]}
 
 
-def complete_setup(values):
+def complete_setup(values, key):
     from apps.catalogue.models import TaxCategory
     from apps.inventory.models import Warehouse
     from apps.marketplace.models import BusinessSettings, StoreSettings
@@ -80,7 +143,7 @@ def complete_setup(values):
     from .bootstrap_serializers import InitialBusinessSerializer
 
     with exclusive_setup():
-        require_open()
+        verify_key(key)
         administrator = values["administrator"]
         store = values["store"]
         tasks = [{"label": "Activate your purchase", "path": "/admin/licence"}]
@@ -148,4 +211,9 @@ def complete_setup(values):
                 call_command(command, stdout=StringIO())
             receipt = {"store_name": store["name"], "payment_gateways": values["payment_gateways"], "shipping_carriers": values["shipping_carriers"], "storage_preference": values["storage_preference"], "requested_integrations": values["requested_integrations"], "next_steps": tasks}
             InitialSetup.objects.create(pk=1, completed_at=timezone.now(), administrator=owner, configuration=receipt)
+        # The DB receipt and any existing account independently keep setup closed even if this write fails.
+        try:
+            state_path().write_text(json.dumps({"closed": True, "completed_at": timezone.now().isoformat()}), encoding="utf-8")
+        except OSError:
+            logger.warning("Installation completed; filesystem receipt unavailable. Database lock remains active.")
         return {"completed": True, "login_url": "/login?next=/admin/licence", "next_steps": tasks}

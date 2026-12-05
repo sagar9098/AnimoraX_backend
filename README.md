@@ -385,7 +385,9 @@ security issues privately without credentials, purchase codes or customer data.
 
 Configure an empty MySQL or PostgreSQL database and run `python manage.py migrate`.
 Open the frontend `/install` page to enter store settings and create the first
-administrator. No setup key or blocking server-check step is required.
+administrator after verifying the private setup key. Run
+`python manage.py prepare_installation` after migrations to generate that key.
+No blocking server-check step is required.
 
 Backend serializers validate input. Rate limits, a database advisory lock and an
 atomic transaction guard creation. Once an account or completion receipt exists,
