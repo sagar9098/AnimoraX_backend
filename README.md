@@ -387,6 +387,10 @@ Configure an empty MySQL or PostgreSQL database and run `python manage.py migrat
 Open the frontend `/install` page to enter store settings and create the first
 administrator after verifying the private setup key. Run
 `python manage.py prepare_installation` after migrations to generate that key.
+Copy only the printed key line into **Private setup key** and click **Verify setup key**.
+It expires **24 hours from generation**; rotation invalidates the old key immediately,
+and setup completion closes access immediately. See [exact terminal, Docker and
+Render instructions](docs/FIRST_RUN_INSTALLER.md#exactly-where-to-copy-the-key).
 No blocking server-check step is required.
 
 Backend serializers validate input. Rate limits, a database advisory lock and an

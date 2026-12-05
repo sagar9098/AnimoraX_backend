@@ -213,6 +213,17 @@ server-check screen is required. Owner creation and selected
 provider/theme seeding happen when setup is completed. Database state permanently
 closes the page and installer APIs with 404 after initialization.
 
+The setup key expires **24 hours from generation** and is invalid immediately
+after setup completion. In Render Logs, copy only the key line directly below
+`This private setup key expires in 24 hours:` into **Private setup key** on the
+frontend `/install` page, then click **Verify setup key**. Do not copy the label.
+If the original output is lost or expired and the store is still fresh, temporarily
+set Docker Command to `sh /app/ops/render-start.sh --rotate` and deploy. Copy the new
+key from that deployment's logs; this command also starts the API in that same
+container. Rotation invalidates the old key and starts a new 24-hour lifetime.
+Restore the normal command after completing setup. An existing owner/completion
+receipt keeps setup closed regardless of this flag. Keep these logs private.
+
 For multiple replicas, run migrations once through a release job instead.
 Keep local uploads and backups on writable persistent storage. Ephemeral container files do not survive replacement. Cloud uploads can
 use verified S3/Cloudinary accounts; keep the database and encryption secrets stable.
