@@ -309,6 +309,8 @@ REST_FRAMEWORK = {
         "media_intent": env_value("MEDIA_INTENT_THROTTLE_RATE", "30/min"),
         "media_upload": env_value("MEDIA_UPLOAD_THROTTLE_RATE", "60/min"),
         "database_management": "12/hour",
+        "installation": "30/min",
+        "installation_complete": "5/hour",
     },
 }
 

@@ -151,7 +151,6 @@ binds its unauthenticated development service to 127.0.0.1; keep it private.
 
 ~~~bash
 python manage.py migrate
-python manage.py prepare_installation
 python manage.py seed_builtin_themes
 python manage.py seed_payment_gateways
 python manage.py seed_shipping_providers
@@ -384,23 +383,12 @@ security issues privately without credentials, purchase codes or customer data.
 
 ## First-run browser installation
 
-Configure an empty MySQL database, Redis, stable secrets and hosting/security
-environment first. Run `python manage.py migrate` followed by
-`python manage.py prepare_installation`. Use the printed private key on the
-frontend `/install` page; it expires in 24 hours. `--rotate` replaces an unused key
-only before any users/completion receipt exist. Never publish the key.
+Configure an empty MySQL or PostgreSQL database and run `python manage.py migrate`.
+Open the frontend `/install` page to enter store settings and create the first
+administrator. No setup key or blocking server-check step is required.
 
-The fresh-install page requires no login or purchase activation. The three exact
-bootstrap endpoints can run before demo mode is initialized; normal business-write
-restrictions remain in place. The wizard validates all input on the backend and atomically creates the initial
-super administrator, approved in-house seller, warehouse, optional manual domestic
-shipping, tax defaults, business settings, branding/languages and initial theme.
-The database receipt closes setup permanently. Existing accounts are preserved and
-the migration records their installation as already initialized.
-
-`GET /api/v1/install/status/` exposes only availability. Configuration and completion
-require `X-Installation-Key` and fresh-store checks. The private `.installation/`
-directory must be writable and persistent, outside public web roots. Selected
-external integrations stay unconfigured until their actual credentials are added;
-licence enforcement is unchanged. Existing administrators can still use authorized
-Django account-management commands for recovery; the installer does not reset them.
+Backend serializers validate input. Rate limits, a database advisory lock and an
+atomic transaction guard creation. Once an account or completion receipt exists,
+the installer page and all setup APIs return 404. The existing store cannot be
+reinstalled through this flow. Purchase activation and provider configuration
+remain separate admin steps.

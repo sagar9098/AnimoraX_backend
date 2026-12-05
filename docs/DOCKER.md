@@ -126,7 +126,7 @@ unprivileged user. ClamAV can need time to download/load signatures. Wait for th
 scanner to become ready before accepting uploads. Django startup does not prove
 that scanning works; an unavailable scanner blocks upload acceptance.
 
-Keep the printed setup key private. On a fresh store, open `/install` on the
+On a fresh store, open `/install` on the
 **frontend**, create the first administrator, then activate the purchase.
 Existing stores stay initialized. See [FIRST_RUN_INSTALLER.md](FIRST_RUN_INSTALLER.md).
 
@@ -190,16 +190,13 @@ sh /app/ops/render-start.sh
 ```
 
 Paste this directly, without wrapping quotes or another `sh -c`. This script
-runs migrations, prepares the one-time installer only for a fresh store, and
-starts Gunicorn only when preparation succeeds. The private setup key is printed
-in deployment logs when first generated; paste it into the frontend `/install`
-page. Completed installations stay closed. Owner creation and selected provider
-and theme seeding happen when the installation wizard is completed.
+runs migrations and starts Gunicorn. Open the frontend `/install` page on a fresh
+store; no setup key or server-check wizard is needed. Owner creation and selected
+provider/theme seeding happen when setup is completed. Database state permanently
+closes the page and installer APIs with 404 after initialization.
 
 For multiple replicas, run migrations once through a release job instead.
-The initial setup key appears in private deployment logs: only the owner should
-access it. Keep installer state, local uploads and backups on writable persistent
-storage. Ephemeral container files do not survive replacement. Cloud uploads can
+Keep local uploads and backups on writable persistent storage. Ephemeral container files do not survive replacement. Cloud uploads can
 use verified S3/Cloudinary accounts; keep the database and encryption secrets stable.
 
 Configure your static asset host/reverse proxy for Django admin static files.
