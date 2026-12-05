@@ -8,8 +8,8 @@ from apps.common.media import claim_media_assets
 from apps.common.models import MediaAsset
 
 from .models import AdminWorkspaceSettings, SellerProfile, User
-from .seller_onboarding import SellerDetailsSerializer
 from .roles import ADMIN_ROLE, DEFAULT_ROLE_NAMES
+from .seller_onboarding import SellerDetailsSerializer
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -102,16 +102,20 @@ class AdminUserRoleUpdateSerializer(serializers.Serializer):
 
 class SellerProfileSerializer(serializers.ModelSerializer):
     onboarding_details = SellerDetailsSerializer(required=False)
-    support_mobile = serializers.CharField(max_length=40, required=False, allow_blank=True)
+    support_mobile = serializers.CharField(
+        max_length=40, required=False, allow_blank=True
+    )
 
     def validate_store_name(self, value):
         from .seller_onboarding import clean_name
+
         return clean_name(value)
 
     validate_legal_name = validate_store_name
 
     def validate_support_mobile(self, value):
         from .seller_onboarding import clean_mobile
+
         return clean_mobile(value) if value else value
 
     kyc_document_asset = serializers.UUIDField(write_only=True, required=False)
@@ -173,20 +177,39 @@ class SellerProfileSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"kyc_document_asset": "Upload and scan a KYC document first."}
             )
-        details = attributes.get("onboarding_details", getattr(instance, "onboarding_details", {}))
+        details = attributes.get(
+            "onboarding_details", getattr(instance, "onboarding_details", {})
+        )
         if details:
             from .seller_onboarding import SellerApplicationSerializer
-            fields = ("store_name", "legal_name", "description", "support_email", "support_mobile", "tax_identifier")
-            payload = {key: attributes.get(key, getattr(instance, key, "")) for key in fields}
+
+            fields = (
+                "store_name",
+                "legal_name",
+                "description",
+                "support_email",
+                "support_mobile",
+                "tax_identifier",
+            )
+            payload = {
+                key: attributes.get(key, getattr(instance, key, "")) for key in fields
+            }
             payload["onboarding_details"] = details
             previous = getattr(instance, "onboarding_details", {}) or {}
-            context = {**self.context, "enforce_product_setting": not instance or details.get("product_type") != previous.get("product_type")}
+            context = {
+                **self.context,
+                "enforce_product_setting": not instance
+                or details.get("product_type") != previous.get("product_type"),
+            }
             checked = SellerApplicationSerializer(data=payload, context=context)
             checked.is_valid(raise_exception=True)
             attributes.update(checked.validated_data)
         elif "tax_identifier" in attributes:
             from .seller_onboarding import clean_identifier
-            attributes["tax_identifier"] = clean_identifier(attributes["tax_identifier"])
+
+            attributes["tax_identifier"] = clean_identifier(
+                attributes["tax_identifier"]
+            )
         return attributes
 
     def get_kyc_document_url(self, profile):
@@ -212,7 +235,10 @@ class SellerProfileSerializer(serializers.ModelSerializer):
         asset_id = validated_data.pop("kyc_document_asset")
         with transaction.atomic():
             from .seller_onboarding import create_profile_with_slug
-            profile = create_profile_with_slug(user=validated_data.pop("user"), **validated_data)
+
+            profile = create_profile_with_slug(
+                user=validated_data.pop("user"), **validated_data
+            )
             profile.kyc_document_asset = self._claim_document(profile, asset_id)
             profile.save(update_fields=("kyc_document_asset", "updated_at"))
         return profile
@@ -228,11 +254,18 @@ class SellerProfileSerializer(serializers.ModelSerializer):
             "kyc_document_asset",
         }
         identity_changed = asset_id is not None
+
         def identity_value(field, value):
-            return {key: item for key, item in value.items() if key != "category_names"} if field == "onboarding_details" and isinstance(value, dict) else value
+            return (
+                {key: item for key, item in value.items() if key != "category_names"}
+                if field == "onboarding_details" and isinstance(value, dict)
+                else value
+            )
+
         identity_changed = identity_changed or any(
             field in validated_data
-            and identity_value(field, validated_data[field]) != identity_value(field, getattr(instance, field))
+            and identity_value(field, validated_data[field])
+            != identity_value(field, getattr(instance, field))
             for field in identity_fields
         )
         with transaction.atomic():

@@ -4,15 +4,21 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('payments', '0008_alter_paymentprovider_adapter_code'),
+        ("payments", "0008_alter_paymentprovider_adapter_code"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='refund',
-            name='destination',
-            field=models.CharField(choices=[('original', 'Original payment method'), ('wallet', 'Customer wallet')], default='original', max_length=16),
+            model_name="refund",
+            name="destination",
+            field=models.CharField(
+                choices=[
+                    ("original", "Original payment method"),
+                    ("wallet", "Customer wallet"),
+                ],
+                default="original",
+                max_length=16,
+            ),
         ),
     ]

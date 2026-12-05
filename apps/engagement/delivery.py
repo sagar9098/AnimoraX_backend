@@ -7,13 +7,14 @@ from datetime import timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request
-from apps.common.outbound import urlopen
 
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
+
+from apps.common.outbound import urlopen
 
 from .models import Notification, NotificationAttempt, NotificationTemplate
 
@@ -105,6 +106,7 @@ def deliver_notification(notification, *, transport=post_json, email_sender=send
         )
     if notification.channel == NotificationTemplate.Channel.EMAIL:
         from .email_presentation import notification_html
+
         html = notification_html(notification)
         if not notification.user.email:
             raise NotificationDeliveryError("recipient_unavailable")

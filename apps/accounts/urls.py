@@ -1,8 +1,8 @@
 from django.urls import include, path
 
 from .admin_access import AdminPasswordView
-from .deletion import AccountDeletionView
 from .browser_refresh import BrowserRefreshView
+from .deletion import AccountDeletionView
 from .views import (
     AdminWorkspaceView,
     LoginView,

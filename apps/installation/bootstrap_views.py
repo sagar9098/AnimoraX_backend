@@ -45,21 +45,42 @@ class SetupStatusView(SetupBaseView):
 
     @extend_schema(responses=dict)
     def get(self, request):
-        return Response({"status": "success", "data": {"available": bootstrap.available()}})
+        return Response(
+            {"status": "success", "data": {"available": bootstrap.available()}}
+        )
 
 
 class SetupConfigurationView(SetupBaseView):
-    @extend_schema(responses=dict, parameters=[OpenApiParameter("X-Installation-Key", str, OpenApiParameter.HEADER, required=True)])
+    @extend_schema(
+        responses=dict,
+        parameters=[
+            OpenApiParameter(
+                "X-Installation-Key", str, OpenApiParameter.HEADER, required=True
+            )
+        ],
+    )
     def get(self, request):
-        return Response({"status": "success", "data": {"schema": bootstrap.configuration_schema()}})
+        return Response(
+            {"status": "success", "data": {"schema": bootstrap.configuration_schema()}}
+        )
 
 
 class SetupCompleteView(SetupBaseView):
     throttle_scope = "installation_complete"
 
-    @extend_schema(request=SetupSerializer, responses=dict, parameters=[OpenApiParameter("X-Installation-Key", str, OpenApiParameter.HEADER, required=True)])
+    @extend_schema(
+        request=SetupSerializer,
+        responses=dict,
+        parameters=[
+            OpenApiParameter(
+                "X-Installation-Key", str, OpenApiParameter.HEADER, required=True
+            )
+        ],
+    )
     def post(self, request):
         serializer = SetupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = bootstrap.complete_setup(serializer.validated_data, request.headers.get("X-Installation-Key"))
+        data = bootstrap.complete_setup(
+            serializer.validated_data, request.headers.get("X-Installation-Key")
+        )
         return Response({"status": "success", "data": data}, status=201)

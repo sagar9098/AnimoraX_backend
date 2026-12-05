@@ -4,8 +4,6 @@ import json
 import os
 from datetime import timedelta
 from urllib.request import Request
-from apps.common.db_locks import row_lock_options
-from apps.common.outbound import urlopen
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
@@ -19,12 +17,14 @@ from rest_framework.viewsets import GenericViewSet
 
 from apps.accounts.permissions import IsAdmin, IsSellerOrAdmin
 from apps.common import api_serializers as serializers
+from apps.common.db_locks import row_lock_options
 from apps.common.media import (
     accept_local_upload,
     claim_media_assets,
     create_media_asset,
     upload_token,
 )
+from apps.common.outbound import urlopen
 from apps.products.models import Product, ProductImage
 
 from .ai import AIThrottle, integration_settings

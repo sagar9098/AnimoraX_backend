@@ -114,7 +114,10 @@ class LicenceEnforcementMiddleware:
         # Sign-in fetches public CAPTCHA/site-key settings before posting login.
         # Let the owner authenticate and activate; no settings writes or store
         # data are exposed by this read-only public status endpoint.
-        if request.method in {"GET", "HEAD"} and path == "/api/v1/marketplace/integration-status/":
+        if (
+            request.method in {"GET", "HEAD"}
+            and path == "/api/v1/marketplace/integration-status/"
+        ):
             return True
         if path.startswith(ALWAYS_ALLOWED_PREFIXES):
             return True

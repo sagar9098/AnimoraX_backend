@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('marketplace', '0029_standalone_order_extra_charges'),
+        ("marketplace", "0029_standalone_order_extra_charges"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='orderextracharge',
-            name='captured_at',
+            model_name="orderextracharge",
+            name="captured_at",
             field=models.DateTimeField(blank=True, editable=False, null=True),
         ),
     ]

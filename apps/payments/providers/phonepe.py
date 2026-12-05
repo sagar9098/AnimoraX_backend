@@ -1,10 +1,11 @@
-from apps.common.outbound import urlopen as safe_urlopen
 import hashlib
 import hmac
 import json
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from apps.common.outbound import urlopen as safe_urlopen
 
 from .base import (
     BasePaymentProviderAdapter,

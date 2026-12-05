@@ -5,15 +5,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('marketplace', '0027_in_place_order_reductions'),
+        ("marketplace", "0027_in_place_order_reductions"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='orderreduction',
-            name='wallet_entry',
-            field=models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, to='marketplace.walletentry'),
+            model_name="orderreduction",
+            name="wallet_entry",
+            field=models.OneToOneField(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                to="marketplace.walletentry",
+            ),
         ),
     ]

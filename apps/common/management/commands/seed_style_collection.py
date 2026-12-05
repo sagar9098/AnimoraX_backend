@@ -99,7 +99,9 @@ class Command(BaseCommand):
             ProductImage.objects.create(
                 product=product,
                 image_url=f"/images/products/demo-{slug}.svg",
-                alt_text=name, is_primary=True, sort_order=0,
+                alt_text=name,
+                is_primary=True,
+                sort_order=0,
             )
             for order, variant in enumerate(source.variants.filter(is_active=True)):
                 stock = variant.inventory_balances.filter(
@@ -139,6 +141,7 @@ class Command(BaseCommand):
                 )
             created += 1
         from apps.common.demo_artwork import refresh_demo_artwork
+
         refresh_demo_artwork()
         self.stdout.write(
             self.style.SUCCESS(

@@ -6,72 +6,176 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('marketplace', '0028_extra_payment_refund_allocation'),
-        ('payments', '0011_standalone_order_extra_charges'),
+        ("marketplace", "0028_extra_payment_refund_allocation"),
+        ("payments", "0011_standalone_order_extra_charges"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='orderreduction',
-            name='stock_holds',
+            model_name="orderreduction",
+            name="stock_holds",
             field=models.JSONField(blank=True, default=list),
         ),
         migrations.AlterField(
-            model_name='orderreduction',
-            name='status',
-            field=models.CharField(choices=[('requested', 'Requested'), ('refunding', 'Refund in progress'), ('awaiting_payment', 'Awaiting additional gateway payment'), ('refund_pending', 'Awaiting provider'), ('manual_review', 'Provider review required'), ('completed', 'Completed'), ('rejected', 'Rejected')], default='requested', max_length=20),
+            model_name="orderreduction",
+            name="status",
+            field=models.CharField(
+                choices=[
+                    ("requested", "Requested"),
+                    ("refunding", "Refund in progress"),
+                    ("awaiting_payment", "Awaiting additional gateway payment"),
+                    ("refund_pending", "Awaiting provider"),
+                    ("manual_review", "Provider review required"),
+                    ("completed", "Completed"),
+                    ("rejected", "Rejected"),
+                ],
+                default="requested",
+                max_length=20,
+            ),
         ),
         migrations.CreateModel(
-            name='OrderExtraCharge',
+            name="OrderExtraCharge",
             fields=[
-                ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('amount', models.DecimalField(decimal_places=2, max_digits=14)),
-                ('currency', models.CharField(max_length=3)),
-                ('status', models.CharField(choices=[('initializing', 'Initializing'), ('created', 'Created'), ('captured', 'Captured'), ('unknown', 'Needs provider review')], default='initializing', max_length=16)),
-                ('provider_order_id', models.CharField(blank=True, max_length=128)),
-                ('provider_payment_id', models.CharField(blank=True, max_length=128)),
-                ('checkout_url', models.URLField(blank=True, max_length=2048)),
-                ('refunded_amount', models.DecimalField(decimal_places=2, default=0, max_digits=14)),
-                ('change', models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name='gateway_charge', to='marketplace.orderreduction')),
-                ('provider', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='payments.paymentprovider')),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                ("amount", models.DecimalField(decimal_places=2, max_digits=14)),
+                ("currency", models.CharField(max_length=3)),
+                (
+                    "status",
+                    models.CharField(
+                        choices=[
+                            ("initializing", "Initializing"),
+                            ("created", "Created"),
+                            ("captured", "Captured"),
+                            ("unknown", "Needs provider review"),
+                        ],
+                        default="initializing",
+                        max_length=16,
+                    ),
+                ),
+                ("provider_order_id", models.CharField(blank=True, max_length=128)),
+                ("provider_payment_id", models.CharField(blank=True, max_length=128)),
+                ("checkout_url", models.URLField(blank=True, max_length=2048)),
+                (
+                    "refunded_amount",
+                    models.DecimalField(decimal_places=2, default=0, max_digits=14),
+                ),
+                (
+                    "change",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="gateway_charge",
+                        to="marketplace.orderreduction",
+                    ),
+                ),
+                (
+                    "provider",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        to="payments.paymentprovider",
+                    ),
+                ),
             ],
         ),
         migrations.CreateModel(
-            name='OrderRefundPart',
+            name="OrderRefundPart",
             fields=[
-                ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('amount', models.DecimalField(decimal_places=2, max_digits=14)),
-                ('status', models.CharField(choices=[('pending', 'Pending'), ('processed', 'Processed')], default='pending', max_length=16)),
-                ('provider_refund_id', models.CharField(blank=True, max_length=128)),
-                ('charge', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, to='marketplace.orderextracharge')),
-                ('provider', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='payments.paymentprovider')),
-                ('refund', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='gateway_parts', to='payments.refund')),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                ("amount", models.DecimalField(decimal_places=2, max_digits=14)),
+                (
+                    "status",
+                    models.CharField(
+                        choices=[("pending", "Pending"), ("processed", "Processed")],
+                        default="pending",
+                        max_length=16,
+                    ),
+                ),
+                ("provider_refund_id", models.CharField(blank=True, max_length=128)),
+                (
+                    "charge",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        to="marketplace.orderextracharge",
+                    ),
+                ),
+                (
+                    "provider",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        to="payments.paymentprovider",
+                    ),
+                ),
+                (
+                    "refund",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="gateway_parts",
+                        to="payments.refund",
+                    ),
+                ),
             ],
         ),
         migrations.AddConstraint(
-            model_name='orderextracharge',
-            constraint=models.CheckConstraint(condition=models.Q(('amount__gt', 0), ('refunded_amount__gte', 0), ('refunded_amount__lte', models.F('amount'))), name='extra_charge_amounts_valid'),
+            model_name="orderextracharge",
+            constraint=models.CheckConstraint(
+                condition=models.Q(
+                    ("amount__gt", 0),
+                    ("refunded_amount__gte", 0),
+                    ("refunded_amount__lte", models.F("amount")),
+                ),
+                name="extra_charge_amounts_valid",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='orderextracharge',
-            constraint=models.UniqueConstraint(condition=models.Q(('provider_order_id', ''), _negated=True), fields=('provider', 'provider_order_id'), name='extra_gateway_order_unique'),
+            model_name="orderextracharge",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("provider_order_id", ""), _negated=True),
+                fields=("provider", "provider_order_id"),
+                name="extra_gateway_order_unique",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='orderextracharge',
-            constraint=models.UniqueConstraint(condition=models.Q(('provider_payment_id', ''), _negated=True), fields=('provider', 'provider_payment_id'), name='extra_gateway_capture_unique'),
+            model_name="orderextracharge",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("provider_payment_id", ""), _negated=True),
+                fields=("provider", "provider_payment_id"),
+                name="extra_gateway_capture_unique",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='orderrefundpart',
-            constraint=models.CheckConstraint(condition=models.Q(('amount__gt', 0)), name='extra_refund_part_positive'),
+            model_name="orderrefundpart",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("amount__gt", 0)), name="extra_refund_part_positive"
+            ),
         ),
         migrations.AddConstraint(
-            model_name='orderrefundpart',
-            constraint=models.UniqueConstraint(condition=models.Q(('provider_refund_id', ''), _negated=True), fields=('provider', 'provider_refund_id'), name='extra_gateway_refund_unique'),
+            model_name="orderrefundpart",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("provider_refund_id", ""), _negated=True),
+                fields=("provider", "provider_refund_id"),
+                name="extra_gateway_refund_unique",
+            ),
         ),
     ]

@@ -1,4 +1,5 @@
 """Optional error reporting; credentials and customer request bodies stay local."""
+
 from urllib.parse import urlsplit, urlunsplit
 
 
@@ -41,12 +42,17 @@ def configure_sentry(dsn, environment, release, traces_sample_rate):
         from sentry_sdk.integrations.django import DjangoIntegration
         from sentry_sdk.integrations.logging import LoggingIntegration
     except ImportError as error:
-        raise ImproperlyConfigured("Install requirements/base.txt before enabling SENTRY_DSN.") from error
+        raise ImproperlyConfigured(
+            "Install requirements/base.txt before enabling SENTRY_DSN."
+        ) from error
     sentry_sdk.init(
         dsn=dsn,
         environment=environment,
         release=release or None,
-        integrations=[DjangoIntegration(), LoggingIntegration(level=None, event_level=40)],
+        integrations=[
+            DjangoIntegration(),
+            LoggingIntegration(level=None, event_level=40),
+        ],
         send_default_pii=False,
         include_local_variables=False,
         max_request_body_size="never",

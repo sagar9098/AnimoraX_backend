@@ -4,7 +4,10 @@ from apps.marketplace.order_recovery import recover_orders
 
 
 class Command(BaseCommand):
-    help = "Recover expired extra-payment holds and abandoned unpaid orders; schedule every minute."
+    help = (
+        "Recover expired extra-payment holds and abandoned unpaid "
+        "orders; schedule every minute."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument("--limit", type=int, default=100)

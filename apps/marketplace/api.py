@@ -1,4 +1,4 @@
-from django.db import transaction, IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import mixins
@@ -11,7 +11,6 @@ from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ModelViewSet, ReadOnlyModelViewSet
 
 from apps.accounts.models import SellerProfile, User
-from apps.accounts.seller_onboarding import SellerApplicationSerializer
 from apps.accounts.permissions import (
     IsAdmin,
     IsCustomer,
@@ -19,6 +18,7 @@ from apps.accounts.permissions import (
     IsSellerOrAdmin,
     IsUnrestrictedAdmin,
 )
+from apps.accounts.seller_onboarding import SellerApplicationSerializer
 from apps.catalogue.pagination import CataloguePageNumberPagination
 from apps.common import api_serializers as serializers
 from apps.common.api_cache import cached_read
@@ -247,7 +247,8 @@ class StoreViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         ids = data.get("storefront", {}).get("featured_product_ids", [])
         data["featured_products"] = PublicProductDetailSerializer(
             PublicProductViewSet.queryset.filter(seller_id=profile.user_id, pk__in=ids),
-            many=True, context={"request": request},
+            many=True,
+            context={"request": request},
         ).data
         return Response(data)
 
@@ -596,7 +597,9 @@ class PosViewSet(EnvelopeMixin, mixins.CreateModelMixin, ReadOnlyModelViewSet):
         try:
             sale = create_pos_sale(operator=request.user, **serializer.validated_data)
         except IntegrityError as error:
-            raise ValidationError("This sale or receipt is already recorded. Refresh before retrying.") from error
+            raise ValidationError(
+                "This sale or receipt is already recorded. Refresh before retrying."
+            ) from error
         except (CartError, CheckoutError, OrderCreationError, InventoryError) as error:
             raise ValidationError(str(error)) from error
         return Response(self.get_serializer(sale).data, status=201)
@@ -678,14 +681,17 @@ class SellerApplyView(EnvelopeMixin, GenericAPIView):
             if SellerProfile.objects.filter(user=request.user).exists():
                 raise ValidationError("Your seller profile already exists.")
             from apps.accounts.seller_onboarding import create_profile_with_slug
-            profile = create_profile_with_slug(user=request.user, **serializer.validated_data)
+
+            profile = create_profile_with_slug(
+                user=request.user, **serializer.validated_data
+            )
             request.user.groups.add(Group.objects.get_or_create(name="seller")[0])
         return Response(
             {
                 "message": (
                     "Seller profile created. Complete your KYC in the seller workspace."
                 ),
-                "store_slug": profile.store_slug
+                "store_slug": profile.store_slug,
             },
             status=201,
         )
@@ -736,6 +742,7 @@ class ChoicesView(EnvelopeMixin, GenericAPIView):
             selected = request.query_params.get("selected")
             if selected:
                 from uuid import UUID
+
                 ids = selected.split(",")
                 try:
                     if len(ids) > 100:
@@ -743,9 +750,14 @@ class ChoicesView(EnvelopeMixin, GenericAPIView):
                     for value in ids:
                         UUID(value)
                 except (ValueError, TypeError, AttributeError):
-                    raise ValidationError({"selected": "Choose up to 100 valid product IDs."})
+                    raise ValidationError(
+                        {"selected": "Choose up to 100 valid product IDs."}
+                    ) from None
                 qs = qs.filter(pk__in=ids)
-            result = [{"value": str(item.id), "label": item.name} for item in qs.order_by("name", "pk")[:100 if selected else 50]]
+            result = [
+                {"value": str(item.id), "label": item.name}
+                for item in qs.order_by("name", "pk")[: 100 if selected else 50]
+            ]
         elif kind == "warehouse":
             qs = Warehouse.objects.filter(is_active=True).filter(
                 Q(name__icontains=search) | Q(code__icontains=search)
@@ -781,7 +793,9 @@ class ChoicesView(EnvelopeMixin, GenericAPIView):
         elif kind == "category":
             from apps.catalogue.models import Category
 
-            qs = Category.objects.filter(is_active=True, name__icontains=search).order_by("name", "id")
+            qs = Category.objects.filter(
+                is_active=True, name__icontains=search
+            ).order_by("name", "id")
             result = [{"value": str(item.pk), "label": item.name} for item in qs[:100]]
         elif kind == "customer":
             qs = User.objects.filter(is_active=True, groups__name="customer").filter(

@@ -92,7 +92,8 @@ def start_charge(row_id, user, provider):
         )
         if row.payment_deadline and row.payment_deadline <= timezone.now():
             raise ValidationError(
-                "This extra-payment deadline expired. Await recovery before editing again."
+                "This extra-payment deadline expired. Await recovery before"
+                " editing again."
             )
         if (
             row.status != "awaiting_payment"

@@ -192,14 +192,16 @@ def extras(row, actor, product, variant):
                 raise ValueError
         except (ValueError, InvalidOperation) as error:
             raise ValidationError(
-                "current_stock must be nonnegative and match the product unit precision."
+                "current_stock must be nonnegative and match the product "
+                "unit precision."
             ) from error
         warehouse = Warehouse.objects.filter(
             seller=product.seller, code=row.get("warehouse_code", ""), is_active=True
         ).first()
         if not warehouse:
             raise ValidationError(
-                "Choose an active warehouse_code belonging to this store for current_stock."
+                "Choose an active warehouse_code belonging to this store "
+                "for current_stock."
             )
         balance = Inventory.objects.filter(
             warehouse=warehouse, variant_id=variant.pk
@@ -248,7 +250,8 @@ def extras(row, actor, product, variant):
         for asset in assets
     ):
         raise ValidationError(
-            "Use scanned product images owned by this store or the acting administrator, without another claim."
+            "Use scanned product images owned by this store or the "
+            "acting administrator, without another claim."
         )
     taxes = None
     if "tax_ids" in row and row["tax_ids"]:

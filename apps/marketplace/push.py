@@ -8,7 +8,6 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request
-from apps.common.outbound import urlopen
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -21,6 +20,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from apps.common import api_serializers as serializers
+from apps.common.outbound import urlopen
 from apps.engagement.delivery import (
     NotificationDeliveryError,
     NotificationDeliveryResult,

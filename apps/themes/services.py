@@ -7,6 +7,8 @@ from django.db import transaction
 from django.db.models import Max, Q
 from django.utils import timezone
 
+from apps.common.db_locks import row_lock_options
+
 from .builtins import BUILTIN_THEMES, deep_merge
 from .models import (
     Theme,
@@ -16,7 +18,6 @@ from .models import (
     ThemeVersion,
 )
 
-from apps.common.db_locks import row_lock_options
 DEFAULT_THEME_SLUG = "modern"
 
 REQUIRED_TOKEN_CATEGORIES = {

@@ -4,35 +4,34 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('promotions', '0004_customer_target_coupon_funding'),
+        ("promotions", "0004_customer_target_coupon_funding"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='promotion',
-            name='daily_end',
+            model_name="promotion",
+            name="daily_end",
             field=models.TimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='promotion',
-            name='daily_start',
+            model_name="promotion",
+            name="daily_start",
             field=models.TimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='promotion',
-            name='show_on_home',
+            model_name="promotion",
+            name="show_on_home",
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
-            model_name='promotion',
-            name='show_on_store',
+            model_name="promotion",
+            name="show_on_store",
             field=models.BooleanField(default=True),
         ),
         migrations.AddField(
-            model_name='promotion',
-            name='show_once',
+            model_name="promotion",
+            name="show_once",
             field=models.BooleanField(default=False),
         ),
     ]

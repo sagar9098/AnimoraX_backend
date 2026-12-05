@@ -8,8 +8,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsCustomer, IsSeller
+from apps.common.db_locks import row_lock_options
 from apps.common.media import claim_media_assets
 from apps.common.models import MediaAsset
 from apps.common.views import download_media_asset
@@ -144,9 +144,9 @@ class CustomerDownloadViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         require_feature("digital_products_enabled")
         with transaction.atomic():
             item = get_object_or_404(
-                OrderItem.objects.select_for_update(**row_lock_options()).select_related(
-                    "seller_order__order", "variant__digitalasset__asset"
-                ),
+                OrderItem.objects.select_for_update(
+                    **row_lock_options()
+                ).select_related("seller_order__order", "variant__digitalasset__asset"),
                 pk=pk,
                 seller_order__order__user=request.user,
             )

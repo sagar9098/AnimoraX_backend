@@ -20,13 +20,13 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
-from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsAdmin, IsSellerOrAdmin
 from apps.billing.models import Invoice
 from apps.carts.services.cart import CartError, validate_variant
 from apps.catalogue.services.tax import TaxResolver, is_intra_state
 from apps.checkout.serializers import AddressSerializer
 from apps.common import api_serializers as serializers
+from apps.common.db_locks import row_lock_options
 from apps.inventory.models import Inventory, InventoryReservation
 from apps.inventory.services.stock import (
     InventoryError,
@@ -214,11 +214,15 @@ def order_exchange_rate(order):
             or rate <= 0
             or exchange["currency"] != order.currency
             or exchange["base_currency"]
-            != snapshot.get("base_pricing", {}).get("currency", exchange["base_currency"])
+            != snapshot.get("base_pricing", {}).get(
+                "currency", exchange["base_currency"]
+            )
         ):
             raise ValueError
     except (KeyError, TypeError, ValueError, InvalidOperation) as error:
-        raise ValidationError("The order's original exchange rate is invalid.") from error
+        raise ValidationError(
+            "The order's original exchange rate is invalid."
+        ) from error
     return rate
 
 
@@ -268,11 +272,12 @@ def update_base_pricing(order, snapshot, edited_lines):
             net = subtotal - discount - coupon
             components = base_line.get("tax_components", [])
             for component in components:
-                component["amount"] = str(
-                    money(net * Decimal(component["rate"]) / 100)
-                )
+                component["amount"] = str(money(net * Decimal(component["rate"]) / 100))
             tax = (
-                sum((Decimal(component["amount"]) for component in components), Decimal(0))
+                sum(
+                    (Decimal(component["amount"]) for component in components),
+                    Decimal(0),
+                )
                 if components
                 else money(Decimal(line["tax"]) / rate)
             )
@@ -313,7 +318,9 @@ def update_base_pricing(order, snapshot, edited_lines):
         }
         base["shipping_coupon"] = {
             "sellers": shipping,
-            "total": str(sum((Decimal(value) for value in shipping.values()), Decimal(0))),
+            "total": str(
+                sum((Decimal(value) for value in shipping.values()), Decimal(0))
+            ),
         }
     snapshot["base_pricing"] = base
 
@@ -361,7 +368,9 @@ def price_lines(part, data, config, destination):
         )
         price = row.get("unit_price", default_price)
         if (
-            old and old.variant_id == variant.pk and price == old.unit_price
+            old
+            and old.variant_id == variant.pk
+            and price == old.unit_price
             and str(variant.pk) in base_lines
         ):
             base_unit_price = Decimal(base_lines[str(variant.pk)]["unit_price"])
@@ -515,7 +524,8 @@ def shipping_for_edit(part, lines, destination, data, config):
         )
     except NoShippingProviderAvailable as error:
         raise ValidationError(
-            "No shipping option matches the revised order/address. Configure delivery before saving."
+            "No shipping option matches the revised order/address. "
+            "Configure delivery before saving."
         ) from error
     if quote.currency.upper() != shipping_currency:
         raise ValidationError("The shipping quote currency does not match this order.")
@@ -587,7 +597,8 @@ def prepare_edit(actor, part_id, data):
                 )
             ):
                 raise ValidationError(
-                    "International items need customs information and package dimensions."
+                    "International items need customs information and package "
+                    "dimensions."
                 )
     shipping, quote = shipping_for_edit(part, lines, destination, data, config)
     old_lines = list(part.items.all())
@@ -669,7 +680,8 @@ def prepare_edit(actor, part_id, data):
             "manual_reference"
         ):
             raise ValidationError(
-                "Provide a completed cash/bank refund reference before reducing a paid cash order."
+                "Provide a completed cash/bank refund reference before "
+                "reducing a paid cash order."
             )
         row.status = "refunding"
         row.save(update_fields=("status", "updated_at"))
@@ -757,9 +769,14 @@ def apply_staff_edit(row, actor):
         change=row, method="cod", status="pending"
     ).exists()
     if proposed["settlement_required"] and (
-        not payment or (
+        not payment
+        or (
             settled_amount(payment) != Decimal(proposed["grand_total"])
-            and not (cod_due and settled_amount(payment) - row.refund_amount == Decimal(proposed["grand_total"]))
+            and not (
+                cod_due
+                and settled_amount(payment) - row.refund_amount
+                == Decimal(proposed["grand_total"])
+            )
         )
     ):
         raise ValidationError("The verified funds do not match the revised total.")

@@ -90,9 +90,7 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
             seller_orders = seller_orders.filter(created_at__date__lte=data["end"])
         kind = data["kind"]
         if kind in {"wallet", "wallet_bonus", "loyalty", "refunds"}:
-            rows = financial_report(
-                request.user, admin, kind, currency, data
-            )
+            rows = financial_report(request.user, admin, kind, currency, data)
         elif kind == "sales":
             rows = (
                 seller_orders.values("status")
@@ -189,13 +187,11 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
                 qs = qs.filter(occurred_at__date__gte=data["start"])
             if data.get("end"):
                 qs = qs.filter(occurred_at__date__lte=data["end"])
-            rows = (
-                qs.values("entry_type").annotate(
-                    gross=Sum("gross_amount"),
-                    tax=Sum("tax_amount"),
-                    commission=Sum("commission_amount"),
-                    net=Sum("net_amount"),
-                )
+            rows = qs.values("entry_type").annotate(
+                gross=Sum("gross_amount"),
+                tax=Sum("tax_amount"),
+                commission=Sum("commission_amount"),
+                net=Sum("net_amount"),
             )
         if not rows.ordered:
             rows = rows.order_by("entry_type")
@@ -203,13 +199,22 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
         page_size = min(data.get("page_size", 100), config.report_row_limit)
         count = rows.count()
         offset = (page - 1) * page_size
-        rows = list(rows[offset:offset + page_size])
+        rows = list(rows[offset : offset + page_size])
         if kind == "stock":
-            rows = [{"warehouse": item.warehouse.name, "product": item.variant.product.name,
-                     "sku": item.variant.sku, "on_hand": item.on_hand_quantity,
-                     "reserved": item.reserved_quantity, "available": item.available_quantity,
-                     "low_stock": item.is_low_stock} for item in rows]
+            rows = [
+                {
+                    "warehouse": item.warehouse.name,
+                    "product": item.variant.product.name,
+                    "sku": item.variant.sku,
+                    "on_hand": item.on_hand_quantity,
+                    "reserved": item.reserved_quantity,
+                    "available": item.available_quantity,
+                    "low_stock": item.is_low_stock,
+                }
+                for item in rows
+            ]
         has_next = offset + page_size < count
+
         def with_continuation(response):
             response["X-Report-Total-Rows"] = str(count)
             response["X-Report-Page"] = str(page)
@@ -219,12 +224,23 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
             if has_next:
                 params = request.query_params.copy()
                 params["page"], params["page_size"] = str(page + 1), str(page_size)
-                response["Link"] = '<' + request.build_absolute_uri(request.path + "?" + params.urlencode()) + '>; rel="next"'
+                response["Link"] = (
+                    "<"
+                    + request.build_absolute_uri(
+                        request.path + "?" + params.urlencode()
+                    )
+                    + '>; rel="next"'
+                )
             if data["output"] != "json":
-                response["Content-Disposition"] = f'attachment; filename="{kind}-report-page-{page}.{data["output"]}"'
+                response["Content-Disposition"] = (
+                    f'attachment; filename="{kind}-report-page-{page}.{data["output"]}"'
+                )
             return response
+
         if data["output"] in {"xlsx", "pdf"}:
-            return with_continuation(report_document(kind, currency, rows, data["output"]))
+            return with_continuation(
+                report_document(kind, currency, rows, data["output"])
+            )
         if data["output"] == "csv":
             response = HttpResponse(content_type="text/csv; charset=utf-8")
             response["Content-Disposition"] = (
@@ -238,10 +254,21 @@ class CommerceReportView(EnvelopeMixin, GenericAPIView):
                     [[safe_csv(value) for value in row.values()] for row in rows]
                 )
             return with_continuation(response)
-        return with_continuation(Response({"kind": kind, "currency": currency, "rows": rows,
-            "count": count, "page": page, "page_size": page_size, "has_next": has_next,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if page > 1 else None}))
+        return with_continuation(
+            Response(
+                {
+                    "kind": kind,
+                    "currency": currency,
+                    "rows": rows,
+                    "count": count,
+                    "page": page,
+                    "page_size": page_size,
+                    "has_next": has_next,
+                    "next_page": page + 1 if has_next else None,
+                    "previous_page": page - 1 if page > 1 else None,
+                }
+            )
+        )
 
 
 def report_dates(queryset, data, field):

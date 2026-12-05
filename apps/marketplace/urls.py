@@ -60,10 +60,13 @@ from .guest_checkout import GuestCheckoutView
 from .guest_digital import GuestDigitalView
 from .integrations import IntegrationStatusView, IntegrationView
 from .offers import PublicOffersView, SellerClearanceViewSet
+from .order_collections import ManualCollectionRefundView, OrderCollectionView
 from .order_reductions import AdminReductionViewSet, CustomerReductionViewSet
 from .order_revisions import OrderRevisionView
 from .paid_revisions import PaidRevisionAdminViewSet, PaidRevisionCustomerViewSet
 from .payment_fields import PayoutProfileViewSet
+from .pos_holds import PosHeldCartViewSet
+from .product_previews import ProductPreviewImageView, ProductPreviewsView
 from .push import PushConfigView, PushDeviceView
 from .reports import CommerceReportView
 from .seo import PageSEOAdminViewSet, PublicSEOView
@@ -84,13 +87,14 @@ from .staff_order_edits import (
     StaffOrderEditView,
 )
 from .tax_policies import NamedTaxViewSet, ProductTaxView
-from .order_collections import OrderCollectionView, ManualCollectionRefundView
-from .pos_holds import PosHeldCartViewSet
-from .product_previews import ProductPreviewsView, ProductPreviewImageView
 
 router = DefaultRouter()
-router.register("admin/marketplace/pos-holds", PosHeldCartViewSet, basename="admin-pos-holds")
-router.register("seller/marketplace/pos-holds", PosHeldCartViewSet, basename="seller-pos-holds")
+router.register(
+    "admin/marketplace/pos-holds", PosHeldCartViewSet, basename="admin-pos-holds"
+)
+router.register(
+    "seller/marketplace/pos-holds", PosHeldCartViewSet, basename="seller-pos-holds"
+)
 router.register(
     "seller/marketplace/order-edits", StaffChangeViewSet, basename="staff-order-edits"
 )
@@ -391,7 +395,10 @@ router.register("seller/marketplace/pos", api.PosViewSet, basename="seller-pos")
 
 urlpatterns = [
     path("admin/orders/edit-collection-refunds/", ManualCollectionRefundView.as_view()),
-    path("marketplace/order-reductions/<uuid:pk>/collection/", OrderCollectionView.as_view()),
+    path(
+        "marketplace/order-reductions/<uuid:pk>/collection/",
+        OrderCollectionView.as_view(),
+    ),
     path("delivery/profile/", OwnDeliveryProfileView.as_view()),
     path(
         "marketplace/guest/digital/<uuid:item_id>/request-code/",
@@ -534,8 +541,16 @@ urlpatterns = [
         name="google-callback",
     ),
     path("marketplace/choices/", api.ChoicesView.as_view(), name="marketplace-choices"),
-    path("marketplace/product-previews/", ProductPreviewsView.as_view(), name="product-previews"),
-    path("marketplace/product-previews/<uuid:product_id>/images/<uuid:image_id>/", ProductPreviewImageView.as_view(), name="product-preview-image"),
+    path(
+        "marketplace/product-previews/",
+        ProductPreviewsView.as_view(),
+        name="product-previews",
+    ),
+    path(
+        "marketplace/product-previews/<uuid:product_id>/images/<uuid:image_id>/",
+        ProductPreviewImageView.as_view(),
+        name="product-preview-image",
+    ),
     path(
         "admin/marketplace/business/",
         api.BusinessView.as_view(),

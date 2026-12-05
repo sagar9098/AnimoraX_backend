@@ -22,37 +22,117 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="MediaStorageAccount",
             fields=[
-                ("id", models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        primary_key=True,
+                        default=uuid.uuid4,
+                        editable=False,
+                        serialize=False,
+                    ),
+                ),
                 ("provider", models.CharField(max_length=20)),
                 ("location", models.CharField(max_length=64, unique=True)),
                 ("options", models.JSONField(default=dict)),
-                ("encrypted_credentials", models.BinaryField(default=bytes, editable=False)),
+                (
+                    "encrypted_credentials",
+                    models.BinaryField(default=bytes, editable=False),
+                ),
                 ("updated_at", models.DateTimeField(auto_now=True)),
             ],
         ),
         migrations.CreateModel(
             name="MediaStorageSettings",
             fields=[
-                ("id", models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False, serialize=False)),
-                ("default_backend", models.CharField(max_length=20, default="local", choices=[("local", "Local"), ("s3", "S3"), ("cloudinary", "Cloudinary"), ("custom_http", "Legacy HTTP gateway")])),
-                ("default_account", models.ForeignKey(to="common.mediastorageaccount", null=True, blank=True, on_delete=django.db.models.deletion.PROTECT)),
+                (
+                    "id",
+                    models.PositiveSmallIntegerField(
+                        primary_key=True, default=1, editable=False, serialize=False
+                    ),
+                ),
+                (
+                    "default_backend",
+                    models.CharField(
+                        max_length=20,
+                        default="local",
+                        choices=[
+                            ("local", "Local"),
+                            ("s3", "S3"),
+                            ("cloudinary", "Cloudinary"),
+                            ("custom_http", "Legacy HTTP gateway"),
+                        ],
+                    ),
+                ),
+                (
+                    "default_account",
+                    models.ForeignKey(
+                        to="common.mediastorageaccount",
+                        null=True,
+                        blank=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                    ),
+                ),
             ],
         ),
         migrations.CreateModel(
             name="MediaStorageTask",
             fields=[
-                ("id", models.BigAutoField(primary_key=True, auto_created=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        primary_key=True,
+                        auto_created=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("operation", models.CharField(max_length=12)),
                 ("payload", models.JSONField(default=dict)),
-                ("status", models.CharField(max_length=12, default="pending", db_index=True)),
+                (
+                    "status",
+                    models.CharField(max_length=12, default="pending", db_index=True),
+                ),
                 ("attempts", models.PositiveIntegerField(default=0)),
-                ("available_at", models.DateTimeField(default=django.utils.timezone.now)),
+                (
+                    "available_at",
+                    models.DateTimeField(default=django.utils.timezone.now),
+                ),
                 ("updated_at", models.DateTimeField(auto_now=True)),
             ],
         ),
-        migrations.AddField(model_name="mediaasset", name="storage_backend", field=models.CharField(max_length=20, default="local", choices=[("local", "Local"), ("s3", "S3"), ("cloudinary", "Cloudinary"), ("custom_http", "Legacy HTTP gateway")])),
-        migrations.AddField(model_name="mediaasset", name="storage_account", field=models.ForeignKey(to="common.mediastorageaccount", null=True, blank=True, on_delete=django.db.models.deletion.PROTECT)),
-        migrations.AddField(model_name="mediaasset", name="storage_metadata", field=models.JSONField(default=dict, blank=True)),
-        migrations.AddField(model_name="mediaasset", name="storage_revision", field=models.PositiveIntegerField(default=0)),
+        migrations.AddField(
+            model_name="mediaasset",
+            name="storage_backend",
+            field=models.CharField(
+                max_length=20,
+                default="local",
+                choices=[
+                    ("local", "Local"),
+                    ("s3", "S3"),
+                    ("cloudinary", "Cloudinary"),
+                    ("custom_http", "Legacy HTTP gateway"),
+                ],
+            ),
+        ),
+        migrations.AddField(
+            model_name="mediaasset",
+            name="storage_account",
+            field=models.ForeignKey(
+                to="common.mediastorageaccount",
+                null=True,
+                blank=True,
+                on_delete=django.db.models.deletion.PROTECT,
+            ),
+        ),
+        migrations.AddField(
+            model_name="mediaasset",
+            name="storage_metadata",
+            field=models.JSONField(default=dict, blank=True),
+        ),
+        migrations.AddField(
+            model_name="mediaasset",
+            name="storage_revision",
+            field=models.PositiveIntegerField(default=0),
+        ),
         migrations.RunPython(preserve_existing_storage, migrations.RunPython.noop),
     ]

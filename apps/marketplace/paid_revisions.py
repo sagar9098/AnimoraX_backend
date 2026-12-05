@@ -10,9 +10,9 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
-from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsCustomer
 from apps.common import api_serializers as serializers
+from apps.common.db_locks import row_lock_options
 from apps.orders.models import (
     Order,
     OrderItem,

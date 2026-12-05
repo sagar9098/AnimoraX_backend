@@ -19,14 +19,23 @@ from apps.orders.services.creation import create_order_from_quote
 from apps.payments.models import Payment, PaymentProvider
 from apps.storefront.currency import get_store_currency
 
-from .models import PosSale, PosHeldCart
+from .models import PosHeldCart, PosSale
 from .policies import require_feature
 
 
 @transaction.atomic
 def create_pos_sale(
-    *, operator, warehouse, items, cash_received, idempotency_key, customer=None,
-    payment_method="cash", payment_reference="", funds_received=False, held_cart=None
+    *,
+    operator,
+    warehouse,
+    items,
+    cash_received,
+    idempotency_key,
+    customer=None,
+    payment_method="cash",
+    payment_reference="",
+    funds_received=False,
+    held_cart=None,
 ):
     require_feature("pos_enabled")
     is_admin = operator.is_superuser or operator.groups.filter(name="admin").exists()
@@ -38,7 +47,10 @@ def create_pos_sale(
     if payment_method != "cash":
         require_feature("pos_non_cash_enabled")
         if not funds_received or len(payment_reference.strip()) < 3:
-            raise ValidationError("Confirm actual receipt of funds and provide the card/bank receipt reference.")
+            raise ValidationError(
+                "Confirm actual receipt of funds and provide the card/bank "
+                "receipt reference."
+            )
     hold = None
     if held_cart:
         require_feature("pos_holds_enabled")
@@ -47,15 +59,22 @@ def create_pos_sale(
             raise PermissionDenied("Resume your own held cart.")
         if hold.status == "discarded":
             raise ValidationError("This held cart was discarded.")
-        if hold.warehouse_id != warehouse.pk or hold.customer_id != getattr(customer, "pk", None):
-            raise ValidationError("Use the customer and warehouse from the resumed held cart.")
+        if hold.warehouse_id != warehouse.pk or hold.customer_id != getattr(
+            customer, "pk", None
+        ):
+            raise ValidationError(
+                "Use the customer and warehouse from the resumed held cart."
+            )
         idempotency_key = f"pos-held-{hold.pk}"
     if payment_method != "cash":
         cash_received = Decimal(0)
-        if Payment.objects.filter(
-            provider__code=f"internal-pos-{payment_method}",
-            provider_payment_id=payment_reference.strip(),
-        ).exists() and not PosSale.objects.filter(idempotency_key=idempotency_key).exists():
+        if (
+            Payment.objects.filter(
+                provider__code=f"internal-pos-{payment_method}",
+                provider_payment_id=payment_reference.strip(),
+            ).exists()
+            and not PosSale.objects.filter(idempotency_key=idempotency_key).exists()
+        ):
             raise ValidationError("This card/bank receipt has already been recorded.")
     fingerprint = hashlib.sha256(
         json.dumps(
@@ -63,7 +82,11 @@ def create_pos_sale(
                 "warehouse": str(warehouse.id),
                 "customer": str(customer.id) if customer else None,
                 "cash": str(cash_received.quantize(Decimal("0.01"))),
-                **({"method": payment_method, "reference": payment_reference.strip()} if payment_method != "cash" else {}),
+                **(
+                    {"method": payment_method, "reference": payment_reference.strip()}
+                    if payment_method != "cash"
+                    else {}
+                ),
                 "items": sorted(
                     (str(line["variant"].id), str(line["quantity"].normalize()))
                     for line in items
@@ -104,7 +127,9 @@ def create_pos_sale(
         variant = line["variant"]
         if variant.product.seller_id != warehouse.seller_id:
             raise ValidationError("All products must belong to the warehouse seller.")
-        add_cart_item(cart=cart, variant=variant, quantity=line["quantity"], for_pos=True)
+        add_cart_item(
+            cart=cart, variant=variant, quantity=line["quantity"], for_pos=True
+        )
     address, _ = Address.objects.get_or_create(
         user=customer,
         label=f"POS {warehouse.code}",
@@ -148,7 +173,9 @@ def create_pos_sale(
         amount=order.grand_total,
         currency=order.currency,
         provider_order_id=str(order.id),
-        provider_payment_id=payment_reference.strip() if payment_method != "cash" else str(order.id),
+        provider_payment_id=payment_reference.strip()
+        if payment_method != "cash"
+        else str(order.id),
         idempotency_key=f"pos-cash-{order.id}",
         paid_at=timezone.now(),
     )
@@ -174,7 +201,9 @@ def create_pos_sale(
         operator=operator,
         warehouse=warehouse,
         cash_received=cash_received,
-        change_due=cash_received - order.grand_total if payment_method == "cash" else Decimal(0),
+        change_due=cash_received - order.grand_total
+        if payment_method == "cash"
+        else Decimal(0),
         payment_method=payment_method,
         payment_reference=payment_reference.strip(),
         idempotency_key=idempotency_key,

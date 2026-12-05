@@ -150,7 +150,10 @@ class ShippingAccountViewSet(StoreShippingViewSet):
             if error.code == "health_probe_not_configured":
                 raise serializers.ValidationError(
                     {
-                        "shipping": "Connection not verified. Configure an authenticated health endpoint first."
+                        ("shipping"): (
+                            "Connection not verified. Configure an authenticated health"
+                            " endpoint first."
+                        )
                     }
                 ) from error
             raise serializers.ValidationError(

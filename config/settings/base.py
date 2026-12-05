@@ -28,8 +28,14 @@ DEBUG = env_bool("DJANGO_DEBUG", False)
 READ_ONLY_DEMO = env_bool("READ_ONLY_DEMO", env_bool("read_only_demo", False))
 API_TOKEN_BUCKET_ENABLED = env_bool("API_TOKEN_BUCKET_ENABLED", True)
 API_TOKEN_BUCKET_CAPACITY = int(env_value("API_TOKEN_BUCKET_CAPACITY", "60"))
-API_TOKEN_BUCKET_REFILL_PER_SECOND = float(env_value("API_TOKEN_BUCKET_REFILL_PER_SECOND", "1"))
-API_TRUSTED_PROXY_CIDRS = tuple(value.strip() for value in env_value("API_TRUSTED_PROXY_CIDRS").split(",") if value.strip())
+API_TOKEN_BUCKET_REFILL_PER_SECOND = float(
+    env_value("API_TOKEN_BUCKET_REFILL_PER_SECOND", "1")
+)
+API_TRUSTED_PROXY_CIDRS = tuple(
+    value.strip()
+    for value in env_value("API_TRUSTED_PROXY_CIDRS").split(",")
+    if value.strip()
+)
 ALLOWED_HOSTS = [
     host.strip()
     for host in env_value("DJANGO_ALLOWED_HOSTS", "").split(",")
@@ -40,22 +46,49 @@ ALLOWED_HOSTS = [
 _render_hostname = env_value("RENDER_EXTERNAL_HOSTNAME").strip().lower()
 if (
     env_bool("RENDER", False)
-    and re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.onrender\.com", _render_hostname)
+    and re.fullmatch(
+        r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.onrender\.com", _render_hostname
+    )
     and _render_hostname not in ALLOWED_HOSTS
 ):
     ALLOWED_HOSTS.append(_render_hostname)
-CORS_ALLOWED_ORIGINS = tuple(value.strip().rstrip("/") for value in env_value("CORS_ALLOWED_ORIGINS").split(",") if value.strip())
+CORS_ALLOWED_ORIGINS = tuple(
+    value.strip().rstrip("/")
+    for value in env_value("CORS_ALLOWED_ORIGINS").split(",")
+    if value.strip()
+)
 CORS_ALLOW_CREDENTIALS = env_bool("CORS_ALLOW_CREDENTIALS", False)
-CORS_ALLOW_METHODS = tuple(value.strip().upper() for value in env_value("CORS_ALLOW_METHODS", "GET,POST,PUT,PATCH,DELETE,OPTIONS").split(",") if value.strip())
-CORS_ALLOW_HEADERS = tuple(value.strip().lower() for value in env_value("CORS_ALLOW_HEADERS", "authorization,content-type,x-cart-token,x-request-id,x-csrftoken").split(",") if value.strip())
-CSRF_TRUSTED_ORIGINS = [value.strip().rstrip("/") for value in env_value("DJANGO_CSRF_TRUSTED_ORIGINS").split(",") if value.strip()]
+CORS_ALLOW_METHODS = tuple(
+    value.strip().upper()
+    for value in env_value(
+        "CORS_ALLOW_METHODS", "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+    ).split(",")
+    if value.strip()
+)
+CORS_ALLOW_HEADERS = tuple(
+    value.strip().lower()
+    for value in env_value(
+        "CORS_ALLOW_HEADERS",
+        "authorization,content-type,x-cart-token,x-request-id,x-csrftoken",
+    ).split(",")
+    if value.strip()
+)
+CSRF_TRUSTED_ORIGINS = [
+    value.strip().rstrip("/")
+    for value in env_value("DJANGO_CSRF_TRUSTED_ORIGINS").split(",")
+    if value.strip()
+]
 SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE", False)
 CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_COOKIE_SECURE", False)
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = env_value("DJANGO_SESSION_COOKIE_SAMESITE", "Lax")
 CSRF_COOKIE_SAMESITE = env_value("DJANGO_CSRF_COOKIE_SAMESITE", "Lax")
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", False)
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if env_bool("DJANGO_TRUST_PROXY_SSL_HEADER", False) else None
+SECURE_PROXY_SSL_HEADER = (
+    ("HTTP_X_FORWARDED_PROTO", "https")
+    if env_bool("DJANGO_TRUST_PROXY_SSL_HEADER", False)
+    else None
+)
 
 DJANGO_APPS = [
     "django.contrib.admin",
@@ -209,6 +242,7 @@ def database_config():
             options["sslmode"] = sslmode
     return configuration
 
+
 DATABASES = {"default": database_config()}
 
 REDIS_URL = env_value("REDIS_URL", "")
@@ -272,7 +306,9 @@ MEDIA_ROOT = BASE_DIR / "media"
 PRIVATE_MEDIA_ROOT = Path(
     env_value("PRIVATE_MEDIA_ROOT") or str(BASE_DIR / "private_media")
 )
-INSTALLATION_STATE_DIR = Path(env_value("INSTALLATION_STATE_DIR") or str(BASE_DIR / ".installation"))
+INSTALLATION_STATE_DIR = Path(
+    env_value("INSTALLATION_STATE_DIR") or str(BASE_DIR / ".installation")
+)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "accounts.User"
@@ -420,10 +456,16 @@ DEFAULT_FROM_EMAIL = env_value("DEFAULT_FROM_EMAIL", "no-reply@animorax.local")
 DELIVERY_VERIFICATION_REQUIRED = env_bool("DELIVERY_VERIFICATION_REQUIRED", True)
 MEDIA_STORAGE_BACKEND = env_value("MEDIA_STORAGE_BACKEND", "local")
 MEDIA_STORAGE_ENCRYPTION_KEY = env_value("MEDIA_STORAGE_ENCRYPTION_KEY", "")
-DATABASE_BACKUP_ROOT = Path(env_value("DATABASE_BACKUP_ROOT", str(BASE_DIR / "private_backups")))
+DATABASE_BACKUP_ROOT = Path(
+    env_value("DATABASE_BACKUP_ROOT", str(BASE_DIR / "private_backups"))
+)
 DATABASE_BACKUP_SIGNING_KEY = env_value("DATABASE_BACKUP_SIGNING_KEY", "")
-DATABASE_BACKUP_MAX_BYTES = int(env_value("DATABASE_BACKUP_MAX_BYTES", str(128 * 1024 * 1024)))
-DATABASE_BACKUP_TIMEOUT_SECONDS = int(env_value("DATABASE_BACKUP_TIMEOUT_SECONDS", "300"))
+DATABASE_BACKUP_MAX_BYTES = int(
+    env_value("DATABASE_BACKUP_MAX_BYTES", str(128 * 1024 * 1024))
+)
+DATABASE_BACKUP_TIMEOUT_SECONDS = int(
+    env_value("DATABASE_BACKUP_TIMEOUT_SECONDS", "300")
+)
 MEDIA_STORAGE_SIGN_ENDPOINT = env_value("MEDIA_STORAGE_SIGN_ENDPOINT", "")
 MEDIA_STORAGE_DOWNLOAD_ENDPOINT = env_value("MEDIA_STORAGE_DOWNLOAD_ENDPOINT", "")
 MEDIA_STORAGE_DELETE_ENDPOINT = env_value("MEDIA_STORAGE_DELETE_ENDPOINT", "")
@@ -484,7 +526,9 @@ LOGGING = {
     },
 }
 
-LOG_FILE = Path(env_value("LOG_FILE", str(BASE_DIR / "logs" / "animorax.log"))).expanduser()
+LOG_FILE = Path(
+    env_value("LOG_FILE", str(BASE_DIR / "logs" / "animorax.log"))
+).expanduser()
 LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
 LOGGING["handlers"]["file"] = {
     "class": "logging.handlers.RotatingFileHandler",
@@ -507,7 +551,9 @@ SENTRY_RELEASE = env_value("SENTRY_RELEASE")
 SENTRY_TRACES_SAMPLE_RATE = float(env_value("SENTRY_TRACES_SAMPLE_RATE", "0"))
 from apps.common.observability import configure_sentry  # noqa: E402
 
-configure_sentry(SENTRY_DSN, SENTRY_ENVIRONMENT, SENTRY_RELEASE, SENTRY_TRACES_SAMPLE_RATE)
+configure_sentry(
+    SENTRY_DSN, SENTRY_ENVIRONMENT, SENTRY_RELEASE, SENTRY_TRACES_SAMPLE_RATE
+)
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "AnimoraX API",

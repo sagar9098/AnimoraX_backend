@@ -82,7 +82,9 @@ def checkout_url(provider, payment, name="return_url"):
         raise PaymentProviderError("checkout_url_invalid") from error
     parsed = urlparse(value)
     if getattr(payment.order, "guest_email", ""):
-        parsed = parsed._replace(path=f"/guest/orders/{payment.order_id}", query="", fragment="")
+        parsed = parsed._replace(
+            path=f"/guest/orders/{payment.order_id}", query="", fragment=""
+        )
         value = parsed.geturl()
     if not (
         parsed.scheme == "https"

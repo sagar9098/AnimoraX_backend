@@ -5,8 +5,8 @@ from django.db import IntegrityError, transaction
 from django.template import Context, Template
 from django.utils import timezone
 
-from apps.common.db_locks import row_lock_options
 from apps.accounts.models import User
+from apps.common.db_locks import row_lock_options
 from apps.common.media import claim_media_assets
 from apps.common.models import MediaAsset
 from apps.orders.models import Order, OrderItem, OrderStatus, SellerOrder
@@ -146,7 +146,10 @@ def dispatch_template(*, user, template_code, context):
                 user=user,
                 template=template,
                 channel=template.channel,
-                context={**context, "email_presentation": template_presentation(template)},
+                context={
+                    **context,
+                    "email_presentation": template_presentation(template),
+                },
                 subject=_render(template.subject_template, context),
                 body=_render(template.body_template, context),
             )

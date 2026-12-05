@@ -9,13 +9,13 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsAdmin
 from apps.carts.models import Cart
 from apps.carts.services.cart import CartError, add_cart_item
 from apps.checkout.models import Address
 from apps.checkout.services.quote import CheckoutError, create_checkout_quote
 from apps.common import api_serializers as serializers
+from apps.common.db_locks import row_lock_options
 from apps.orders.models import Order, OrderItem
 from apps.orders.services.cancellation import (
     OrderCancellationError,
@@ -61,7 +61,8 @@ def revise_order(
     from apps.accounts.models import User
 
     order = get_object_or_404(
-        Order.objects.select_for_update(**row_lock_options()).select_related("user"), pk=order_id
+        Order.objects.select_for_update(**row_lock_options()).select_related("user"),
+        pk=order_id,
     )
     User.objects.select_for_update().get(pk=order.user_id)
     existing = OrderRevision.objects.filter(idempotency_key=idempotency_key).first()

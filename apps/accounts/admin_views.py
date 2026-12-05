@@ -48,16 +48,40 @@ class AdminUserViewSet(ReadOnlyModelViewSet):
         user = User.objects.select_for_update().get(pk=self.get_object().pk)
         if user.deleted_at:
             raise ValidationError("A deleted account cannot be reactivated.")
-        if user.pk == request.user.pk or user.is_superuser or user.is_staff or user.groups.filter(name="admin").exists():
-            raise ValidationError("Use the staff-access workflow for privileged accounts; you cannot block yourself.")
+        if (
+            user.pk == request.user.pk
+            or user.is_superuser
+            or user.is_staff
+            or user.groups.filter(name="admin").exists()
+        ):
+            raise ValidationError(
+                "Use the staff-access workflow for privileged accounts; you"
+                " cannot block yourself."
+            )
         user.is_active = form.validated_data["is_active"]
         user.save(update_fields=("is_active",))
         if not user.is_active:
-            from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-            tokens = OutstandingToken.objects.filter(user=user, expires_at__gt=timezone.now())
-            BlacklistedToken.objects.bulk_create([BlacklistedToken(token=token) for token in tokens], ignore_conflicts=True, batch_size=500)
+            from rest_framework_simplejwt.token_blacklist.models import (
+                BlacklistedToken,
+                OutstandingToken,
+            )
+
+            tokens = OutstandingToken.objects.filter(
+                user=user, expires_at__gt=timezone.now()
+            )
+            BlacklistedToken.objects.bulk_create(
+                [BlacklistedToken(token=token) for token in tokens],
+                ignore_conflicts=True,
+                batch_size=500,
+            )
         import logging
-        logging.getLogger("security.accounts").info("Account access changed actor=%s user=%s active=%s", request.user.pk, user.pk, user.is_active)
+
+        logging.getLogger("security.accounts").info(
+            "Account access changed actor=%s user=%s active=%s",
+            request.user.pk,
+            user.pk,
+            user.is_active,
+        )
         return Response({"status": "success", "data": self.get_serializer(user).data})
 
     def list(self, request, *args, **kwargs):

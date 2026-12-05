@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('storefront', '0007_homepage_new_arrivals_destination'),
+        ("storefront", "0007_homepage_new_arrivals_destination"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='recentlyviewed',
-            name='view_count',
+            model_name="recentlyviewed",
+            name="view_count",
             field=models.PositiveIntegerField(default=1),
         ),
     ]

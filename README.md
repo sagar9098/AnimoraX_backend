@@ -366,6 +366,11 @@ python manage.py makemigrations --check --dry-run
 python -m pytest -q
 ~~~
 
+Run business tests with `LICENSE_SERVER_ROLE=author` in the test process (for
+PowerShell, use `$env:LICENSE_SERVER_ROLE='author'` before pytest). Customer
+licensing tests explicitly select customer mode and verify signed-token
+enforcement. Keep deployed buyer installations in customer mode.
+
 Use ops/predeploy.ps1 for the stricter gate. Tests need a MySQL test database
 and suitable test-only privileges. These commands are documentation, not a new
 test result. Historical test counts are omitted.

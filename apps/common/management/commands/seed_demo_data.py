@@ -1018,6 +1018,7 @@ class Command(BaseCommand):
             self.sellers = self.seed_sellers()
             self.seed_catalogue()
             from apps.common.demo_artwork import refresh_demo_artwork
+
             refresh_demo_artwork()
             self.seed_shipping_and_coupons()
             self.seed_homepage()

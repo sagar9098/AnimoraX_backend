@@ -7,9 +7,9 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsAdmin, IsSellerOrAdmin
 from apps.common import api_serializers as serializers
+from apps.common.db_locks import row_lock_options
 from apps.shipping.models import Shipment
 
 from .api import AdminResource, EnvelopeMixin
@@ -87,7 +87,9 @@ class DeliveryEstimateView(EnvelopeMixin, APIView):
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         shipment = get_object_or_404(
-            Shipment.objects.select_for_update(**row_lock_options()).select_related("seller_order"),
+            Shipment.objects.select_for_update(**row_lock_options()).select_related(
+                "seller_order"
+            ),
             pk=shipment_id,
         )
         if (

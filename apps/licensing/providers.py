@@ -4,11 +4,12 @@ from datetime import datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request
-from apps.common.outbound import urlopen
 
 from django.conf import settings
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+
+from apps.common.outbound import urlopen
 
 from .exceptions import LicenseConfigurationError, LicenseVerificationError
 

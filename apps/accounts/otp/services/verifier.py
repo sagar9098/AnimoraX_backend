@@ -3,11 +3,12 @@ from django.contrib.auth.hashers import check_password
 from django.db import transaction
 from django.utils import timezone
 
+from apps.common.db_locks import row_lock_options
+
 from ..models import OTPRequest
 from ..providers.registry import get_adapter
 
 
-from apps.common.db_locks import row_lock_options
 class OTPVerificationFailed(Exception):
     pass
 

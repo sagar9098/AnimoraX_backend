@@ -388,14 +388,35 @@ class OrderExtraCharge(Record):
 
 
 class OrderEditCollection(Record):
-    change = models.OneToOneField(OrderReduction, on_delete=models.PROTECT, related_name="collection")
-    method = models.CharField(max_length=12, choices=(("cod", "Cash on delivery"), ("offline", "Offline payment")))
-    status = models.CharField(max_length=16, default="pending", choices=(("pending", "Pending"), ("collected", "Collected"), ("refund_pending", "Refund reconciliation"), ("refunded", "Refunded")))
-    offline_method = models.ForeignKey("marketplace.OfflinePaymentMethod", null=True, blank=True, on_delete=models.PROTECT)
+    change = models.OneToOneField(
+        OrderReduction, on_delete=models.PROTECT, related_name="collection"
+    )
+    method = models.CharField(
+        max_length=12,
+        choices=(("cod", "Cash on delivery"), ("offline", "Offline payment")),
+    )
+    status = models.CharField(
+        max_length=16,
+        default="pending",
+        choices=(
+            ("pending", "Pending"),
+            ("collected", "Collected"),
+            ("refund_pending", "Refund reconciliation"),
+            ("refunded", "Refunded"),
+        ),
+    )
+    offline_method = models.ForeignKey(
+        "marketplace.OfflinePaymentMethod",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+    )
     payment_details = models.JSONField(default=dict, blank=True)
     method_snapshot = models.JSONField(default=dict, blank=True)
     reference = models.CharField(max_length=128, blank=True)
-    collected_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    collected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT
+    )
     collected_at = models.DateTimeField(null=True, blank=True)
 
 

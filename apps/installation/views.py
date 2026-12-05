@@ -10,8 +10,7 @@ from apps.common import api_serializers as serializers
 from . import services
 from .client import LicenceServerError, LicenceServerUnavailable
 from .enforcement import enforcement_enabled, is_licensed
-from .models import InstallationLicence
-from .models import InitialSetup
+from .models import InitialSetup, InstallationLicence
 
 
 class ActivateSerializer(serializers.Serializer):
@@ -83,7 +82,12 @@ class SetupSummaryView(APIView):
     @extend_schema(responses=dict)
     def get(self, request):
         receipt = InitialSetup.objects.filter(pk=1).first()
-        return _ok({"completed": bool(receipt), "configuration": receipt.configuration if receipt else {}})
+        return _ok(
+            {
+                "completed": bool(receipt),
+                "configuration": receipt.configuration if receipt else {},
+            }
+        )
 
 
 class LicenceActivateView(APIView):

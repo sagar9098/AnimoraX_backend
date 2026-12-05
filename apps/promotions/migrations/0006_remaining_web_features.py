@@ -4,15 +4,18 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('promotions', '0005_offer_placement_daily_windows'),
+        ("promotions", "0005_offer_placement_daily_windows"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='coupon',
-            name='applies_to',
-            field=models.CharField(choices=[('merchandise', 'Merchandise'), ('shipping', 'Shipping')], default='merchandise', max_length=16),
+            model_name="coupon",
+            name="applies_to",
+            field=models.CharField(
+                choices=[("merchandise", "Merchandise"), ("shipping", "Shipping")],
+                default="merchandise",
+                max_length=16,
+            ),
         ),
     ]

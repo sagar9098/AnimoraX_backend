@@ -117,22 +117,22 @@ class SellerOrderViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
                 self.request.query_params["open_only"]
             )
             if open_only:
-                orders = orders.exclude(status__in=(
-                    OrderStatus.DELIVERED, OrderStatus.CANCELLED, OrderStatus.REFUNDED,
-                ))
-        return (
-            orders
-            .select_related(
-                "order",
-                "warehouse",
-                "shipping_quote",
-            )
-            .prefetch_related(
-                "items",
-                "status_history",
-                "shipments__provider",
-                "shipments__tracking_events",
-            )
+                orders = orders.exclude(
+                    status__in=(
+                        OrderStatus.DELIVERED,
+                        OrderStatus.CANCELLED,
+                        OrderStatus.REFUNDED,
+                    )
+                )
+        return orders.select_related(
+            "order",
+            "warehouse",
+            "shipping_quote",
+        ).prefetch_related(
+            "items",
+            "status_history",
+            "shipments__provider",
+            "shipments__tracking_events",
         )
 
     @action(detail=True, methods=("post",))

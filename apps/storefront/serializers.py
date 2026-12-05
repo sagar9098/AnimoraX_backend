@@ -80,10 +80,14 @@ class ProductCardSerializer(serializers.ModelSerializer):
         ]
         return min(prices) if prices else None
 
-    @extend_schema_field(serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True))
+    @extend_schema_field(
+        serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
+    )
     def get_minimum_mrp(self, product):
         variants = [variant for variant in product.variants.all() if variant.is_active]
-        cheapest = min(variants, key=lambda variant: variant.selling_price, default=None)
+        cheapest = min(
+            variants, key=lambda variant: variant.selling_price, default=None
+        )
         return cheapest.mrp if cheapest else None
 
     @extend_schema_field(serializers.DecimalField(max_digits=15, decimal_places=3))
@@ -140,7 +144,7 @@ class HomepageSectionSerializer(serializers.ModelSerializer):
         source = section.content_source or {}
         if section.section_type == HomepageSection.Type.CATEGORY_GRID:
             if section.configuration.get("items"):
-                return section.configuration["items"][:section.item_limit]
+                return section.configuration["items"][: section.item_limit]
             categories = Category.objects.filter(is_active=True)
             slugs = source.get("slugs")
             if isinstance(slugs, list) and slugs:
@@ -152,7 +156,7 @@ class HomepageSectionSerializer(serializers.ModelSerializer):
             )
         if section.section_type == HomepageSection.Type.TOP_BRANDS:
             if section.configuration.get("items"):
-                return section.configuration["items"][:section.item_limit]
+                return section.configuration["items"][: section.item_limit]
             brands = Brand.objects.filter(is_active=True)
             slugs = source.get("slugs")
             if isinstance(slugs, list) and slugs:
@@ -200,22 +204,34 @@ class HomepageSectionSerializer(serializers.ModelSerializer):
 class AdminHomepageSectionSerializer(serializers.ModelSerializer):
     def validate_configuration(self, value):
         from .composition import validate_composition
+
         return validate_composition(value)
 
     def validate_content_source(self, value):
         from uuid import UUID
+
         if not isinstance(value, dict):
             raise serializers.ValidationError("Enter a content source object.")
         for key in ("slugs", "product_ids"):
-            if key in value and (not isinstance(value[key], list) or len(value[key]) > 100 or any(not isinstance(item, str) for item in value[key])):
-                raise serializers.ValidationError(f"{key} must contain at most 100 text values.")
+            if key in value and (
+                not isinstance(value[key], list)
+                or len(value[key]) > 100
+                or any(not isinstance(item, str) for item in value[key])
+            ):
+                raise serializers.ValidationError(
+                    f"{key} must contain at most 100 text values."
+                )
         try:
             for product_id in value.get("product_ids", []):
                 UUID(product_id)
         except (ValueError, TypeError, AttributeError):
-            raise serializers.ValidationError("Selected products must have valid UUIDs.")
+            raise serializers.ValidationError(
+                "Selected products must have valid UUIDs."
+            ) from None
         for key in ("category_slug", "brand_slug", "ordering"):
-            if key in value and (not isinstance(value[key], str) or len(value[key]) > 180):
+            if key in value and (
+                not isinstance(value[key], str) or len(value[key]) > 180
+            ):
                 raise serializers.ValidationError(f"Invalid {key}.")
         return value
 

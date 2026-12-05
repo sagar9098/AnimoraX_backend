@@ -7,52 +7,108 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('inventory', '0001_initial'),
-        ('marketplace', '0038_order_edit_collections'),
+        ("inventory", "0001_initial"),
+        ("marketplace", "0038_order_edit_collections"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='businesssettings',
-            name='pos_holds_enabled',
+            model_name="businesssettings",
+            name="pos_holds_enabled",
             field=models.BooleanField(default=True),
         ),
         migrations.AddField(
-            model_name='businesssettings',
-            name='pos_non_cash_enabled',
+            model_name="businesssettings",
+            name="pos_non_cash_enabled",
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
-            model_name='possale',
-            name='payment_method',
-            field=models.CharField(choices=[('cash', 'Cash'), ('card', 'Card receipt'), ('bank', 'Bank receipt')], default='cash', max_length=12),
+            model_name="possale",
+            name="payment_method",
+            field=models.CharField(
+                choices=[
+                    ("cash", "Cash"),
+                    ("card", "Card receipt"),
+                    ("bank", "Bank receipt"),
+                ],
+                default="cash",
+                max_length=12,
+            ),
         ),
         migrations.AddField(
-            model_name='possale',
-            name='payment_reference',
+            model_name="possale",
+            name="payment_reference",
             field=models.CharField(blank=True, max_length=128),
         ),
         migrations.CreateModel(
-            name='PosHeldCart',
+            name="PosHeldCart",
             fields=[
-                ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('label', models.CharField(blank=True, max_length=100)),
-                ('items', models.JSONField()),
-                ('status', models.CharField(choices=[('held', 'Held'), ('completed', 'Completed'), ('discarded', 'Discarded')], default='held', max_length=12)),
-                ('idempotency_key', models.CharField(max_length=80, unique=True)),
-                ('customer', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='pos_held_purchases', to=settings.AUTH_USER_MODEL)),
-                ('operator', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='held_pos_carts', to=settings.AUTH_USER_MODEL)),
-                ('sale', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, to='marketplace.possale')),
-                ('warehouse', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='inventory.warehouse')),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                ("label", models.CharField(blank=True, max_length=100)),
+                ("items", models.JSONField()),
+                (
+                    "status",
+                    models.CharField(
+                        choices=[
+                            ("held", "Held"),
+                            ("completed", "Completed"),
+                            ("discarded", "Discarded"),
+                        ],
+                        default="held",
+                        max_length=12,
+                    ),
+                ),
+                ("idempotency_key", models.CharField(max_length=80, unique=True)),
+                (
+                    "customer",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="pos_held_purchases",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "operator",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="held_pos_carts",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "sale",
+                    models.OneToOneField(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        to="marketplace.possale",
+                    ),
+                ),
+                (
+                    "warehouse",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        to="inventory.warehouse",
+                    ),
+                ),
             ],
             options={
-                'ordering': ('-created_at',),
-                'abstract': False,
+                "ordering": ("-created_at",),
+                "abstract": False,
             },
         ),
     ]

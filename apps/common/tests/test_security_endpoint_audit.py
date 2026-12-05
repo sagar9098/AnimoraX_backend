@@ -47,7 +47,7 @@ def concrete(pattern):
     while "(?P<" in text:
         start = text.index("(?P<")
         name_end = text.index(">", start)
-        name = text[start + 4:name_end]
+        name = text[start + 4 : name_end]
         end, depth, in_class, escaped = name_end + 1, 1, False, False
         while end < len(text) and depth:
             char = text[end]
@@ -210,10 +210,13 @@ def test_all_registered_api_routes_safely():
                         for value in row["methods"]
                         if value not in {"GET", "HEAD", "OPTIONS"}
                     ):
-                        from apps.common.request_policy import demo_session_request
                         from django.test import RequestFactory
 
-                        if demo_session_request(RequestFactory().generic(method, row["path"])):
+                        from apps.common.request_policy import demo_session_request
+
+                        if demo_session_request(
+                            RequestFactory().generic(method, row["path"])
+                        ):
                             continue
                         response = client.generic(
                             method,
@@ -230,7 +233,13 @@ def test_all_registered_api_routes_safely():
                                 "scope": "Demo guard; business handler not executed",
                             }
                         )
-                        assert response.status_code == 403
+                        if row["path"].rstrip("/") == "/api/v1/install/complete":
+                            # Existing fixture users permanently close setup.
+                            # The installer has its own ownership guard and is
+                            # intentionally exempt from the demo write guard.
+                            assert response.status_code == 404
+                        else:
+                            assert response.status_code == 403
             (OUTPUT / "endpoint-results.json").write_text(
                 json.dumps(results, indent=2), encoding="utf8"
             )

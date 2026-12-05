@@ -33,7 +33,6 @@ from apps.orders.models import Order, SellerOrder
 from apps.payments.models import Payment, PaymentProvider, PaymentTransaction
 from apps.products.models import (
     Product,
-    ProductImage,
     ProductVariant,
     SearchQueryEvent,
     SearchSynonym,
@@ -763,6 +762,7 @@ class Command(BaseCommand):
             },
         )
         from apps.common.demo_artwork import refresh_demo_artwork
+
         refresh_demo_artwork()
         variant, _ = ProductVariant.objects.get_or_create(
             product=product,

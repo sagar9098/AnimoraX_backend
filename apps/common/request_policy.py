@@ -279,7 +279,11 @@ class TokenBucketMiddleware:
                 if settings.READ_ONLY_DEMO:
                     raise ConnectionError("Demo mode forbids fallback database writes")
                 allowed, remaining, retry = consume_database(key, capacity, refill)
-                mode = "postgresql-fallback" if connection.vendor == "postgresql" else "mysql-fallback"
+                mode = (
+                    "postgresql-fallback"
+                    if connection.vendor == "postgresql"
+                    else "mysql-fallback"
+                )
             except Exception as fallback_error:
                 if settings.DEBUG and not settings.READ_ONLY_DEMO:
                     mode = "local-development"

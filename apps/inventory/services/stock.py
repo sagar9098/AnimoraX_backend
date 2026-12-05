@@ -4,13 +4,14 @@ from decimal import Decimal, InvalidOperation
 from django.db import IntegrityError, OperationalError, transaction
 from django.utils import timezone
 
+from apps.common.db_locks import row_lock_options
+
 from ..models import (
     Inventory,
     InventoryReservation,
     InventoryTransaction,
 )
 
-from apps.common.db_locks import row_lock_options
 QUANTITY_STEP = Decimal("0.001")
 BALANCE_FIELDS = (
     "on_hand_quantity",
@@ -53,14 +54,13 @@ def _assert_ownership(*, warehouse, variant, actor, allow_admin=False):
         raise InventoryOwnershipError(
             "The warehouse and product variant must belong to the same seller."
         )
-    if allow_admin and actor.is_active and (
-        actor.is_superuser or actor.groups.filter(name="admin").exists()
+    if (
+        allow_admin
+        and actor.is_active
+        and (actor.is_superuser or actor.groups.filter(name="admin").exists())
     ):
         return
-    if (
-        warehouse.seller_id != actor.id
-        or variant.product.seller_id != actor.id
-    ):
+    if warehouse.seller_id != actor.id or variant.product.seller_id != actor.id:
         raise InventoryOwnershipError(
             "The warehouse and product variant must belong to the acting seller."
         )

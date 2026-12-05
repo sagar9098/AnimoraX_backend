@@ -41,7 +41,8 @@ def test_apple_validates_server_token_signature_and_nonce(monkeypatch):
     monkeypatch.setenv("APPLE_TEAM_ID", "TEAMID")
     monkeypatch.setenv("APPLE_KEY_ID", "KEYID")
     monkeypatch.setenv("APPLE_PRIVATE_KEY", pem)
-    IntegrationSettings.objects.create(pk=1,
+    IntegrationSettings.objects.create(
+        pk=1,
         apple_login_enabled=True,
         apple_redirect_uri="https://shop.example/api/auth/apple/callback",
     )
@@ -101,7 +102,8 @@ def as_user(user):
 
 
 def test_facebook_state_is_one_use_and_cross_provider_state_is_rejected(monkeypatch):
-    IntegrationSettings.objects.create(pk=1,
+    IntegrationSettings.objects.create(
+        pk=1,
         facebook_login_enabled=True,
         facebook_redirect_uri="https://shop.example/api/auth/facebook/callback",
     )
@@ -150,7 +152,8 @@ def test_facebook_state_is_one_use_and_cross_provider_state_is_rejected(monkeypa
 
 
 def test_bot_check_is_enforced_on_backend_and_checks_score_hostname_action(monkeypatch):
-    IntegrationSettings.objects.create(pk=1,
+    IntegrationSettings.objects.create(
+        pk=1,
         recaptcha_enabled=True,
         recaptcha_site_key="public",
         recaptcha_hostname="shop.example",

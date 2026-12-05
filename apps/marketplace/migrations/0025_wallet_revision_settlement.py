@@ -4,15 +4,21 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('marketplace', '0024_ai_message_sequence'),
+        ("marketplace", "0024_ai_message_sequence"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='paidorderrevision',
-            name='settlement_mode',
-            field=models.CharField(choices=[('original_refund', 'Original-method refund and repurchase'), ('wallet_difference', 'Difference via customer wallet')], default='original_refund', max_length=24),
+            model_name="paidorderrevision",
+            name="settlement_mode",
+            field=models.CharField(
+                choices=[
+                    ("original_refund", "Original-method refund and repurchase"),
+                    ("wallet_difference", "Difference via customer wallet"),
+                ],
+                default="original_refund",
+                max_length=24,
+            ),
         ),
     ]

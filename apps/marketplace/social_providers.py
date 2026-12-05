@@ -8,7 +8,6 @@ from datetime import timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request
-from apps.common.outbound import urlopen
 
 import jwt
 from django.contrib.auth.models import Group
@@ -22,6 +21,7 @@ from rest_framework.response import Response
 from apps.accounts.models import User
 from apps.accounts.services.registration import create_token_pair
 from apps.common import api_serializers as serializers
+from apps.common.outbound import urlopen
 
 from .ai import integration_settings
 from .api import EnvelopeMixin

@@ -1,9 +1,11 @@
 """Redis outage circuit; local coordination keeps MySQL reads available."""
+
 import hashlib
 import logging
 import secrets
 import threading
 import time
+
 from django.conf import settings
 from django.core.cache.backends.base import DEFAULT_TIMEOUT
 from django.core.cache.backends.locmem import LocMemCache
@@ -22,7 +24,10 @@ class ResilientRedisCache(RedisCache):
         identity = hashlib.sha256((str(server) + self.key_prefix).encode()).hexdigest()
         self._fallback = LocMemCache("redis-fallback-" + identity, params)
         with _guard:
-            self._state = _states.setdefault(identity, {"unavailable": False, "retry_at": 0, "probing": False, "dirty": set()})
+            self._state = _states.setdefault(
+                identity,
+                {"unavailable": False, "retry_at": 0, "probing": False, "dirty": set()},
+            )
 
     @property
     def using_fallback(self):
@@ -31,10 +36,15 @@ class ResilientRedisCache(RedisCache):
     def mark_unavailable(self):
         with _guard:
             first = not self._state["unavailable"]
-            self._state.update(unavailable=True, probing=False,
-                retry_at=time.monotonic() + settings.REDIS_RETRY_SECONDS)
+            self._state.update(
+                unavailable=True,
+                probing=False,
+                retry_at=time.monotonic() + settings.REDIS_RETRY_SECONDS,
+            )
         if first:
-            logging.getLogger("cache.redis").warning("Redis unavailable; local coordination and database reads enabled.")
+            logging.getLogger("cache.redis").warning(
+                "Redis unavailable; local coordination and database reads enabled."
+            )
 
     def _local(self, method, *args, **kwargs):
         with _guard:
@@ -49,7 +59,9 @@ class ResilientRedisCache(RedisCache):
     def _dispatch(self, method, *args, **kwargs):
         with _guard:
             recovering = self._state["unavailable"]
-            local = recovering and (time.monotonic() < self._state["retry_at"] or self._state["probing"])
+            local = recovering and (
+                time.monotonic() < self._state["retry_at"] or self._state["probing"]
+            )
             if recovering and not local:
                 self._state["probing"] = True
         if local:
@@ -58,18 +70,28 @@ class ResilientRedisCache(RedisCache):
             operation = getattr(super(), method)
             result = operation(*args, **kwargs)
             if recovering:
-                # Serialize the handoff with local invalidations; never flush unrelated data.
+                # Serialize with local invalidations; preserve unrelated data.
                 with _guard:
-                    super().set("api-generation:public", secrets.token_hex(16), timeout=None)
-                    super().set("api-generation:reports", secrets.token_hex(16), timeout=None)
-                    super().set("storefront:homepage:version", secrets.token_hex(16), timeout=None)
+                    super().set(
+                        "api-generation:public", secrets.token_hex(16), timeout=None
+                    )
+                    super().set(
+                        "api-generation:reports", secrets.token_hex(16), timeout=None
+                    )
+                    super().set(
+                        "storefront:homepage:version",
+                        secrets.token_hex(16),
+                        timeout=None,
+                    )
                     super().delete("catalogue:active-category-tree:v1")
                     for key in tuple(self._state["dirty"]):
                         if str(key).startswith("themes:assignment-version:"):
                             super().set(key, time.time_ns(), timeout=None)
                     self._state.update(unavailable=False, probing=False, retry_at=0)
                     self._state["dirty"].clear()
-                logging.getLogger("cache.redis").info("Redis recovered; cache generations refreshed.")
+                logging.getLogger("cache.redis").info(
+                    "Redis recovered; cache generations refreshed."
+                )
                 if method in {"get", "get_many", "has_key"}:
                     result = operation(*args, **kwargs)
             return result

@@ -57,6 +57,7 @@ def test_sqlite_database_is_rejected(monkeypatch, tmp_path):
     monkeypatch.setenv("DB_NAME", str(database_path))
 
     from django.core.exceptions import ImproperlyConfigured
+
     with pytest.raises(ImproperlyConfigured):
         base_settings.database_config()
 

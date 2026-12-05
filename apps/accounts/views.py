@@ -76,9 +76,11 @@ class RefreshTokenView(TokenRefreshView):
         validated = form.to_internal_value(request.data)
         _, user_id = signed_refresh_user(validated["refresh"])
         with transaction.atomic():
-            user = User.objects.select_for_update().filter(
-                pk=user_id, is_active=True, deleted_at__isnull=True
-            ).first()
+            user = (
+                User.objects.select_for_update()
+                .filter(pk=user_id, is_active=True, deleted_at__isnull=True)
+                .first()
+            )
             if not user:
                 raise AuthenticationFailed("The refresh session is unavailable.")
             response = super().post(request, *args, **kwargs)

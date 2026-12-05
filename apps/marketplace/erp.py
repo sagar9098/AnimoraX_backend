@@ -25,9 +25,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsUnrestrictedAdmin
 from apps.common import api_serializers as serializers
+from apps.common.db_locks import row_lock_options
 from apps.orders.models import Order
 from apps.products.models import Product
 from apps.products.serializers import PublicProductDetailSerializer

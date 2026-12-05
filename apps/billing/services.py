@@ -9,8 +9,8 @@ from django.core.mail import EmailMessage
 from django.db import transaction
 from django.utils import timezone
 
-from apps.common.db_locks import row_lock_options
 from apps.catalogue.services.tax import is_intra_state
+from apps.common.db_locks import row_lock_options
 from apps.orders.models import OrderStatus, SellerOrder
 from apps.storefront.branding import brand_name, get_branding
 
@@ -292,7 +292,10 @@ def email_invoices(invoices):
 
         session = order.user.guestcheckoutsession
         origin = (settings.PUBLIC_SITE_URL or "http://localhost:3000").rstrip("/")
-        message.body += f"\nPrivate order access (valid for 30 days): {origin}/guest/orders/{order.id}?access={guest_access_token(session)}\n"
+        message.body += (
+            f"\nPrivate order access (valid for 30 days): "
+            f"{origin}/guest/orders/{order.id}?access={guest_access_token(session)}\n"
+        )
     for invoice in invoices:
         message.attach(
             f"{invoice.number.replace('/', '-')}.pdf",

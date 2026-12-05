@@ -65,8 +65,7 @@ def licence_status(licence=None):
     status, claims = _claims(licence)
     update_available = bool(
         licence.latest_version
-        and _version_key(licence.latest_version)
-        > _version_key(settings.APP_VERSION)
+        and _version_key(licence.latest_version) > _version_key(settings.APP_VERSION)
     )
     return {
         "status": status,

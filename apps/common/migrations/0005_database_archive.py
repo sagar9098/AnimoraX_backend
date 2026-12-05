@@ -13,14 +13,28 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="DatabaseArchive",
             fields=[
-                ("id", models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        primary_key=True,
+                        default=uuid.uuid4,
+                        editable=False,
+                        serialize=False,
+                    ),
+                ),
                 ("status", models.CharField(max_length=16)),
                 ("manifest", models.JSONField(default=dict)),
                 ("package_sha256", models.CharField(max_length=64)),
                 ("target_database", models.CharField(max_length=64, blank=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("expires_at", models.DateTimeField(db_index=True)),
-                ("owner", models.ForeignKey(to=settings.AUTH_USER_MODEL, on_delete=django.db.models.deletion.PROTECT)),
+                (
+                    "owner",
+                    models.ForeignKey(
+                        to=settings.AUTH_USER_MODEL,
+                        on_delete=django.db.models.deletion.PROTECT,
+                    ),
+                ),
             ],
         ),
     ]

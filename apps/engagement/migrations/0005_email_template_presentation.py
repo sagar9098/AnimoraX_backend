@@ -4,40 +4,39 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('engagement', '0004_order_notification_templates'),
+        ("engagement", "0004_order_notification_templates"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='notificationtemplate',
-            name='email_banner_url',
+            model_name="notificationtemplate",
+            name="email_banner_url",
             field=models.URLField(blank=True, max_length=500),
         ),
         migrations.AddField(
-            model_name='notificationtemplate',
-            name='email_button_text',
+            model_name="notificationtemplate",
+            name="email_button_text",
             field=models.CharField(blank=True, max_length=80),
         ),
         migrations.AddField(
-            model_name='notificationtemplate',
-            name='email_button_url',
+            model_name="notificationtemplate",
+            name="email_button_url",
             field=models.URLField(blank=True, max_length=500),
         ),
         migrations.AddField(
-            model_name='notificationtemplate',
-            name='email_footer',
+            model_name="notificationtemplate",
+            name="email_footer",
             field=models.CharField(blank=True, max_length=500),
         ),
         migrations.AddField(
-            model_name='notificationtemplate',
-            name='email_logo_url',
+            model_name="notificationtemplate",
+            name="email_logo_url",
             field=models.URLField(blank=True, max_length=500),
         ),
         migrations.AddField(
-            model_name='notificationtemplate',
-            name='email_show_branding',
+            model_name="notificationtemplate",
+            name="email_show_branding",
             field=models.BooleanField(default=True),
         ),
     ]

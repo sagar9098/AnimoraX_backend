@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
-from apps.common.models import MediaAsset
+from apps.common.models import MediaAsset, MediaStorageSettings
 
 pytestmark = pytest.mark.django_db
 
@@ -215,6 +215,9 @@ def test_custom_storage_uses_https_targets_and_remote_scan(
 ):
     client, _ = media_client
     settings.MEDIA_STORAGE_BACKEND = "custom_http"
+    MediaStorageSettings.objects.update_or_create(
+        pk=1, defaults={"default_backend": "custom_http"}
+    )
     settings.MEDIA_STORAGE_SIGN_ENDPOINT = "https://storage.example.test/sign"
     settings.MEDIA_STORAGE_DOWNLOAD_ENDPOINT = "https://storage.example.test/download"
     settings.MEDIA_STORAGE_TOKEN_ENV_VAR = ""
@@ -271,6 +274,9 @@ def test_remote_scanner_quarantines_and_rejects_infected_object(
 ):
     client, _ = media_client
     settings.MEDIA_STORAGE_BACKEND = "custom_http"
+    MediaStorageSettings.objects.update_or_create(
+        pk=1, defaults={"default_backend": "custom_http"}
+    )
     settings.MEDIA_STORAGE_SIGN_ENDPOINT = "https://storage.example.test/sign"
     settings.MEDIA_SCANNER_ENDPOINT = "https://scanner.example.test/scan"
     settings.MEDIA_STORAGE_TOKEN_ENV_VAR = ""

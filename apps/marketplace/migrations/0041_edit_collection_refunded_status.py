@@ -4,15 +4,23 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('marketplace', '0040_account_deletion'),
+        ("marketplace", "0040_account_deletion"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='ordereditcollection',
-            name='status',
-            field=models.CharField(choices=[('pending', 'Pending'), ('collected', 'Collected'), ('refund_pending', 'Refund reconciliation'), ('refunded', 'Refunded')], default='pending', max_length=16),
+            model_name="ordereditcollection",
+            name="status",
+            field=models.CharField(
+                choices=[
+                    ("pending", "Pending"),
+                    ("collected", "Collected"),
+                    ("refund_pending", "Refund reconciliation"),
+                    ("refunded", "Refunded"),
+                ],
+                default="pending",
+                max_length=16,
+            ),
         ),
     ]

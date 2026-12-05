@@ -5,24 +5,42 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('payments', '0009_wallet_revision_settlement'),
+        ("payments", "0009_wallet_revision_settlement"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='refund',
-            name='wallet_amount',
-            field=models.DecimalField(decimal_places=2, default=0, max_digits=14, validators=[django.core.validators.MinValueValidator(0)]),
+            model_name="refund",
+            name="wallet_amount",
+            field=models.DecimalField(
+                decimal_places=2,
+                default=0,
+                max_digits=14,
+                validators=[django.core.validators.MinValueValidator(0)],
+            ),
         ),
         migrations.AlterField(
-            model_name='refund',
-            name='destination',
-            field=models.CharField(choices=[('original', 'Original payment method'), ('wallet', 'Customer wallet'), ('split', 'Original payment and wallet')], default='original', max_length=16),
+            model_name="refund",
+            name="destination",
+            field=models.CharField(
+                choices=[
+                    ("original", "Original payment method"),
+                    ("wallet", "Customer wallet"),
+                    ("split", "Original payment and wallet"),
+                ],
+                default="original",
+                max_length=16,
+            ),
         ),
         migrations.AddConstraint(
-            model_name='refund',
-            constraint=models.CheckConstraint(condition=models.Q(('wallet_amount__gte', 0), ('wallet_amount__lte', models.F('amount'))), name='refund_wallet_share_valid'),
+            model_name="refund",
+            constraint=models.CheckConstraint(
+                condition=models.Q(
+                    ("wallet_amount__gte", 0),
+                    ("wallet_amount__lte", models.F("amount")),
+                ),
+                name="refund_wallet_share_valid",
+            ),
         ),
     ]

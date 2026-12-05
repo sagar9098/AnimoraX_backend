@@ -48,7 +48,11 @@ def expire_change(row_id, *, force=False, actor=None, late_capture=False):
     ):
         release_order_reservation(reservation=hold)
     row.status, row.stock_released_at = "expired", timezone.now()
-    row.note = "Extra-payment deadline expired; held additional stock released. Late captures are refunded without applying the edit."
+    row.note = (
+        "Extra-payment deadline expired; held additional stock "
+        "released. Late captures are refunded without applying the "
+        "edit."
+    )
     row.save(update_fields=("status", "stock_released_at", "note", "updated_at"))
     if charge and charge.status != "captured":
         charge.status = "expired"
@@ -143,9 +147,12 @@ def refund_expired_charge(charge_id):
         if existing:
             # An unconfirmed external refund is not submitted a second time.
             return
-        pending = OrderRefundPart.objects.filter(
-            charge=charge, refund__status="pending"
-        ).aggregate(total=Sum("amount"))["total"] or 0
+        pending = (
+            OrderRefundPart.objects.filter(
+                charge=charge, refund__status="pending"
+            ).aggregate(total=Sum("amount"))["total"]
+            or 0
+        )
         remaining = charge.amount - charge.refunded_amount - pending
         if remaining <= 0:
             return
@@ -191,7 +198,10 @@ def refund_expired_primary(payment_id):
             amount=settled_amount(payment),
             idempotency_key=f"expired-order-{payment.pk}",
             actor=None,
-            reason="Payment captured after the unpaid order expired; stock was already released.",
+            reason=(
+                "Payment captured after the unpaid order expired; stock was"
+                " already released."
+            ),
         )
     except PaymentError:
         pass
@@ -210,7 +220,10 @@ def finish_edit_after_refund(row_id):
             status__in=("completed", "expired", "rejected")
         ).update(
             status="manual_review",
-            note="Refund verified. Applying the approved edit needs review; do not refund again.",
+            note=(
+                "Refund verified. Applying the approved edit needs review; "
+                "do not refund again."
+            ),
         )
 
 

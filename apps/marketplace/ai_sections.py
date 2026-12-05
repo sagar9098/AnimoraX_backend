@@ -213,7 +213,8 @@ def validate_section(section, values, product, variant, request):
                 or not attributes.issubset(allowed_ids)
             ):
                 raise ValidationError(
-                    "Choose active values from one configured category attribute per group."
+                    "Choose active values from one configured category "
+                    "attribute per group."
                 )
             if any(value.pk in seen for value in group):
                 raise ValidationError("Attribute values cannot repeat.")
@@ -302,7 +303,15 @@ class ProductSectionView(EnvelopeMixin, GenericAPIView):
         properties = section_schema(data["section"], context)
         with account_ai_usage(request, f"product_ai_{data['section']}"):
             result = generate_json(
-                instruction="Fill the requested ecommerce product section from supplied facts only, in the requested language. Use only supplied catalogue IDs. Never invent prices, specifications or certifications. Keep unknown pricing/dimensions null; use supplied current prices when describing existing variants. These are suggestions for explicit review, not authorization to modify a product.",
+                instruction=(
+                    "Fill the requested ecommerce product section from supplied"
+                    " facts only, in the requested language. Use only supplied "
+                    "catalogue IDs. Never invent prices, specifications or "
+                    "certifications. Keep unknown pricing/dimensions null; use "
+                    "supplied current prices when describing existing variants."
+                    " These are suggestions for explicit review, not "
+                    "authorization to modify a product."
+                ),
                 prompt=json.dumps(
                     {
                         "section": data["section"],
@@ -342,7 +351,8 @@ class ProductSectionView(EnvelopeMixin, GenericAPIView):
                 }
                 if not result:
                     raise ValidationError(
-                        "No factual values could be generated. Add the missing product facts."
+                        "No factual values could be generated. Add the missing "
+                        "product facts."
                     )
                 _, values = validate_section(
                     data["section"], result, product, variant, request
@@ -420,7 +430,8 @@ class ProductSectionView(EnvelopeMixin, GenericAPIView):
             IntegrityError,
         ) as error:
             raise ValidationError(
-                "The suggested variant setup conflicts with this product. Review it before applying."
+                "The suggested variant setup conflicts with this product. "
+                "Review it before applying."
             ) from error
         product.save(update_fields=("updated_at",))
         record_product_event(

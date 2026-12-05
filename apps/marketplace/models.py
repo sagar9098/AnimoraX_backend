@@ -477,7 +477,11 @@ class Referral(Record):
 
 
 class PosSale(Record):
-    payment_method = models.CharField(max_length=12, default="cash", choices=(("cash", "Cash"), ("card", "Card receipt"), ("bank", "Bank receipt")))
+    payment_method = models.CharField(
+        max_length=12,
+        default="cash",
+        choices=(("cash", "Cash"), ("card", "Card receipt"), ("bank", "Bank receipt")),
+    )
     payment_reference = models.CharField(max_length=128, blank=True)
     request_fingerprint = models.CharField(max_length=64, blank=True)
     order = models.OneToOneField("orders.Order", on_delete=models.PROTECT)
@@ -489,14 +493,34 @@ class PosSale(Record):
 
 
 class PosHeldCart(Record):
-    operator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="held_pos_carts")
+    operator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="held_pos_carts",
+    )
     warehouse = models.ForeignKey("inventory.Warehouse", on_delete=models.PROTECT)
-    customer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="pos_held_purchases")
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="pos_held_purchases",
+    )
     label = models.CharField(max_length=100, blank=True)
     items = models.JSONField()
-    status = models.CharField(max_length=12, default="held", choices=(("held", "Held"), ("completed", "Completed"), ("discarded", "Discarded")))
+    status = models.CharField(
+        max_length=12,
+        default="held",
+        choices=(
+            ("held", "Held"),
+            ("completed", "Completed"),
+            ("discarded", "Discarded"),
+        ),
+    )
     idempotency_key = models.CharField(max_length=80, unique=True)
-    sale = models.OneToOneField(PosSale, null=True, blank=True, on_delete=models.PROTECT)
+    sale = models.OneToOneField(
+        PosSale, null=True, blank=True, on_delete=models.PROTECT
+    )
 
 
 class Broadcast(Record):
@@ -833,8 +857,8 @@ from .operations_models import (  # noqa: E402,F401
     DeliveryProfile,
     EmergencyContact,
     ErrorRoute,
-    OrderExtraCharge,
     OrderEditCollection,
+    OrderExtraCharge,
     OrderReduction,
     OrderRefundPart,
     OrderRevision,

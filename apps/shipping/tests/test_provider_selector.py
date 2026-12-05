@@ -194,7 +194,14 @@ def test_postal_default_falls_back_and_records_every_attempt(shipping_setup):
 
     assert quote.provider == fallback
     assert quote.selection_reason == "global_default"
-    attempts = list(ShippingProviderAttempt.objects.all())
+    # Windows can give both attempts identical timestamps; verify the provider
+    # outcomes without depending on database tie ordering.
+    attempts_by_provider = {
+        attempt.provider_id: attempt
+        for attempt in ShippingProviderAttempt.objects.all()
+    }
+    attempts = [attempts_by_provider[postal.id], attempts_by_provider[fallback.id]]
+    assert len(attempts_by_provider) == 2
     assert [attempt.provider for attempt in attempts] == [postal, fallback]
     assert [attempt.outcome for attempt in attempts] == [
         ShippingProviderAttempt.Outcome.NOT_SERVICEABLE,
@@ -291,8 +298,12 @@ def test_capability_and_health_failures_continue_to_fallback(shipping_setup):
     )
 
     assert quote.provider == fallback
-    assert sorted(ShippingProviderAttempt.objects.values_list("outcome", flat=True)) == [
-        "selected", "unhealthy", "unsupported",
+    assert sorted(
+        ShippingProviderAttempt.objects.values_list("outcome", flat=True)
+    ) == [
+        "selected",
+        "unhealthy",
+        "unsupported",
     ]
     no_cod.refresh_from_db()
     unhealthy.refresh_from_db()
@@ -337,12 +348,12 @@ def test_lowest_rate_strategy_evaluates_all_fallbacks(shipping_setup):
 
     assert quote.provider == cheap
     assert quote.selection_reason == "priority_fallback:lowest_rate"
-    assert list(
+    assert set(
         ShippingProviderAttempt.objects.values_list(
             "provider",
             "outcome",
         )
-    ) == [(expensive.id, "available"), (cheap.id, "selected")]
+    ) == {(expensive.id, "available"), (cheap.id, "selected")}
     assert 29 <= (quote.expires_at - quote.created_at).total_seconds() / 60 <= 30
 
 

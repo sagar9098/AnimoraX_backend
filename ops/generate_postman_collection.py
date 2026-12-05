@@ -151,10 +151,10 @@ def token_event(path, method):
         lines = [
             "if (pm.response.code >= 200 && pm.response.code < 300) {",
             "  const tokens = pm.response.json().data?.tokens;",
-            '  if (tokens?.access) {',
+            "  if (tokens?.access) {",
             '    pm.collectionVariables.set("access_token", tokens.access);',
             "  }",
-            '  if (tokens?.refresh) {',
+            "  if (tokens?.refresh) {",
             '    pm.collectionVariables.set("refresh_token", tokens.refresh);',
             "  }",
             "}",

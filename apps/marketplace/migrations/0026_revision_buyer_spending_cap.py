@@ -5,15 +5,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('marketplace', '0025_wallet_revision_settlement'),
+        ("marketplace", "0025_wallet_revision_settlement"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='paidorderrevision',
-            name='maximum_additional_amount',
-            field=models.DecimalField(decimal_places=2, default=0, max_digits=14, validators=[django.core.validators.MinValueValidator(0)]),
+            model_name="paidorderrevision",
+            name="maximum_additional_amount",
+            field=models.DecimalField(
+                decimal_places=2,
+                default=0,
+                max_digits=14,
+                validators=[django.core.validators.MinValueValidator(0)],
+            ),
         ),
     ]

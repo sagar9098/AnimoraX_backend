@@ -16,9 +16,9 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
-from apps.common.db_locks import row_lock_options
 from apps.accounts.permissions import IsCustomer
 from apps.common import api_serializers as serializers
+from apps.common.db_locks import row_lock_options
 from apps.inventory.models import InventoryReservation
 from apps.inventory.services.stock import (
     adjust_inventory,
@@ -351,14 +351,20 @@ def finalize_reduction(row_id, actor):
         raise ValidationError("This order change is closed.")
     from .models import OrderExtraCharge
 
-    late_charge = OrderExtraCharge.objects.filter(
-        change=row, status="captured", captured_at__gte=row.payment_deadline
-    ).first() if row.payment_deadline else None
+    late_charge = (
+        OrderExtraCharge.objects.filter(
+            change=row, status="captured", captured_at__gte=row.payment_deadline
+        ).first()
+        if row.payment_deadline
+        else None
+    )
     if late_charge:
         from .order_recovery import expire_change, refund_expired_charge
 
         expire_change(row.pk, late_capture=True)
-        transaction.on_commit(lambda: refund_expired_charge(late_charge.pk), robust=True)
+        transaction.on_commit(
+            lambda: refund_expired_charge(late_charge.pk), robust=True
+        )
         row.refresh_from_db()
         return row
     if row.proposed.get("full_edit"):

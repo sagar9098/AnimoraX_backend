@@ -5,12 +5,12 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.common.db_locks import row_lock_options
 from apps.carts.models import Cart
 from apps.carts.services.cart import CartError, validate_variant
 from apps.carts.services.pricing import CouponInvalid, calculate_cart_total
 from apps.checkout.models import CheckoutQuote
 from apps.checkout.services.quote import _json_pricing
+from apps.common.db_locks import row_lock_options
 from apps.inventory.models import Inventory
 from apps.inventory.services.stock import (
     InventoryError,
@@ -140,16 +140,24 @@ def create_order_from_quote(*, user, quote_id, idempotency_key, guest_session_id
             if guest_session_id and not locked_user.has_usable_password():
                 from apps.marketplace.models import GuestCheckoutSession
 
-                valid_guest = GuestCheckoutSession.objects.select_for_update().filter(
-                    pk=guest_session_id, user=locked_user, cart_id=quote.cart_id,
-                    expires_at__gt=timezone.now(),
-                ).exists()
+                valid_guest = (
+                    GuestCheckoutSession.objects.select_for_update()
+                    .filter(
+                        pk=guest_session_id,
+                        user=locked_user,
+                        cart_id=quote.cart_id,
+                        expires_at__gt=timezone.now(),
+                    )
+                    .exists()
+                )
             if locked_user.deleted_at or (
                 not locked_user.is_active
                 and quote.payment_method not in {"pos_cash", "pos_card", "pos_bank"}
                 and not valid_guest
             ):
-                raise CheckoutQuoteConflict("This customer account is no longer active.")
+                raise CheckoutQuoteConflict(
+                    "This customer account is no longer active."
+                )
             if (
                 quote.status != CheckoutQuote.Status.ACTIVE
                 or quote.expires_at <= timezone.now()
@@ -365,7 +373,13 @@ def create_order_from_quote(*, user, quote_id, idempotency_key, guest_session_id
                 from apps.marketplace.wallets import pay_order_from_wallet
 
                 pay_order_from_wallet(order)
-            if order.payment_method in {"cod", "wallet", "pos_cash", "pos_card", "pos_bank"}:
+            if order.payment_method in {
+                "cod",
+                "wallet",
+                "pos_cash",
+                "pos_card",
+                "pos_bank",
+            }:
                 for reservation, seller in reservations:
                     consume_reservation(reservation=reservation, actor=seller)
                 order.status = OrderStatus.CONFIRMED

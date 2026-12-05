@@ -11,10 +11,10 @@ from functools import wraps
 
 from django.conf import settings
 from django.core.cache import cache
+from django_redis.exceptions import ConnectionInterrupted
+from redis.exceptions import RedisError
 from rest_framework.exceptions import APIException
 from rest_framework.response import Response
-from redis.exceptions import RedisError
-from django_redis.exceptions import ConnectionInterrupted
 
 CACHE_ERRORS = (RedisError, ConnectionInterrupted)
 
@@ -154,7 +154,9 @@ def local_singleflight(key, loader, ttl, loaded=_MISSING):
     with lock:
         hit = cache.get(key, _MISSING)
         if hit is not _MISSING:
-            return hit, "FALLBACK" if getattr(cache, "using_fallback", False) else "WAIT"
+            return hit, "FALLBACK" if getattr(
+                cache, "using_fallback", False
+            ) else "WAIT"
         value = loader() if loaded is _MISSING else loaded
         expiry = ttl(value) if callable(ttl) else ttl
         fallback = getattr(cache, "using_fallback", False)
@@ -235,7 +237,7 @@ def singleflight(key, loader, ttl):
         raise
     except CACHE_ERRORS:
         if not settings.API_CACHE_DB_FALLBACK:
-            raise CacheBusy()
+            raise CacheBusy() from None
         if hasattr(cache, "mark_unavailable"):
             cache.mark_unavailable()
         return local_singleflight(key, loader, ttl, loaded)
@@ -300,7 +302,7 @@ def response_cache(request, loader, policy, private=False):
         raise
     except CACHE_ERRORS:
         if not settings.API_CACHE_DB_FALLBACK:
-            raise CacheBusy()
+            raise CacheBusy() from None
         response = loader()
         response["X-API-Cache"] = "FALLBACK"
         response["X-API-Cache-TTL"] = "0"

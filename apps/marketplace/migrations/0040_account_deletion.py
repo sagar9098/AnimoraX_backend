@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('marketplace', '0039_pos_holds_and_receipts'),
+        ("marketplace", "0039_pos_holds_and_receipts"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='businesssettings',
-            name='customer_account_deletion_enabled',
+            model_name="businesssettings",
+            name="customer_account_deletion_enabled",
             field=models.BooleanField(default=True),
         ),
     ]

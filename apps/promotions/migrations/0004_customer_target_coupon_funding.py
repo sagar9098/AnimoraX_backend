@@ -6,21 +6,30 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('promotions', '0003_promotion_approval_status_promotion_kind_and_more'),
+        ("promotions", "0003_promotion_approval_status_promotion_kind_and_more"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='coupon',
-            name='cost_bearer',
-            field=models.CharField(choices=[('seller', 'Seller'), ('platform', 'Platform')], default='seller', max_length=12),
+            model_name="coupon",
+            name="cost_bearer",
+            field=models.CharField(
+                choices=[("seller", "Seller"), ("platform", "Platform")],
+                default="seller",
+                max_length=12,
+            ),
         ),
         migrations.AddField(
-            model_name='coupon',
-            name='customer',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='targeted_coupons', to=settings.AUTH_USER_MODEL),
+            model_name="coupon",
+            name="customer",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name="targeted_coupons",
+                to=settings.AUTH_USER_MODEL,
+            ),
         ),
     ]

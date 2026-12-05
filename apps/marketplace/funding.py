@@ -59,6 +59,7 @@ def start_topup(*, user, provider, amount, country, idempotency_key):
         raise ValidationError("This gateway does not support this country or currency.")
     with transaction.atomic():
         from apps.accounts.models import User
+
         locked_user = User.objects.select_for_update().get(pk=user.pk)
         if not locked_user.is_active or locked_user.deleted_at:
             raise ValidationError("This customer account is no longer active.")
@@ -121,7 +122,9 @@ def start_topup(*, user, provider, amount, country, idempotency_key):
 @transaction.atomic
 def capture_topup(*, topup_id, amount, currency, provider_payment_id):
     topup = (
-        WalletTopUp.objects.select_for_update(**row_lock_options()).select_related("user").get(pk=topup_id)
+        WalletTopUp.objects.select_for_update(**row_lock_options())
+        .select_related("user")
+        .get(pk=topup_id)
     )
     if (
         topup.amount != amount

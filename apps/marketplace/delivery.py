@@ -9,10 +9,10 @@ from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from apps.common.db_locks import row_lock_options
 from apps.accounts.models import User
 from apps.accounts.permissions import IsAdmin, IsDeliveryPartnerOrAdmin, IsSellerOrAdmin
 from apps.common import api_serializers as serializers
+from apps.common.db_locks import row_lock_options
 from apps.shipping.models import Shipment
 from apps.shipping.services.delivery_verification import verify_delivery_code
 from apps.shipping.services.shipments import ShipmentError, apply_tracking_event
@@ -190,12 +190,23 @@ class DeliveryManagementViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
                 .exclude(pk=shipment.pk)
             )
             from .models import OrderEditCollection
+
             extra_dues = OrderEditCollection.objects.filter(
                 change__proposed__seller_order=str(shipment.seller_order_id),
-                change__status="completed", method="cod", status="pending",
+                change__status="completed",
+                method="cod",
+                status="pending",
             )
-            extra_cash = sum((-due.change.refund_amount for due in extra_dues.select_related("change")), Decimal(0))
-            if (shipment.seller_order.order.payment_method == "cod" or extra_cash) and other.exists():
+            extra_cash = sum(
+                (
+                    -due.change.refund_amount
+                    for due in extra_dues.select_related("change")
+                ),
+                Decimal(0),
+            )
+            if (
+                shipment.seller_order.order.payment_method == "cod" or extra_cash
+            ) and other.exists():
                 raise ValidationError(
                     "Split COD shipments require an explicit collection "
                     "allocation before staff assignment."
@@ -328,12 +339,17 @@ class StaffDeliveryViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
                 )
                 from .models import OrderEditCollection
                 from .order_collections import collect_due
+
                 for due in OrderEditCollection.objects.filter(
                     change__proposed__seller_order=str(shipment.seller_order_id),
-                    change__status="completed", method="cod", status="pending",
+                    change__status="completed",
+                    method="cod",
+                    status="pending",
                 ):
                     if not locked.cash_due or not form.validated_data["cash_collected"]:
-                        raise ValidationError("Collect the revised order's COD dues first.")
+                        raise ValidationError(
+                            "Collect the revised order's COD dues first."
+                        )
                     collect_due(due.pk, request.user, f"delivery-{locked.pk}")
                 if (
                     not shipment.delivery_verification_required

@@ -6,19 +6,34 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('payments', '0010_extra_payment_refund_allocation'),
+        ("payments", "0010_extra_payment_refund_allocation"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='refund',
-            name='supplemental_amount',
-            field=models.DecimalField(decimal_places=2, default=0, max_digits=14, validators=[django.core.validators.MinValueValidator(0)]),
+            model_name="refund",
+            name="supplemental_amount",
+            field=models.DecimalField(
+                decimal_places=2,
+                default=0,
+                max_digits=14,
+                validators=[django.core.validators.MinValueValidator(0)],
+            ),
         ),
         migrations.AddConstraint(
-            model_name='refund',
-            constraint=models.CheckConstraint(condition=models.Q(('supplemental_amount__gte', 0), ('supplemental_amount__lte', django.db.models.expressions.CombinedExpression(models.F('amount'), '-', models.F('wallet_amount')))), name='refund_supplement_share_valid'),
+            model_name="refund",
+            constraint=models.CheckConstraint(
+                condition=models.Q(
+                    ("supplemental_amount__gte", 0),
+                    (
+                        "supplemental_amount__lte",
+                        django.db.models.expressions.CombinedExpression(
+                            models.F("amount"), "-", models.F("wallet_amount")
+                        ),
+                    ),
+                ),
+                name="refund_supplement_share_valid",
+            ),
         ),
     ]

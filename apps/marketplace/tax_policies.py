@@ -79,7 +79,8 @@ def validate_tax_locations(candidates):
             )
             if total > 100:
                 raise ValidationError(
-                    "Named tax rates applying together at one location cannot exceed 100%."
+                    "Named tax rates applying together at one location cannot "
+                    "exceed 100%."
                 )
 
 

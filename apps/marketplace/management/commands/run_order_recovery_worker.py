@@ -21,7 +21,9 @@ class Command(BaseCommand):
             "--interval",
             type=int,
             default=5,
-            help="Settings polling seconds; admin controls the actual recovery interval.",
+            help=(
+                "Settings polling seconds; admin controls the actual recovery interval."
+            ),
         )
         parser.add_argument("--limit", type=int, default=100)
 

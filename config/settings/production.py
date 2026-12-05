@@ -64,7 +64,10 @@ if MEDIA_SCANNER_BACKEND == "custom_http" and not MEDIA_SCANNER_ENDPOINT.startsw
     "https://"
 ):  # noqa: F405
     raise ImproperlyConfigured("MEDIA_SCANNER_ENDPOINT must use HTTPS in production.")
-if MEDIA_STORAGE_BACKEND != "custom_http" and MEDIA_SCANNER_BACKEND not in {"clamav", "none"}:  # noqa: F405
+if MEDIA_STORAGE_BACKEND != "custom_http" and MEDIA_SCANNER_BACKEND not in {  # noqa: F405
+    "clamav",
+    "none",
+}:  # noqa: F405
     raise ImproperlyConfigured(
         "Native media storage supports clamav (recommended) or none."
     )

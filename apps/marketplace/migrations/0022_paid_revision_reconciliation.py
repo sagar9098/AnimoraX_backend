@@ -7,36 +7,96 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('marketplace', '0021_queued_ai_image_generation'),
-        ('orders', '0005_paid_revision_reconciliation'),
-        ('payments', '0008_alter_paymentprovider_adapter_code'),
+        ("marketplace", "0021_queued_ai_image_generation"),
+        ("orders", "0005_paid_revision_reconciliation"),
+        ("payments", "0008_alter_paymentprovider_adapter_code"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='PaidOrderRevision',
+            name="PaidOrderRevision",
             fields=[
-                ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('updated_at', models.DateTimeField(auto_now=True)),
-                ('items', models.JSONField()),
-                ('reason', models.CharField(max_length=500)),
-                ('original_status', models.CharField(max_length=24)),
-                ('status', models.CharField(choices=[('requested', 'Requested'), ('refund_requested', 'Refund requested'), ('refund_pending', 'Refund pending'), ('manual_review', 'Manual payment review required'), ('replacement_ready', 'Replacement ready'), ('rejected', 'Rejected')], default='requested', max_length=24)),
-                ('note', models.CharField(blank=True, max_length=500)),
-                ('idempotency_key', models.CharField(max_length=100, unique=True)),
-                ('original_order', models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name='paid_revision_request', to='orders.order')),
-                ('refund', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, to='payments.refund')),
-                ('requested_by', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='paid_revisions_requested', to=settings.AUTH_USER_MODEL)),
-                ('reviewed_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='paid_revisions_reviewed', to=settings.AUTH_USER_MODEL)),
-                ('revision', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, to='marketplace.orderrevision')),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("updated_at", models.DateTimeField(auto_now=True)),
+                ("items", models.JSONField()),
+                ("reason", models.CharField(max_length=500)),
+                ("original_status", models.CharField(max_length=24)),
+                (
+                    "status",
+                    models.CharField(
+                        choices=[
+                            ("requested", "Requested"),
+                            ("refund_requested", "Refund requested"),
+                            ("refund_pending", "Refund pending"),
+                            ("manual_review", "Manual payment review required"),
+                            ("replacement_ready", "Replacement ready"),
+                            ("rejected", "Rejected"),
+                        ],
+                        default="requested",
+                        max_length=24,
+                    ),
+                ),
+                ("note", models.CharField(blank=True, max_length=500)),
+                ("idempotency_key", models.CharField(max_length=100, unique=True)),
+                (
+                    "original_order",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="paid_revision_request",
+                        to="orders.order",
+                    ),
+                ),
+                (
+                    "refund",
+                    models.OneToOneField(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        to="payments.refund",
+                    ),
+                ),
+                (
+                    "requested_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="paid_revisions_requested",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "reviewed_by",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="paid_revisions_reviewed",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "revision",
+                    models.OneToOneField(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        to="marketplace.orderrevision",
+                    ),
+                ),
             ],
             options={
-                'ordering': ('-created_at',),
-                'abstract': False,
+                "ordering": ("-created_at",),
+                "abstract": False,
             },
         ),
     ]

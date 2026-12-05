@@ -1,8 +1,8 @@
 from django.db import transaction
 from django.utils import timezone
 
-from apps.common.db_locks import row_lock_options
 from apps.accounts.models import User
+from apps.common.db_locks import row_lock_options
 from apps.engagement.models import Notification, NotificationTemplate
 from apps.engagement.services import EngagementConflict, dispatch_template
 
