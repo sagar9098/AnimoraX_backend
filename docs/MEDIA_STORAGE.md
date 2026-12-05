@@ -25,21 +25,31 @@ Repository assets under `frontend/public/images`, external image URLs and the da
 For Docker/Render build and deployment commands, scanner networking and persistent
 volumes, see [DOCKER.md](DOCKER.md).
 
-Install `requirements/production.txt` and apply migrations. Set `MEDIA_SCANNER_BACKEND=clamav` and configure the ClamAV host/port for native Local/S3/Cloudinary uploads. Production refuses the development signature-only scanner. Existing `custom_http` gateway installations remain supported; switch their scanner to ClamAV before selecting a native backend.
+Install `requirements/production.txt` and apply migrations. ClamAV is recommended
+and remains the production default. Choose one explicit mode:
 
-### Render startup
+```dotenv
+# Recommended antivirus protection; requires a reachable scanner service.
+MEDIA_SCANNER_BACKEND=clamav
+CLAMAV_HOST=your-private-scanner-host
+CLAMAV_PORT=3310
 
-The Docker image already installs dependencies and collects static files. If
-Gunicorn exits with `Configure ClamAV for native storage or the legacy HTTP scanner`,
-the image build succeeded and production rejected the runtime scanner setting.
-Production now defaults missing/blank scanner settings to `clamav`. If Render's
-Environment explicitly sets `MEDIA_SCANNER_BACKEND=signature`, replace it with
-`clamav` and redeploy. Updating `.env.example` does not set Render environment values.
+# Optional alternative for Local, S3 or Cloudinary: no antivirus service.
+# MEDIA_SCANNER_BACKEND=none
+```
 
-Configure `CLAMAV_HOST` with your actual private scanner service hostname and
-`CLAMAV_PORT=3310`. `127.0.0.1` means the API container itself; use it only if the
-scanner runs there. Starting Django does not start a ClamAV service. Uploads fail
-closed when the scanner is unavailable; validation is not bypassed by this default.
+With `none`, uploads retain file-size, allowed MIME/extension, file-signature,
+intent/ownership and checksum checks, but no antivirus scan is performed.
+The asset records `not-scanned:disabled` and a null antivirus scan timestamp.
+`CLAMAV_HOST` and `CLAMAV_PORT` are ignored in this mode. Only use it as an
+explicit deployment choice; it is not automatic failover when ClamAV is down.
+
+When ClamAV is selected, uploads fail closed if it is unavailable. Django does
+not start a ClamAV daemon; configure its actual private service hostname. Inside
+a container `127.0.0.1` refers to that container. Redeploy API and workers after
+environment edits. The legacy custom_http storage bridge still requires its
+remote file verification/scanner contract; use native Local/S3/Cloudinary for
+`none`. Development-only `signature` is not a production antivirus mode.
 
 Storage encryption uses `MEDIA_STORAGE_ENCRYPTION_KEY` when set, otherwise a key derived from the stable `DJANGO_SECRET_KEY`. An optional dedicated key must be a Fernet key. Keep the selected encryption secret with database backups and do not change it without re-encrypting saved credentials. Never put storage secrets in `NEXT_PUBLIC_*` variables.
 

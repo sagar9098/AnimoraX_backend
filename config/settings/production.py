@@ -39,14 +39,14 @@ SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 
 # A missing/blank setting must not inherit development's signature-only scanner.
-# Explicit unsupported values still fail below; unavailable ClamAV blocks uploads.
+# ClamAV is recommended; "none" is an explicit opt-out, never an outage fallback.
 MEDIA_SCANNER_BACKEND = env_value("MEDIA_SCANNER_BACKEND", "clamav")  # noqa: F405
 
 if MEDIA_STORAGE_BACKEND not in {"local", "s3", "cloudinary", "custom_http"}:  # noqa: F405
     raise ImproperlyConfigured("Configure a supported media storage backend.")
-if MEDIA_SCANNER_BACKEND not in {"clamav", "custom_http"}:  # noqa: F405
+if MEDIA_SCANNER_BACKEND not in {"clamav", "custom_http", "none"}:  # noqa: F405
     raise ImproperlyConfigured(
-        "Configure ClamAV for native storage or the legacy HTTP scanner."
+        "Use MEDIA_SCANNER_BACKEND=clamav (recommended), none, or custom_http."
     )
 for setting_name in (
     ()
@@ -64,7 +64,12 @@ if MEDIA_SCANNER_BACKEND == "custom_http" and not MEDIA_SCANNER_ENDPOINT.startsw
     "https://"
 ):  # noqa: F405
     raise ImproperlyConfigured("MEDIA_SCANNER_ENDPOINT must use HTTPS in production.")
-if MEDIA_STORAGE_BACKEND != "custom_http" and MEDIA_SCANNER_BACKEND != "clamav":  # noqa: F405
+if MEDIA_STORAGE_BACKEND != "custom_http" and MEDIA_SCANNER_BACKEND not in {"clamav", "none"}:  # noqa: F405
     raise ImproperlyConfigured(
-        "Native media storage requires MEDIA_SCANNER_BACKEND=clamav."
+        "Native media storage supports clamav (recommended) or none."
+    )
+if MEDIA_STORAGE_BACKEND == "custom_http" and MEDIA_SCANNER_BACKEND == "none":  # noqa: F405
+    raise ImproperlyConfigured(
+        "The legacy custom_http storage bridge requires remote upload verification. "
+        "Use Local, S3 or Cloudinary for MEDIA_SCANNER_BACKEND=none."
     )

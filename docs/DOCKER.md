@@ -23,7 +23,7 @@ For hosted PostgreSQL, follow the provider's TLS requirements, for example
 `127.0.0.1` inside an API container points to that container, not the Docker host
 or another service. Keep database and Redis credentials on the backend.
 
-Configure the following production scanner settings:
+Recommended production scanner settings (antivirus is optional):
 
 ```dotenv
 MEDIA_STORAGE_BACKEND=local
@@ -36,6 +36,22 @@ Here `clamav` is the service name in the Compose example below. Use your actual
 private scanner hostname when deploying it elsewhere. S3/Cloudinary accounts are
 configured and verified later through Admin > Storage. The API image does not
 include a running database, Redis server or ClamAV daemon.
+
+### Run without ClamAV
+
+For native Local/S3/Cloudinary storage, explicitly set
+`MEDIA_SCANNER_BACKEND=none`. No ClamAV host/port or daemon is needed; file
+validation stays enabled, but there is no antivirus protection. In the manual
+Compose example below remove the `api.depends_on: clamav` entry and the ClamAV
+service if you do not deploy it. Keep `clamav` for the recommended configuration.
+
+The buyer package setup helper reads `MEDIA_SCANNER_BACKEND` and starts its
+optional `antivirus` Compose profile only for `clamav`. For manual Compose starts
+with ClamAV use `docker compose --profile antivirus up -d` (add the production
+`-f` argument as needed). For `none`, use normal `docker compose up -d` without
+that profile. Changing an already-running stack to `none` does not delete files
+or automatically stop an already-running scanner; stop that service explicitly
+if you no longer need it.
 
 ## 2. Build the image
 
@@ -167,7 +183,7 @@ duplicate scheduler mechanisms. See [PRODUCTION_WORKERS.md](../ops/PRODUCTION_WO
    Django settings/secret/hosts/origins, database URL or DB_* values, Redis URL,
    supplied licence configuration and the selected scanner host/port. Paste only
    the values, without surrounding quotes or inline explanatory comments.
-3. Provision the database, Redis and scanner separately. Render deploying this
+3. Provision the database and Redis separately; provision a scanner only if clamav is selected. Render deploying this
    Dockerfile does not run `compose.redis.yml` or other Compose files. Use the
    scanner's real private hostname; `CLAMAV_HOST=clamav` works only when that name
    resolves on the actual deployment network.

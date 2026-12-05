@@ -24,7 +24,7 @@ Production process commands:
 .venv/bin/python manage.py run_scheduled_jobs --settings=config.settings.production
 ```
 
-Media storage is configured in **Admin → Storage**. See [media storage](../docs/MEDIA_STORAGE.md) for Local/S3/Cloudinary setup, encrypted credentials and how updated images move without breaking existing files. Native storage requires ClamAV in production. The scheduled batch retries file transfers and deletions; keep the scheduled timer enabled.
+Media storage is configured in **Admin → Storage**. See [media storage](../docs/MEDIA_STORAGE.md) for Local/S3/Cloudinary setup, encrypted credentials and how updated images move without breaking existing files. ClamAV is recommended for native storage; MEDIA_SCANNER_BACKEND=none explicitly disables antivirus while retaining upload validation. The scheduled batch retries file transfers and deletions; keep the scheduled timer enabled.
 
 Use systemd to supervise recovery and repeat the two batches without overlapping the same unit:
 

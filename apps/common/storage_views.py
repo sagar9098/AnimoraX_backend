@@ -134,7 +134,7 @@ class StorageDefaultSerializer(serializers.Serializer):
             )
         if settings.MEDIA_SCANNER_BACKEND == "custom_http":
             raise serializers.ValidationError(
-                "Configure MEDIA_SCANNER_BACKEND=clamav before using "
+                "Configure MEDIA_SCANNER_BACKEND=clamav (recommended) or none before using "
                 "native storage in this installation."
             )
         return attrs

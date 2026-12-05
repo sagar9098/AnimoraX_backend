@@ -274,6 +274,10 @@ def _clamav_scan(upload):
 
 
 def scan_local_upload(upload):
+    if settings.MEDIA_SCANNER_BACKEND == "none":
+        # File type/size/signature/ownership validation is applied by the upload
+        # flow before this function. Do not claim an antivirus scan occurred.
+        return ScanResult(clean=True, reference="not-scanned:disabled")
     if settings.MEDIA_SCANNER_BACKEND == "signature":
         return _signature_scan(upload)
     if settings.MEDIA_SCANNER_BACKEND == "clamav":
@@ -354,7 +358,7 @@ def accept_local_upload(*, asset_id, token, upload):
     asset.scan_reference = scan.reference
     asset.safe_error_code = ""
     asset.uploaded_at = now
-    asset.scanned_at = now
+    asset.scanned_at = None if settings.MEDIA_SCANNER_BACKEND == "none" else now
     asset.save(
         update_fields=(
             "status",
