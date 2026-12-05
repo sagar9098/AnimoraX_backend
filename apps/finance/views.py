@@ -11,6 +11,7 @@ from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from apps.accounts.permissions import IsAdmin, IsSeller
 from apps.catalogue.pagination import CataloguePageNumberPagination
+from apps.common.spreadsheets import safe_csv
 
 from .models import CommissionRule, SellerLedgerEntry, Settlement
 from .serializers import (
@@ -38,6 +39,18 @@ User = get_user_model()
 
 def _raise_finance(error):
     raise ValidationError({"finance": str(error)}) from error
+
+
+def _validate_report_output(output):
+    from apps.marketplace.policies import business_settings
+
+    config = business_settings()
+    if not config.reports_enabled:
+        raise ValidationError("Reports are currently disabled by the administrator.")
+    if output == "csv" and not config.report_exports_enabled:
+        raise ValidationError(
+            "Report downloads are currently disabled by the administrator."
+        )
 
 
 def _seller_csv_response(*, seller_id, totals, entries):
@@ -81,7 +94,7 @@ def _seller_csv_response(*, seller_id, totals, entries):
                 entry.tax_amount,
                 entry.commission_amount,
                 entry.net_amount,
-                entry.description,
+                safe_csv(entry.description),
                 entry.occurred_at.isoformat(),
             )
         )
@@ -134,6 +147,7 @@ class SellerReportView(GenericAPIView):
         query.is_valid(raise_exception=True)
         parameters = dict(query.validated_data)
         output = parameters.pop("output")
+        _validate_report_output(output)
         try:
             totals, entries = seller_report(seller=request.user, **parameters)
         except FinanceError as error:
@@ -252,6 +266,7 @@ class AdminReportView(GenericAPIView):
         query.is_valid(raise_exception=True)
         parameters = dict(query.validated_data)
         output = parameters.pop("output")
+        _validate_report_output(output)
         try:
             totals, entries = seller_report(seller=seller, **parameters)
         except FinanceError as error:
@@ -299,7 +314,7 @@ class AdminReportView(GenericAPIView):
                         entry.tax_amount,
                         entry.commission_amount,
                         entry.net_amount,
-                        entry.description,
+                        safe_csv(entry.description),
                         entry.occurred_at.isoformat(),
                     )
                 )

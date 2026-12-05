@@ -10,6 +10,8 @@ from rest_framework.response import Response
 from apps.accounts.permissions import IsAdmin, IsSellerOrAdmin
 from apps.common import api_serializers as serializers
 from apps.common.api_cache import cached_read
+from apps.common.query_validation import REPORT_MAX_PAGE_SIZE
+from apps.common.spreadsheets import safe_csv
 from apps.finance.models import SellerLedgerEntry
 from apps.inventory.models import Inventory
 from apps.orders.models import OrderItem, SellerOrder
@@ -19,7 +21,9 @@ from .api import EnvelopeMixin
 
 class ReportFilterSerializer(serializers.Serializer):
     page = serializers.IntegerField(min_value=1, max_value=2147483647, default=1)
-    page_size = serializers.IntegerField(min_value=1, max_value=50000, required=False)
+    page_size = serializers.IntegerField(
+        min_value=1, max_value=REPORT_MAX_PAGE_SIZE, required=False
+    )
     start = serializers.DateField(required=False)
     end = serializers.DateField(required=False)
     currency = serializers.RegexField(r"^[A-Z]{3}$", required=False)
@@ -50,11 +54,6 @@ class ReportFilterSerializer(serializers.Serializer):
                 "The end date must follow the start date."
             )
         return attrs
-
-
-def safe_csv(value):
-    text = str(value if value is not None else "")
-    return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) else text
 
 
 @cached_read(get="reports")

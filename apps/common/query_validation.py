@@ -4,6 +4,11 @@ from decimal import Decimal, InvalidOperation
 
 from django.http import JsonResponse
 
+REPORT_MAX_PAGE_SIZE = 50_000
+REPORT_PATHS = frozenset(
+    {"/api/v1/admin/marketplace/reports", "/api/v1/seller/marketplace/reports"}
+)
+
 
 class QueryValidationMiddleware:
     """Bound query inputs before filtering, cache key construction or database work."""
@@ -32,6 +37,8 @@ class QueryValidationMiddleware:
             value = values[0]
             if key in {"page", "page_size", "limit"} and value:
                 maximum = 100 if key in {"page_size", "limit"} else 2147483647
+                if key == "page_size" and request.path_info.rstrip("/") in REPORT_PATHS:
+                    maximum = REPORT_MAX_PAGE_SIZE
                 if (
                     not re.fullmatch(r"[0-9]{1,10}", value)
                     or not 1 <= int(value) <= maximum
