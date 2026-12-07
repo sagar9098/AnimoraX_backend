@@ -1,10 +1,13 @@
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import DecimalField, F, Sum
+from django.db.models import DecimalField, F, Prefetch, Sum
 from django.db.models.functions import Coalesce
 from drf_spectacular.utils import extend_schema_field
 
 from apps.catalogue.models import Brand, Category
 from apps.common import api_serializers as serializers
+from apps.inventory.models import Inventory
 from apps.products.models import Product, ProductVariant
 from apps.products.services.ratings import with_public_rating
 
@@ -75,7 +78,11 @@ class ProductCardSerializer(serializers.ModelSerializer):
     def get_minimum_price(self, product):
         prices = [
             variant.selling_price
-            for variant in product.variants.all()
+            for variant in (
+                product.card_variants
+                if hasattr(product, "card_variants")
+                else product.variants.all()
+            )
             if variant.is_active
         ]
         return min(prices) if prices else None
@@ -84,7 +91,11 @@ class ProductCardSerializer(serializers.ModelSerializer):
         serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
     )
     def get_minimum_mrp(self, product):
-        variants = [variant for variant in product.variants.all() if variant.is_active]
+        variants = (
+            product.card_variants
+            if hasattr(product, "card_variants")
+            else [variant for variant in product.variants.all() if variant.is_active]
+        )
         cheapest = min(
             variants, key=lambda variant: variant.selling_price, default=None
         )
@@ -92,6 +103,15 @@ class ProductCardSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.DecimalField(max_digits=15, decimal_places=3))
     def get_available_quantity(self, product):
+        if hasattr(product, "card_variants"):
+            return sum(
+                (
+                    balance.on_hand_quantity - balance.reserved_quantity
+                    for variant in product.card_variants
+                    for balance in variant.card_inventory
+                ),
+                Decimal("0.000"),
+            )
         result = product.variants.filter(
             is_active=True,
             inventory_balances__warehouse__is_active=True,
@@ -109,6 +129,12 @@ class ProductCardSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.BooleanField())
     def get_is_in_stock(self, product):
+        if hasattr(product, "card_variants"):
+            return self.get_available_quantity(product) > 0 or any(
+                balance.allow_backorder
+                for variant in product.card_variants
+                for balance in variant.card_inventory
+            )
         return (
             self.get_available_quantity(product) > 0
             or product.variants.filter(
@@ -195,7 +221,24 @@ class HomepageSectionSerializer(serializers.ModelSerializer):
         products = (
             with_public_rating(products)
             .select_related("category", "brand")
-            .prefetch_related("images", "variants")
+            .prefetch_related(
+                "images",
+                Prefetch(
+                    "variants",
+                    queryset=ProductVariant.objects.filter(
+                        is_active=True
+                    ).prefetch_related(
+                        Prefetch(
+                            "inventory_balances",
+                            queryset=Inventory.objects.filter(
+                                warehouse__is_active=True
+                            ),
+                            to_attr="card_inventory",
+                        )
+                    ),
+                    to_attr="card_variants",
+                ),
+            )
             .order_by(ordering)[: section.item_limit]
         )
         return ProductCardSerializer(products, many=True).data

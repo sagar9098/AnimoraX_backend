@@ -178,6 +178,64 @@ def test_homepage_resolves_product_sources(storefront_setup):
     assert section["resolved_items"][0]["minimum_price"] == Decimal("100.00")
 
 
+def test_homepage_stock_query_count_does_not_grow_with_cards(
+    storefront_setup, django_assert_num_queries
+):
+    from apps.storefront.serializers import HomepageSectionSerializer
+
+    product = storefront_setup["approved"]
+    variant = storefront_setup["variant"]
+    balance = Inventory.objects.get(variant=variant)
+    section = HomepageSection.objects.create(
+        section_type=HomepageSection.Type.PRODUCT_GRID,
+        title="Stock query budget",
+        content_source={"category_slug": product.category.slug},
+        item_limit=20,
+    )
+
+    def cards():
+        # Products + images + active variants + their active-warehouse inventory.
+        with django_assert_num_queries(4):
+            return HomepageSectionSerializer(section).data["resolved_items"]
+
+    first = cards()[0]
+    assert first["available_quantity"] == Decimal("7.000")
+    assert first["is_in_stock"] is True
+    for index in range(6):
+        extra = Product.objects.create(
+            seller=product.seller,
+            category=product.category,
+            base_unit=product.base_unit,
+            name=f"Extra {index}",
+            slug=f"extra-{index}",
+            description="Stock query budget product",
+            status=Product.Status.APPROVED,
+        )
+        extra_variant = ProductVariant.objects.create(
+            product=extra, sku=f"QUERY-{index}", mrp=120, selling_price=100
+        )
+        Inventory.objects.create(
+            warehouse=balance.warehouse,
+            variant=extra_variant,
+            on_hand_quantity=0,
+            allow_backorder=index == 0,
+        )
+    result = cards()
+    assert len(result) == 7
+    by_name = {row["name"]: row for row in result}
+    assert by_name["Extra 0"]["is_in_stock"] is True
+    assert by_name["Extra 1"]["is_in_stock"] is False
+    balance.on_hand_quantity = balance.reserved_quantity
+    balance.save()
+    assert (
+        next(row for row in cards() if row["id"] == str(product.id))["is_in_stock"]
+        is False
+    )
+    balance.warehouse.is_active = False
+    balance.warehouse.save()
+    assert all(not row["is_in_stock"] for row in cards())
+
+
 def test_wishlist_is_idempotent_private_and_stock_aware(storefront_setup):
     client = storefront_setup["client"]
     product = storefront_setup["approved"]
