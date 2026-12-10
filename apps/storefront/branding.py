@@ -2,7 +2,9 @@ import hashlib
 from io import BytesIO
 
 from django.conf import settings
+from django.db import transaction
 from django.http import HttpResponse
+from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
@@ -18,6 +20,11 @@ from apps.common.api_cache import cached_read
 from apps.common.parsers import StrictJSONParser as JSONParser
 
 from .currency import STORE_CURRENCIES
+from .effects import (
+    EffectSettingsSerializer,
+    merge_effect_settings,
+    publish_effect_artwork,
+)
 from .models import StorefrontBranding
 
 
@@ -55,6 +62,7 @@ def logo_bytes(branding):
 class BrandingSerializer(serializers.Serializer):
     sakura_rain_enabled = serializers.BooleanField(required=False)
     christmas_enabled = serializers.BooleanField(required=False)
+    effect_settings = EffectSettingsSerializer(required=False)
     cdn_enabled = serializers.BooleanField(required=False)
     cdn_base_url = serializers.URLField(
         max_length=500, allow_blank=True, required=False
@@ -136,6 +144,8 @@ class PublicBrandingView(GenericAPIView):
             "cdn_enabled": branding.cdn_enabled,
             "sakura_rain_enabled": branding.sakura_rain_enabled,
             "christmas_enabled": branding.christmas_enabled,
+            "effect_settings": merge_effect_settings(branding.effect_settings),
+            "effect_server_time": timezone.now().isoformat(),
             "cdn_base_url": branding.cdn_base_url,
         }
         return Response({"status": "success", "data": data})
@@ -146,13 +156,28 @@ class AdminBrandingView(PublicBrandingView):
     permission_classes = (IsAdmin,)
     parser_classes = (JSONParser, MultiPartParser)
 
+    @transaction.atomic
     def patch(self, request):
         serializer = self.get_serializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         fields = dict(serializer.validated_data)
         if fields.pop("reset_logo", False) and "logo" not in fields:
             fields["logo"] = b""
-        branding, _ = StorefrontBranding.objects.update_or_create(pk=1, defaults=fields)
+        branding, _ = StorefrontBranding.objects.get_or_create(pk=1)
+        branding = StorefrontBranding.objects.select_for_update().get(pk=branding.pk)
+        if "effect_settings" in fields:
+            merged = merge_effect_settings(
+                branding.effect_settings, fields["effect_settings"]
+            )
+            effects = EffectSettingsSerializer(data=merged)
+            effects.is_valid(raise_exception=True)
+            fields["effect_settings"] = effects.validated_data
+            publish_effect_artwork(
+                fields["effect_settings"], branding.effect_settings, request.user
+            )
+        for name, value in fields.items():
+            setattr(branding, name, value)
+        branding.save()
         return self.branding_response(branding)
 
 

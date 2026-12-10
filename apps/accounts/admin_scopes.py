@@ -15,7 +15,7 @@ ADMIN_SCOPE_PATHS = {
     "shipping": ("admin/shipping/",),
     "operations": ("admin/shipping/", "admin/returns/", "admin/engagement/"),
     "appearance": ("admin/themes/",),
-    "storefront": ("admin/storefront/",),
+    "storefront": ("admin/storefront/", "uploads/"),
     "support": ("admin/engagement/support-tickets/",),
 }
 

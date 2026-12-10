@@ -21,7 +21,58 @@ class StorefrontBranding(models.Model):
     cdn_enabled = models.BooleanField(default=False)
     sakura_rain_enabled = models.BooleanField(default=False)
     christmas_enabled = models.BooleanField(default=False)
+    effect_settings = models.JSONField(default=dict, blank=True)
     cdn_base_url = models.URLField(max_length=500, blank=True)
+
+
+class GiftCampaign(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=180)
+    slug = models.SlugField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+    seo_title = models.CharField(max_length=200, blank=True)
+    seo_description = models.CharField(max_length=320, blank=True)
+    seo_keywords = models.CharField(max_length=500, blank=True)
+    products = models.ManyToManyField(
+        Product, blank=True, related_name="gift_campaigns"
+    )
+    discount_enabled = models.BooleanField(default=False)
+    discount_type = models.CharField(
+        max_length=16,
+        choices=(("percentage", "Percentage"), ("fixed", "Fixed amount")),
+        default="percentage",
+    )
+    discount_value = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    promotion = models.OneToOneField(
+        "promotions.Promotion",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="gift_campaign",
+    )
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    is_published = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-updated_at",)
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(discount_value__gte=0), name="gift_discount_nonnegative"
+            ),
+            models.CheckConstraint(
+                condition=Q(discount_type="fixed") | Q(discount_value__lte=100),
+                name="gift_percentage_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(starts_at__isnull=True)
+                | Q(ends_at__isnull=True)
+                | Q(ends_at__gt=F("starts_at")),
+                name="gift_schedule_valid",
+            ),
+        ]
 
 
 class HomepageSection(models.Model):

@@ -29,6 +29,7 @@ IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
 DOCUMENT_TYPES = IMAGE_TYPES | {"application/pdf"}
 PURPOSE_CONTENT_TYPES = {
     MediaAsset.Purpose.PRODUCT_IMAGE: IMAGE_TYPES,
+    MediaAsset.Purpose.STOREFRONT_IMAGE: IMAGE_TYPES,
     MediaAsset.Purpose.REVIEW_MEDIA: IMAGE_TYPES,
     MediaAsset.Purpose.RETURN_EVIDENCE: DOCUMENT_TYPES,
     MediaAsset.Purpose.SUPPORT_ATTACHMENT: DOCUMENT_TYPES,
@@ -118,6 +119,11 @@ def _extension_for(filename, content_type):
 
 def create_media_asset(*, owner, purpose, original_name, content_type, size):
     from .media_storage import default_storage
+
+    if purpose == MediaAsset.Purpose.STOREFRONT_IMAGE and not (
+        owner.is_superuser or owner.groups.filter(name="admin").exists()
+    ):
+        raise PermissionDenied("Only administrators can upload storefront artwork.")
 
     content_type = content_type.casefold()
     if purpose not in PURPOSE_CONTENT_TYPES:
@@ -554,6 +560,13 @@ def can_access_media(user, asset):
 
     if user.is_authenticated and (asset.owner_id == user.id or user.is_staff):
         return True
+    if asset.purpose == MediaAsset.Purpose.STOREFRONT_IMAGE:
+        from apps.storefront.effects import effect_artwork_query
+        from apps.storefront.models import StorefrontBranding
+
+        return StorefrontBranding.objects.filter(
+            effect_artwork_query(asset.id), pk=1
+        ).exists()
     if ProductImage.objects.filter(
         asset_id=asset.id,
         product__status="approved",

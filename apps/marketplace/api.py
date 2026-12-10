@@ -481,6 +481,11 @@ class PromotionAdminViewSet(AdminResource):
     queryset = Promotion.objects.prefetch_related("products", "categories", "sellers")
     search_fields = ("name",)
 
+    def perform_update(self, serializer):
+        if hasattr(serializer.instance, "gift_campaign"):
+            raise ValidationError("Edit this discount through its gift campaign page.")
+        super().perform_update(serializer)
+
     @action(detail=True, methods=("post",))
     def approve(self, request, pk=None, **kwargs):
         offer = self.get_object()

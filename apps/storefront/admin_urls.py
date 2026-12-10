@@ -3,11 +3,13 @@ from rest_framework.routers import DefaultRouter
 
 from .admin_views import AdminHomepageSectionViewSet
 from .branding import AdminBrandingView
+from .campaigns import AdminGiftCampaignViewSet
 from .language_views import AdminLanguageSettingsView
 
 app_name = "storefront-admin"
 
 router = DefaultRouter()
+router.register("gift-campaigns", AdminGiftCampaignViewSet, basename="gift-campaign")
 router.register(
     "homepage-sections",
     AdminHomepageSectionViewSet,

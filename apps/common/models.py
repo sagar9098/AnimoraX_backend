@@ -69,6 +69,7 @@ class DatabaseArchive(models.Model):
 class MediaAsset(models.Model):
     class Purpose(models.TextChoices):
         PRODUCT_IMAGE = "product_image", "Product image"
+        STOREFRONT_IMAGE = "storefront_image", "Storefront artwork"
         REVIEW_MEDIA = "review_media", "Review media"
         RETURN_EVIDENCE = "return_evidence", "Return evidence"
         SUPPORT_ATTACHMENT = "support_attachment", "Support attachment"
