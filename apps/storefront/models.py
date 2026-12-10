@@ -20,6 +20,7 @@ class StorefrontBranding(models.Model):
     logo = models.BinaryField(default=bytes, editable=False)
     cdn_enabled = models.BooleanField(default=False)
     sakura_rain_enabled = models.BooleanField(default=False)
+    christmas_enabled = models.BooleanField(default=False)
     cdn_base_url = models.URLField(max_length=500, blank=True)
 
 

@@ -54,6 +54,7 @@ def logo_bytes(branding):
 
 class BrandingSerializer(serializers.Serializer):
     sakura_rain_enabled = serializers.BooleanField(required=False)
+    christmas_enabled = serializers.BooleanField(required=False)
     cdn_enabled = serializers.BooleanField(required=False)
     cdn_base_url = serializers.URLField(
         max_length=500, allow_blank=True, required=False
@@ -134,6 +135,7 @@ class PublicBrandingView(GenericAPIView):
             "logo_version": hashlib.sha256(logo_bytes(branding)).hexdigest()[:16],
             "cdn_enabled": branding.cdn_enabled,
             "sakura_rain_enabled": branding.sakura_rain_enabled,
+            "christmas_enabled": branding.christmas_enabled,
             "cdn_base_url": branding.cdn_base_url,
         }
         return Response({"status": "success", "data": data})
