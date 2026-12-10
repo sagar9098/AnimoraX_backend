@@ -75,6 +75,7 @@ def test_effect_settings_merge_without_erasing_other_effects(admin):
         {"christmas": {"corner_image_url": "/images/../private.png"}},
         {"christmas": {"corner_image_url": "/images/%2e%2e/private.png"}},
         {"sakura": {"unknown": True}},
+        {"christmas": {"particle_color_mode": "unrestricted"}},
         {
             "christmas": {
                 "starts_at": "2026-12-26T00:00:00Z",
@@ -88,6 +89,30 @@ def test_effects_reject_unbounded_or_unsafe_configuration(admin, patch):
     assert (
         client.patch(PATH, {"effect_settings": patch}, format="json").status_code == 400
     )
+
+
+def test_theme_colour_mode_defaults_and_admin_override(admin):
+    client, _ = admin
+    config = (
+        APIClient().get("/api/v1/storefront/branding/").data["data"]["effect_settings"]
+    )
+    assert config["christmas"]["particle_color_mode"] == "theme"
+    result = client.patch(
+        PATH,
+        {
+            "effect_settings": {
+                "christmas": {
+                    "particle_color_mode": "custom",
+                    "particle_color": "#123456",
+                }
+            }
+        },
+        format="json",
+    )
+    assert result.status_code == 200
+    saved = StorefrontBranding.objects.get(pk=1).effect_settings["christmas"]
+    assert saved["particle_color_mode"] == "custom"
+    assert saved["particle_color"] == "#123456"
 
 
 def test_partial_schedule_validation_uses_saved_start(admin):
