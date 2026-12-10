@@ -21,6 +21,7 @@ class StorefrontBranding(models.Model):
     cdn_enabled = models.BooleanField(default=False)
     sakura_rain_enabled = models.BooleanField(default=False)
     christmas_enabled = models.BooleanField(default=False)
+    new_year_enabled = models.BooleanField(default=False)
     effect_settings = models.JSONField(default=dict, blank=True)
     cdn_base_url = models.URLField(max_length=500, blank=True)
 

@@ -71,13 +71,37 @@ DEFAULT_EFFECT_SETTINGS = {
         "highlight_color": "#ffe1eb",
     },
 }
+# Separate settings preserve Christmas campaigns when New Year is edited.
+DEFAULT_EFFECT_SETTINGS["new_year"] = {
+    **deepcopy(DEFAULT_EFFECT_SETTINGS["christmas"]),
+    "snow_enabled": True,
+    "corners_enabled": False,
+    "tree_enabled": False,
+    "tree_image_url": "",
+    "particle_color": "#d6ad52",
+    "hero_title": "Hello 2027. A fresh start.",
+    "hero_description": (
+        "Discover thoughtful gifts and everyday favourites for the year ahead."
+    ),
+    "hero_eyebrow": "The New Year edit",
+    "hero_cta_label": "Shop New Year",
+    "hero_image_url": "/images/effects/new-year-hero.webp",
+    "ribbon_text": "New beginnings, thoughtful finds",
+    "ribbon_link_label": "Explore the New Year edit",
+    "fireworks_enabled": True,
+    "fireworks_count": 4,
+    "mobile_fireworks_count": 2,
+    "fireworks_interval_seconds": 8,
+    "fireworks_size": 140,
+    "fireworks_opacity": 0.55,
+}
 
 
 def merge_effect_settings(current, update=None):
     merged = deepcopy(DEFAULT_EFFECT_SETTINGS)
     for source in (current or {}, update or {}):
         for key, value in source.items():
-            if key in ("christmas", "sakura"):
+            if key in ("christmas", "sakura", "new_year"):
                 merged[key].update(value)
             else:
                 merged[key] = value
@@ -218,13 +242,41 @@ class ChristmasSettingsSerializer(ParticleSettingsSerializer):
         return attrs
 
 
+class NewYearSettingsSerializer(ChristmasSettingsSerializer):
+    fireworks_enabled = serializers.BooleanField(required=False)
+    fireworks_count = serializers.IntegerField(min_value=1, max_value=6, required=False)
+    mobile_fireworks_count = serializers.IntegerField(
+        min_value=1, max_value=3, required=False
+    )
+    fireworks_interval_seconds = serializers.IntegerField(
+        min_value=5, max_value=30, required=False
+    )
+    fireworks_size = serializers.IntegerField(
+        min_value=60, max_value=220, required=False
+    )
+    fireworks_opacity = serializers.FloatField(
+        min_value=0.1, max_value=0.8, required=False
+    )
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if attrs.get("mobile_fireworks_count", 1) > attrs.get("fireworks_count", 6):
+            raise serializers.ValidationError(
+                {"mobile_fireworks_count": "Mobile count cannot exceed desktop count."}
+            )
+        return attrs
+
+
 class SakuraSettingsSerializer(ParticleSettingsSerializer):
     highlight_color = serializers.RegexField(r"^#[0-9a-fA-F]{6}$", required=False)
 
 
 class EffectSettingsSerializer(serializers.Serializer):
-    priority = serializers.ChoiceField(choices=("christmas", "sakura"), required=False)
+    priority = serializers.ChoiceField(
+        choices=("christmas", "sakura", "new_year"), required=False
+    )
     christmas = ChristmasSettingsSerializer(required=False)
+    new_year = NewYearSettingsSerializer(required=False)
     sakura = SakuraSettingsSerializer(required=False)
 
 
@@ -273,6 +325,7 @@ def effect_artwork_query(asset_id):
     query = Q()
     for effect, slots in (
         ("christmas", ("hero", "corner", "tree", "particle")),
+        ("new_year", ("hero", "corner", "tree", "particle")),
         ("sakura", ("particle",)),
     ):
         for slot in slots:

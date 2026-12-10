@@ -62,6 +62,7 @@ def logo_bytes(branding):
 class BrandingSerializer(serializers.Serializer):
     sakura_rain_enabled = serializers.BooleanField(required=False)
     christmas_enabled = serializers.BooleanField(required=False)
+    new_year_enabled = serializers.BooleanField(required=False)
     effect_settings = EffectSettingsSerializer(required=False)
     cdn_enabled = serializers.BooleanField(required=False)
     cdn_base_url = serializers.URLField(
@@ -144,6 +145,7 @@ class PublicBrandingView(GenericAPIView):
             "cdn_enabled": branding.cdn_enabled,
             "sakura_rain_enabled": branding.sakura_rain_enabled,
             "christmas_enabled": branding.christmas_enabled,
+            "new_year_enabled": branding.new_year_enabled,
             "effect_settings": merge_effect_settings(branding.effect_settings),
             "effect_server_time": timezone.now().isoformat(),
             "cdn_base_url": branding.cdn_base_url,

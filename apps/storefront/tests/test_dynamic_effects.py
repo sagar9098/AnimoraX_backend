@@ -212,3 +212,74 @@ def test_non_admin_cannot_upload_storefront_artwork():
         format="json",
     )
     assert result.status_code == 403
+
+
+@pytest.mark.parametrize("effect", ["new_year"])
+def test_new_year_artwork_publishing_and_independent_configuration(admin, effect):
+    client, user = admin
+    asset = MediaAsset.objects.create(
+        owner=user,
+        purpose="storefront_image",
+        original_name="new-year.webp",
+        content_type="image/webp",
+        expected_size=10,
+        storage_key="new-year-test.webp",
+        status="clean",
+        expires_at=timezone.now() + timedelta(days=1),
+    )
+    response = client.patch(
+        PATH,
+        {
+            "new_year_enabled": True,
+            "effect_settings": {
+                "priority": "new_year",
+                effect: {
+                    "hero_title": "Welcome 2028",
+                    "fireworks_count": 5,
+                    "mobile_fireworks_count": 2,
+                    "hero_asset_id": str(asset.pk),
+                },
+            },
+        },
+        format="json",
+    )
+    assert response.status_code == 200, response.data
+    asset.refresh_from_db()
+    assert can_access_media(AnonymousUser(), asset)
+    public = APIClient().get("/api/v1/storefront/branding/").data["data"]
+    assert public["new_year_enabled"] is True
+    assert public["effect_settings"][effect]["hero_title"] == "Welcome 2028"
+    assert public["effect_settings"][effect]["fireworks_count"] == 5
+    assert (
+        public["effect_settings"]["christmas"]["hero_title"]
+        == "Christmas gifting, your way"
+    )
+    assert (
+        client.patch(
+            PATH, {"effect_settings": {effect: {"hero_asset_id": None}}}, format="json"
+        ).status_code
+        == 200
+    )
+    assert not can_access_media(AnonymousUser(), asset)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"fireworks_count": 7},
+        {"fireworks_count": 1, "mobile_fireworks_count": 2},
+        {"mobile_fireworks_count": 4},
+        {"fireworks_size": 1000},
+        {"fireworks_interval_seconds": 1},
+        {"fireworks_opacity": 1},
+        {"hero_href": "//evil.test"},
+    ],
+)
+def test_new_year_rejects_unbounded_fireworks(admin, values):
+    client, _ = admin
+    assert (
+        client.patch(
+            PATH, {"effect_settings": {"new_year": values}}, format="json"
+        ).status_code
+        == 400
+    )
