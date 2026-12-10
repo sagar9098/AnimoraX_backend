@@ -25,6 +25,7 @@ COMMON_DEFAULTS = {
     "opacity": 0.65,
     "drift_px": 50,
     "particle_color": "#ffffff",
+    "particle_color_mode": "custom",
     "particle_image_url": "",
     "particle_asset_id": None,
 }
@@ -33,6 +34,7 @@ DEFAULT_EFFECT_SETTINGS = {
     "christmas": {
         **COMMON_DEFAULTS,
         "snow_enabled": True,
+        "particle_color_mode": "theme",
         "corners_enabled": True,
         "corner_size": 220,
         "corner_image_url": "/images/effects/christmas-corner.webp",
@@ -149,6 +151,9 @@ class ParticleSettingsSerializer(serializers.Serializer):
     drift_px = serializers.IntegerField(min_value=0, max_value=150, required=False)
     opacity = serializers.FloatField(min_value=0.1, max_value=1, required=False)
     particle_color = serializers.RegexField(r"^#[0-9a-fA-F]{6}$", required=False)
+    particle_color_mode = serializers.ChoiceField(
+        choices=("theme", "custom"), required=False
+    )
     particle_image_url = ArtworkURLField(required=False)
     particle_asset_id = serializers.UUIDField(required=False, allow_null=True)
 
