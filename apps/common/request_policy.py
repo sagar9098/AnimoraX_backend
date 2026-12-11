@@ -197,6 +197,20 @@ def client_identity(request):
     return "ip:" + address
 
 
+def bucket_identity(request):
+    identity = client_identity(request)
+    if request.method in ("GET", "HEAD"):
+        from django.urls import Resolver404, resolve
+
+        try:
+            match = resolve(request.path)
+            # Route templates contain converters, not product IDs or filters.
+            identity += ":read:" + match.route
+        except Resolver404:
+            pass
+    return identity
+
+
 def consume_local(key, capacity, refill):
     now = time.monotonic()
     with _local_lock:
@@ -256,6 +270,10 @@ class TokenBucketMiddleware:
             or not request.path.startswith("/api/v1/")
             or request.path in {"/api/v1/health/", "/api/v1/health/ready/"}
             or request.method == "OPTIONS"
+            or (
+                request.method in ("GET", "HEAD")
+                and request.path == "/api/v1/storefront/branding/logo/"
+            )
         ):
             return self.get_response(request)
         from .media import public_image_download_asset
@@ -268,7 +286,7 @@ class TokenBucketMiddleware:
         )
         key = cache.make_key(
             "token-bucket:"
-            + hashlib.sha256(client_identity(request).encode()).hexdigest()
+            + hashlib.sha256(bucket_identity(request).encode()).hexdigest()
         )
         mode = "redis"
         try:

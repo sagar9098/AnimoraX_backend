@@ -184,6 +184,7 @@ class AdminBrandingView(PublicBrandingView):
 
 
 class BrandingLogoView(GenericAPIView):
+    throttle_classes = ()
     authentication_classes = ()
     permission_classes = (AllowAny,)
 

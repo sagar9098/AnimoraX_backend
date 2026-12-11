@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import fakeredis
 import pytest
@@ -131,10 +132,11 @@ def request_for(user, path="/api/v1/products/"):
     REDIS_URL="redis://test",
     DEBUG=False,
 )
-def test_user_bucket_is_shared_across_endpoints_and_refills(bucket_store):
+def test_user_read_buckets_are_isolated_and_refill(bucket_store):
     middleware = policy.TokenBucketMiddleware(lambda r: HttpResponse())
     assert middleware(request_for("one")).status_code == 200
     assert middleware(request_for("one", "/api/v1/orders/")).status_code == 200
+    assert middleware(request_for("one")).status_code == 200
     denied = middleware(request_for("one"))
     assert denied.status_code == 429 and denied["Retry-After"] == "1"
     assert middleware(request_for("two")).status_code == 200
@@ -214,3 +216,29 @@ def test_only_trusted_proxy_chain_is_removed():
         HTTP_X_FORWARDED_FOR="198.51.100.9, 192.0.2.8",
     )
     assert policy.client_identity(request) == "ip:192.0.2.8"
+
+
+def test_read_bucket_uses_route_template_not_object_id_or_query():
+    first = RequestFactory().get(
+        "/api/v1/products/00000000-0000-0000-0000-000000000001/?page=1"
+    )
+    second = RequestFactory().get(
+        "/api/v1/products/00000000-0000-0000-0000-000000000002/?page=2"
+    )
+    assert ":read:" in policy.bucket_identity(first)
+    assert policy.bucket_identity(first) == policy.bucket_identity(second)
+    first.method = "POST"
+    second.path = "/api/v1/orders/"
+    second.method = "POST"
+    assert policy.bucket_identity(first) == policy.bucket_identity(second)
+
+
+@override_settings(API_TOKEN_BUCKET_ENABLED=True)
+def test_branding_logo_does_not_consume_shared_budget():
+    with patch.object(
+        policy, "bucket_identity", side_effect=AssertionError("consumed")
+    ):
+        response = policy.TokenBucketMiddleware(lambda request: HttpResponse())(
+            RequestFactory().get("/api/v1/storefront/branding/logo/")
+        )
+    assert response.status_code == 200
