@@ -334,7 +334,7 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_THROTTLE_CLASSES": [
         "apps.common.throttling.EndpointAnonRateThrottle",
-        "rest_framework.throttling.UserRateThrottle",
+        "apps.common.throttling.EndpointUserRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": env_value("API_ANON_THROTTLE_RATE", "120/min"),
