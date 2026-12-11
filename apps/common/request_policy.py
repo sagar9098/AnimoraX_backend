@@ -258,6 +258,10 @@ class TokenBucketMiddleware:
             or request.method == "OPTIONS"
         ):
             return self.get_response(request)
+        from .media import public_image_download_asset
+
+        if public_image_download_asset(request) is not None:
+            return self.get_response(request)
         capacity, refill = (
             settings.API_TOKEN_BUCKET_CAPACITY,
             settings.API_TOKEN_BUCKET_REFILL_PER_SECOND,

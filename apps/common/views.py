@@ -25,6 +25,7 @@ from .media import (
     create_media_asset,
     issue_upload_target,
     local_asset_path,
+    public_image_download_asset,
     remote_download_url,
 )
 from .models import MediaAsset
@@ -192,12 +193,17 @@ class MediaCompleteView(APIView):
 class MediaDownloadView(APIView):
     permission_classes = (AllowAny,)
 
+    def get_throttles(self):
+        if public_image_download_asset(self.request) is not None:
+            return []
+        return super().get_throttles()
+
     @extend_schema(
         responses={(200, "application/octet-stream"): OpenApiTypes.BINARY, 302: None},
         description="Download a clean asset or receive a storage gateway redirect.",
     )
     def get(self, request, asset_id):
-        asset = get_object_or_404(
+        asset = public_image_download_asset(request) or get_object_or_404(
             MediaAsset,
             pk=asset_id,
             status=MediaAsset.Status.CLEAN,

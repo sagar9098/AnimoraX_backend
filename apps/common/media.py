@@ -592,3 +592,35 @@ def can_access_media(user, asset):
         or support_message.filter(ticket__assigned_to_id=user.id).exists()
         or user.groups.filter(name__in=("admin", "support_agent")).exists()
     )
+
+
+def public_image_download_asset(request):
+    """Resolve only clean, anonymously accessible images on the download route."""
+    import re
+
+    from django.contrib.auth.models import AnonymousUser
+
+    if hasattr(request, "_public_image_download_asset"):
+        return request._public_image_download_asset
+    asset = None
+    match = re.fullmatch(
+        r"/api/v1/uploads/([0-9a-fA-F-]{36})/download/", request.path
+    )
+    if request.method in ("GET", "HEAD") and match:
+        from uuid import UUID
+
+        try:
+            asset_id = UUID(match.group(1))
+        except ValueError:
+            asset_id = None
+        if asset_id:
+            candidate = MediaAsset.objects.filter(
+                pk=asset_id,
+                status=MediaAsset.Status.CLEAN,
+                purpose__in=("product_image", "storefront_image", "review_media"),
+                content_type__in=IMAGE_TYPES,
+            ).first()
+            if candidate and can_access_media(AnonymousUser(), candidate):
+                asset = candidate
+    request._public_image_download_asset = asset
+    return asset
