@@ -286,7 +286,28 @@ def response_cache(request, loader, policy, private=False):
                 "ttl": scheduled_ttl(policy, ttl),
             }
 
-        value, outcome = singleflight(key, build, lambda value: value["ttl"])
+        # Generation-scoped keys ensure administrative invalidation also drops
+        # stale snapshots. Never retain prices, stock, schedules or private data.
+        stale_safe = not private and policy in {
+            "category_tree",
+            "catalogue",
+            "category_schema",
+            "content_list",
+            "content_detail",
+            "branding",
+            "currencies",
+            "seo",
+        }
+        stale_key = key + ":stale"
+        try:
+            value, outcome = singleflight(key, build, lambda value: value["ttl"])
+        except CacheBusy:
+            value = cache.get(stale_key, _MISSING) if stale_safe else _MISSING
+            if value is _MISSING:
+                raise
+            outcome = "STALE"
+        if stale_safe and outcome != "STALE":
+            cache.set(stale_key, value, timeout=value["ttl"] + 60)
         response = Response(
             copy.deepcopy(value["data"]),
             status=value["status"],
