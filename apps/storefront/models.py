@@ -9,6 +9,7 @@ from apps.products.models import Product, ProductVariant
 
 
 class StorefrontLanguageSettings(models.Model):
+    default_locale = models.CharField(max_length=16, default="en")
     enabled_locales = models.JSONField(default=list)
 
 

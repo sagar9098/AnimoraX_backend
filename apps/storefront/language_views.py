@@ -11,11 +11,27 @@ from .models import StorefrontLanguageSettings
 
 
 class LanguageSettingsSerializer(serializers.Serializer):
+    default_locale = serializers.ChoiceField(choices=SUPPORTED_LOCALES, required=False)
     enabled_locales = serializers.ListField(
         child=serializers.ChoiceField(choices=SUPPORTED_LOCALES),
         allow_empty=False,
         max_length=len(SUPPORTED_LOCALES),
     )
+
+    def validate(self, attrs):
+        current = StorefrontLanguageSettings.objects.filter(pk=1).first()
+        enabled = attrs["enabled_locales"]
+        default = attrs.get(
+            "default_locale", current.default_locale if current else "en"
+        )
+        if default not in enabled:
+            if "default_locale" in attrs:
+                raise serializers.ValidationError(
+                    {"default_locale": "Default language must be enabled."}
+                )
+            default = enabled[0]
+        attrs["default_locale"] = default
+        return attrs
 
     def validate_enabled_locales(self, values):
         chosen = set(values)
@@ -28,12 +44,14 @@ class PublicLanguageSettingsView(GenericAPIView):
     serializer_class = LanguageSettingsSerializer
 
     def get(self, request):
-        enabled = (
-            StorefrontLanguageSettings.objects.filter(pk=1)
-            .values_list("enabled_locales", flat=True)
-            .first()
-        )
-        data = {"enabled_locales": enabled or list(SUPPORTED_LOCALES)}
+        settings = StorefrontLanguageSettings.objects.filter(pk=1).first()
+        enabled = settings.enabled_locales if settings else []
+        enabled = enabled or list(SUPPORTED_LOCALES)
+        default = settings.default_locale if settings else "en"
+        data = {
+            "enabled_locales": enabled,
+            "default_locale": default if default in enabled else enabled[0],
+        }
         return Response({"status": "success", "data": data})
 
 
