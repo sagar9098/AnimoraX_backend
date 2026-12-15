@@ -272,7 +272,11 @@ class TokenBucketMiddleware:
             or request.method == "OPTIONS"
             or (
                 request.method in ("GET", "HEAD")
-                and request.path == "/api/v1/storefront/branding/logo/"
+                and request.path
+                in {
+                    "/api/v1/storefront/branding/logo/",
+                    "/api/v1/storefront/branding/favicon/",
+                }
             )
         ):
             return self.get_response(request)

@@ -193,3 +193,21 @@ class BrandingLogoView(GenericAPIView):
         response = HttpResponse(logo_bytes(get_branding()), content_type="image/png")
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class BrandingFaviconView(BrandingLogoView):
+    """Public, square search favicon independent of uploaded logo aspect ratio."""
+
+    def get(self, request):
+        with Image.open(BytesIO(logo_bytes(get_branding()))) as image:
+            icon = ImageOps.contain(image.convert("RGBA"), (96, 96))
+            square = Image.new("RGBA", (96, 96), (255, 255, 255, 0))
+            square.alpha_composite(
+                icon, ((96 - icon.width) // 2, (96 - icon.height) // 2)
+            )
+            output = BytesIO()
+            square.save(output, format="PNG")
+        response = HttpResponse(output.getvalue(), content_type="image/png")
+        response["Cache-Control"] = "public, max-age=3600"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
