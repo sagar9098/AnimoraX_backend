@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
+from django.urls import include, path
 from rest_framework.test import APIClient
 
 from apps.licensing.crypto import (
@@ -32,6 +33,18 @@ from apps.licensing.providers import VerifiedSale
 pytestmark = pytest.mark.django_db
 
 PURCHASE_CODE = "11111111-2222-3333-4444-555555555555"
+
+# Isolated author-service harness; these routes are never mounted by config.urls.
+urlpatterns = [path("api/v1/licences/", include("apps.licensing.urls"))]
+
+
+@pytest.fixture(autouse=True)
+def isolated_author_service(settings):
+    settings.ROOT_URLCONF = __name__
+    settings.MIDDLEWARE = [
+        middleware for middleware in settings.MIDDLEWARE
+        if middleware != "apps.installation.enforcement.LicenceEnforcementMiddleware"
+    ]
 
 
 class StubVerifier:

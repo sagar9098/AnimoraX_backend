@@ -387,7 +387,8 @@ PRODUCT_MAX_GENERATED_VARIANTS = 100
 CHECKOUT_QUOTE_TTL_MINUTES = 10
 ORDER_RESERVATION_EXPIRY_MINUTES = 30
 PAYMENT_REQUEST_TIMEOUT_SECONDS = 10
-LICENSE_SERVER_ROLE = env_value("LICENSE_SERVER_ROLE", "customer")
+# Marketplace installations are always licence clients. Author hosting is separate.
+LICENSE_SERVER_ROLE = "customer"
 APP_VERSION = env_value("APP_VERSION", "1.1.0")
 # Name printed on invoices as the marketplace ("Sold by X via ...").
 INVOICE_MARKETPLACE_NAME = env_value("INVOICE_MARKETPLACE_NAME", "AnimoraX")
@@ -580,8 +581,3 @@ SPECTACULAR_SETTINGS = {
         ),
     },
 }
-
-if LICENSE_SERVER_ROLE == "author":
-    SPECTACULAR_SETTINGS["ENUM_NAME_OVERRIDES"]["LicenseActivationStatusEnum"] = (
-        "apps.licensing.models.LICENSE_ACTIVATION_STATUS_CHOICES"
-    )

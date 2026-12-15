@@ -7,9 +7,9 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.contrib.auth.models import Group
 from django.core.cache import cache
-from django.test import override_settings
+from django.urls import Resolver404, resolve
 from django.utils import timezone
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APIRequestFactory
 
 from apps.accounts.models import User
 from apps.accounts.roles import ADMIN_ROLE, CUSTOMER_ROLE
@@ -18,6 +18,10 @@ from apps.installation import services
 from apps.installation.models import InstallationLicence
 from apps.licensing.models import LicenseActivation, LicenseProduct, LicenseRelease
 from apps.licensing.providers import VerifiedSale
+from apps.licensing.views import (
+    ActivateLicenseView, ValidateLicenseView, DeactivateLicenseView,
+    TransferLicenseView, ReleaseCheckView,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -69,7 +73,14 @@ def author_server(settings):
         current_version="1.1.0",
         maximum_production_activations=1,
     )
-    author = APIClient()
+    author = APIRequestFactory()
+    author_views = {
+        "activate": ActivateLicenseView,
+        "validate": ValidateLicenseView,
+        "deactivate": DeactivateLicenseView,
+        "transfer": TransferLicenseView,
+        "releases/check": ReleaseCheckView,
+    }
     state = {"down": False}
 
     def fake_call(endpoint, payload, *, timeout=None):
@@ -79,15 +90,17 @@ def author_server(settings):
             )
         # The author server is a separate deployment in production.
         with (
-            override_settings(LICENSE_SERVER_ROLE="author"),
             patch(
                 "apps.licensing.services.get_sale_verifier", return_value=StubEnvato()
             ),
+            patch("apps.licensing.views.reverse", side_effect=lambda name, kwargs:
+                  "/api/v1/licences/releases/download/" + kwargs["signed"] + "/"),
         ):
-            response = author.post(
+            request = author.post(
                 f"/api/v1/licences/{endpoint.strip('/')}/", payload, format="json"
             )
-        body = response.json()
+            response = author_views[endpoint.strip('/')].as_view()(request)
+        body = response.data
         if response.status_code >= 400:
             raise licence_client.LicenceServerError(licence_client._error_message(body))
         return body["data"]
@@ -280,9 +293,19 @@ def test_forged_token_does_not_unlock(buyer_install):
     assert APIClient().get("/api/v1/products/").status_code == 403
 
 
-def test_author_server_is_never_locked(settings):
+def test_author_role_cannot_disable_customer_enforcement(settings):
     settings.LICENSE_SERVER_ROLE = "author"
-    assert APIClient().get("/api/v1/products/").status_code == 200
+    assert APIClient().get("/api/v1/products/").status_code == 403
+    assert services.licence_status()["server_role"] == "customer"
+
+
+@pytest.mark.parametrize("path", [
+    "/api/v1/licences/activate/", "/api/v1/admin/licensing/products/",
+])
+def test_author_routes_are_not_mounted(settings, path):
+    settings.LICENSE_SERVER_ROLE = "author"
+    with pytest.raises(Resolver404):
+        resolve(path)
 
 
 def test_superuser_keeps_django_admin_for_data_recovery(buyer_install, client):

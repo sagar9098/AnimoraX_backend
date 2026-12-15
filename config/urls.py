@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
@@ -55,9 +54,3 @@ urlpatterns = [
         name="api-docs",
     ),
 ]
-
-if settings.LICENSE_SERVER_ROLE == "author":
-    urlpatterns += [
-        path("api/v1/licences/", include("apps.licensing.urls")),
-        path("api/v1/admin/licensing/", include("apps.licensing.admin_urls")),
-    ]

@@ -85,7 +85,7 @@ def licence_status(licence=None):
         "update_available": update_available,
         "release_notes": licence.release_notes if update_available else "",
         "server_configured": bool(settings.LICENSE_SERVER_URL),
-        "server_role": settings.LICENSE_SERVER_ROLE,
+        "server_role": "customer",
     }
 
 

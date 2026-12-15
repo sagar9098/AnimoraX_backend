@@ -26,7 +26,6 @@ keep Django-admin access for recovery and export while a store is locked.
 ==============================================================================
 """
 
-from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpResponse, JsonResponse
 
@@ -59,7 +58,7 @@ LOCKED_MESSAGE = (
 
 
 def enforcement_enabled():
-    return settings.LICENSE_SERVER_ROLE == "customer"
+    return True
 
 
 def clear_licence_state_cache():
