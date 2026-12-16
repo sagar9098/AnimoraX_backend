@@ -1,3 +1,5 @@
+from apps.orders.client_context import request_client
+
 """Checkout scoped by a hashed guest-cart secret; never grants an account login."""
 
 import uuid
@@ -142,6 +144,7 @@ class GuestCheckoutView(EnvelopeMixin, APIView):
             serializer.is_valid(raise_exception=True)
             try:
                 order, created = create_order_from_quote(
+                    client_context=request_client(request),
                     user=session.user,
                     quote_id=serializer.validated_data["checkout_quote"],
                     idempotency_key=serializer.validated_data["idempotency_key"],

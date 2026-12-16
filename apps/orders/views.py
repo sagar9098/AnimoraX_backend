@@ -1,3 +1,4 @@
+from apps.orders.client_context import request_client
 from rest_framework import mixins, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -73,6 +74,7 @@ class CustomerOrderViewSet(
         serializer.is_valid(raise_exception=True)
         try:
             order, created = create_order_from_quote(
+                client_context=request_client(request),
                 user=request.user,
                 quote_id=serializer.validated_data["checkout_quote"],
                 idempotency_key=serializer.validated_data["idempotency_key"],

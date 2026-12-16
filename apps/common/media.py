@@ -564,9 +564,43 @@ def can_access_media(user, asset):
         from apps.storefront.effects import effect_artwork_query
         from apps.storefront.models import StorefrontBranding
 
-        return StorefrontBranding.objects.filter(
+        if StorefrontBranding.objects.filter(
             effect_artwork_query(asset.id), pk=1
-        ).exists()
+        ).exists():
+            return True
+        from apps.storefront.models import HomepageSection
+        from django.db.models import Q
+        from django.utils import timezone
+        from urllib.parse import urlsplit
+        import re
+
+        def references(value):
+            if isinstance(value, dict):
+                for key, child in value.items():
+                    if key in {"image_url", "dark_image_url"} and isinstance(
+                        child, str
+                    ):
+                        match = re.fullmatch(
+                            r"/api/(?:backend|v1)/uploads/([0-9a-fA-F-]{36})/download/?",
+                            urlsplit(child).path,
+                        )
+                        if match and match.group(1).lower() == str(asset.id):
+                            return True
+                    elif isinstance(child, (dict, list)) and references(child):
+                        return True
+            elif isinstance(value, list):
+                return any(references(child) for child in value)
+            return False
+
+        now = timezone.now()
+        audience = ("all", "customer") if user.is_authenticated else ("all", "guest")
+        sections = HomepageSection.objects.filter(
+            Q(starts_at__isnull=True) | Q(starts_at__lte=now),
+            Q(ends_at__isnull=True) | Q(ends_at__gte=now),
+            is_active=True,
+            audience__in=audience,
+        ).values_list("configuration", flat=True)
+        return any(references(config) for config in sections)
     if ProductImage.objects.filter(
         asset_id=asset.id,
         product__status="approved",
@@ -603,9 +637,7 @@ def public_image_download_asset(request):
     if hasattr(request, "_public_image_download_asset"):
         return request._public_image_download_asset
     asset = None
-    match = re.fullmatch(
-        r"/api/v1/uploads/([0-9a-fA-F-]{36})/download/", request.path
-    )
+    match = re.fullmatch(r"/api/v1/uploads/([0-9a-fA-F-]{36})/download/", request.path)
     if request.method in ("GET", "HEAD") and match:
         from uuid import UUID
 

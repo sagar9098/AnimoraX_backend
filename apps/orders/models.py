@@ -42,6 +42,8 @@ ORDER_STATUS_CHOICES = OrderStatus.choices
 
 
 class Order(models.Model):
+    booking_source = models.CharField(max_length=16, default="unknown", editable=False)
+    client_details = models.JSONField(default=dict, editable=False)
     stock_expired_at = models.DateTimeField(null=True, blank=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     order_number = models.CharField(

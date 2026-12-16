@@ -1,4 +1,6 @@
 from rest_framework import status
+from django.db import transaction
+from .homepage_media import retain_homepage_media
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
@@ -31,20 +33,24 @@ class AdminHomepageSectionViewSet(ModelViewSet):
             {"status": "success", "data": self.get_serializer(self.get_object()).data}
         )
 
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        section = serializer.save()
+        retain_homepage_media(section, request.user)
         return Response(
             {"status": "success", "data": serializer.data},
             status=status.HTTP_201_CREATED,
         )
 
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
         serializer = self.get_serializer(
             self.get_object(), data=request.data, partial=partial
         )
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        section = serializer.save()
+        retain_homepage_media(section, request.user)
         return Response({"status": "success", "data": serializer.data})

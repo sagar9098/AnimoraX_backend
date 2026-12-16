@@ -104,7 +104,9 @@ def _variant_snapshot(variant):
     }
 
 
-def create_order_from_quote(*, user, quote_id, idempotency_key, guest_session_id=None):
+def create_order_from_quote(
+    *, user, quote_id, idempotency_key, guest_session_id=None, client_context=None
+):
     existing = Order.objects.filter(idempotency_key=idempotency_key).first()
     if existing:
         if existing.user_id != user.id:
@@ -231,6 +233,8 @@ def create_order_from_quote(*, user, quote_id, idempotency_key, guest_session_id
             )
             pricing_lines = {line["item"].id: line for line in pricing["lines"]}
             order = Order.objects.create(
+                booking_source=(client_context or {}).get("source", "unknown"),
+                client_details=client_context or {},
                 user=user,
                 checkout_quote=quote,
                 idempotency_key=idempotency_key,
@@ -355,11 +359,18 @@ def create_order_from_quote(*, user, quote_id, idempotency_key, guest_session_id
                 order_item.inventory_reservation = reservation
                 order_item.save(update_fields=("inventory_reservation",))
                 reservations.append((reservation, seller_order.seller))
+            import logging
+            transaction.on_commit(lambda: logging.getLogger("security.orders").info(
+                "Order booked order=%s user=%s source=%s device=%s os=%s",
+                order.pk, user.pk, order.booking_source,
+                order.client_details.get("device", "Unknown"),
+                order.client_details.get("os", "Unknown"),
+            ))
             OrderStatusHistory.objects.create(
                 order=order,
                 status=order.status,
                 actor=user,
-                note="Order created from checkout quote.",
+                note=f"Order created from checkout quote. Source: {order.booking_source}; device: {order.client_details.get('device', 'Unknown')}; OS: {order.client_details.get('os', 'Unknown')}",
             )
             for seller_order in seller_orders.values():
                 OrderStatusHistory.objects.create(

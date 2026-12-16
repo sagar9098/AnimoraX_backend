@@ -40,6 +40,9 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
 
 class SellerOrderSerializer(serializers.ModelSerializer):
+    booking_source = serializers.CharField(
+        source="order.booking_source", read_only=True
+    )
     address_snapshot = serializers.JSONField(source="delivery_address", read_only=True)
     billing_address_snapshot = serializers.JSONField(
         source="invoice_address", read_only=True
@@ -55,6 +58,7 @@ class SellerOrderSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "seller_order_number",
+            "booking_source",
             "address_snapshot",
             "billing_address_snapshot",
             "currency",
@@ -76,6 +80,17 @@ class SellerOrderSerializer(serializers.ModelSerializer):
 
 
 class OrderSerializer(serializers.ModelSerializer):
+    def to_representation(self, instance):
+        result = super().to_representation(instance)
+        request = self.context.get("request")
+        if request and (
+            request.user.is_superuser
+            or request.user.is_staff
+            or request.user.groups.filter(name="admin").exists()
+        ):
+            result["client_details"] = instance.client_details
+        return result
+
     seller_orders = SellerOrderSerializer(many=True, read_only=True)
     status_history = OrderStatusHistorySerializer(many=True, read_only=True)
     can_cancel = serializers.SerializerMethodField()
@@ -87,6 +102,7 @@ class OrderSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "order_number",
+            "booking_source",
             "checkout_quote",
             "status",
             "currency",

@@ -72,6 +72,7 @@ def order_row(order):
         "payment_method": order.payment_method,
         "status": order.status,
         "placed_at": order.placed_at.isoformat(),
+        "booking_source": order.booking_source,
     }
 
 
