@@ -236,6 +236,8 @@ class ThemeResolveQuerySerializer(serializers.Serializer):
     application = serializers.ChoiceField(
         choices=(
             ThemeAssignment.Scope.CUSTOMER_WEBSITE,
+            ThemeAssignment.Scope.CUSTOMER_APP,
+            ThemeAssignment.Scope.SELLER_APP,
             ThemeAssignment.Scope.ADMIN_PANEL,
         ),
         default=ThemeAssignment.Scope.CUSTOMER_WEBSITE,

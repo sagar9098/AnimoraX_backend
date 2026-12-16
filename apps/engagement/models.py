@@ -137,6 +137,7 @@ class NotificationTemplate(models.Model):
         EMAIL = "email", "Email"
         SMS = "sms", "SMS"
         PUSH = "push", "Push"
+        WHATSAPP = "whatsapp", "WhatsApp"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     code = models.SlugField(max_length=80)
@@ -144,6 +145,20 @@ class NotificationTemplate(models.Model):
     subject_template = models.CharField(max_length=255, blank=True)
     body_template = models.TextField()
     is_active = models.BooleanField(default=True)
+    preference_category = models.CharField(
+        max_length=24,
+        default="auto",
+        choices=[
+            ("auto", "Automatic"),
+            ("orders", "My orders"),
+            ("price_drop", "Price drops"),
+            ("back_in_stock", "Back in stock"),
+            ("recommendations", "Recommendations"),
+            ("reviews", "Feedback and reviews"),
+            ("support", "Support updates"),
+            ("general", "Other updates"),
+        ],
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -161,6 +176,7 @@ class Notification(models.Model):
         PROCESSING = "processing", "Processing"
         SENT = "sent", "Sent"
         FAILED = "failed", "Failed"
+        SKIPPED = "skipped", "Skipped"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
@@ -200,6 +216,17 @@ class Notification(models.Model):
 
 
 NOTIFICATION_STATUS_CHOICES = Notification.Status.choices
+
+
+class NotificationPreference(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="notification_preference",
+    )
+    channels = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
 
 
 class NotificationAttempt(models.Model):

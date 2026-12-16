@@ -130,6 +130,9 @@ def _render(source, context):
 
 
 def dispatch_template(*, user, template_code, context):
+    from .preferences import choices_for, notification_allowed
+
+    choices = choices_for(user.pk)
     templates = list(
         NotificationTemplate.objects.filter(
             code=template_code, is_active=True
@@ -140,6 +143,8 @@ def dispatch_template(*, user, template_code, context):
     notifications = []
     with transaction.atomic():
         for template in templates:
+            if not notification_allowed(user.pk, template, choices):
+                continue
             from .email_presentation import template_presentation
 
             notification = Notification.objects.create(

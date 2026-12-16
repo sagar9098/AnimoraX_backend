@@ -29,6 +29,10 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "first_name",
             "last_name",
             "mobile_number",
+            "billing_company_name",
+            "billing_tax_country",
+            "billing_tax_type",
+            "billing_tax_number",
             "roles",
             "is_staff",
             "is_superuser",
@@ -39,6 +43,60 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     def validate_mobile_number(self, value):
         return value or None
+
+    def validate_first_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Enter your first name.")
+        return value
+
+    def validate(self, attrs):
+        import re
+
+        def current(key):
+            return attrs.get(key, getattr(self.instance, key, "")) or ""
+
+        country = current("billing_tax_country").strip().upper()
+        number = current("billing_tax_number").strip().upper()
+        kind = current("billing_tax_type")
+        company = current("billing_company_name").strip()
+        if country and not re.fullmatch(r"[A-Z]{2}", country):
+            raise serializers.ValidationError(
+                {"billing_tax_country": "Use a two-letter country code."}
+            )
+        if number:
+            errors = {}
+            if not company:
+                errors["billing_company_name"] = (
+                    "Enter the legal business name for this tax number."
+                )
+            if not country:
+                errors["billing_tax_country"] = "Choose the tax registration country."
+            if not kind:
+                errors["billing_tax_type"] = "Choose a tax number type."
+            if not re.fullmatch(r"[A-Z0-9 ./-]+", number):
+                errors["billing_tax_number"] = (
+                    "Use letters, numbers, spaces, dots, slashes or hyphens."
+                )
+            if kind == "gstin" and (
+                country != "IN"
+                or not re.fullmatch(
+                    r"[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]", number
+                )
+            ):
+                errors["billing_tax_number"] = (
+                    "Enter a 15-character GSTIN with country IN."
+                )
+            if errors:
+                raise serializers.ValidationError(errors)
+        for key, value in (
+            ("billing_tax_country", country),
+            ("billing_tax_number", number),
+            ("billing_company_name", company),
+        ):
+            if key in attrs:
+                attrs[key] = value
+        return attrs
 
     def get_admin_workspace_slug(self, user) -> str | None:
         if not (user.is_superuser or user.groups.filter(name=ADMIN_ROLE).exists()):
@@ -81,6 +139,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
             "is_superuser",
             "date_joined",
             "last_login",
+            "deleted_at",
         )
         read_only_fields = fields
 

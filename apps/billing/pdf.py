@@ -181,8 +181,27 @@ def render_invoice_pdf(invoice):
     pdf.cell(0, 4.6, "BILL TO / SHIP TO", new_x="LMARGIN", new_y="NEXT")
     pdf.set_text_color(*ink)
     pdf.set_font("Helvetica", "B", 10)
-    pdf.cell(0, 5, clean(buyer["name"]), new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, 5, clean(buyer["name"]), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 8.5)
+    if buyer.get("contact_name") and buyer["contact_name"] != buyer["name"]:
+        pdf.multi_cell(
+            0, 4.3, clean(buyer["contact_name"]), new_x="LMARGIN", new_y="NEXT"
+        )
+    if buyer.get("tax_identifier"):
+        tax_label = (
+            "GSTIN"
+            if buyer.get("tax_identifier_type") == "gstin"
+            else "VAT"
+            if buyer.get("tax_identifier_type") == "vat"
+            else "Tax ID"
+        )
+        pdf.multi_cell(
+            0,
+            4.3,
+            clean(f"{tax_label}: {buyer['tax_identifier']}"),
+            new_x="LMARGIN",
+            new_y="NEXT",
+        )
     for line in _address_lines(buyer["address"]):
         pdf.multi_cell(0, 4.3, clean(line), new_x="LMARGIN", new_y="NEXT")
     contact = "  |  ".join(

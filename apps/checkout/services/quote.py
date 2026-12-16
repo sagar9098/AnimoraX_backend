@@ -6,6 +6,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.billing_profile import billing_address_snapshot
 from apps.carts.models import Cart
 from apps.carts.services.cart import CartError, validate_variant
 from apps.carts.services.pricing import CouponInvalid, calculate_cart_total, money
@@ -357,7 +358,9 @@ def create_checkout_quote(
             cart=cart,
             address=address,
             address_snapshot=address.snapshot(),
-            billing_address_snapshot=(billing_address or address).snapshot(),
+            billing_address_snapshot=billing_address_snapshot(
+                billing_address or address, user
+            ),
             pricing_snapshot=pricing_snapshot,
             currency=pricing_snapshot["currency"],
             subtotal=Decimal(pricing_snapshot["subtotal"]),

@@ -217,9 +217,14 @@ class NotificationViewSet(SuccessEnvelopeMixin, ReadOnlyModelViewSet):
     queryset = Notification.objects.none()
 
     def get_queryset(self):
-        return Notification.objects.filter(user=self.request.user).select_related(
+        queryset = Notification.objects.filter(user=self.request.user).select_related(
             "template"
         )
+        if self.request.query_params.get("channel") == "in_app":
+            queryset = queryset.filter(
+                channel="in_app", status=Notification.Status.SENT
+            )
+        return queryset
 
     @action(detail=True, methods=("post",), url_path="mark-read")
     def mark_read(self, request, pk=None, **kwargs):

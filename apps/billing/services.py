@@ -157,11 +157,17 @@ def build_invoice_data(seller_order, supply_type):
     return {
         "supplier": _supplier(seller_order),
         "buyer": {
-            "name": address.get("recipient_name")
+            "name": address.get("company_name")
+            or address.get("recipient_name")
             or order.user.get_full_name()
             or order.user.email,
             "email": order.guest_email or order.user.email,
             "mobile": address.get("mobile_number", ""),
+            "contact_name": address.get("recipient_name", ""),
+            "gstin": address.get("gstin", ""),
+            "tax_identifier": address.get("tax_identifier", ""),
+            "tax_identifier_type": address.get("tax_identifier_type", ""),
+            "tax_country_code": address.get("tax_country_code", ""),
             "address": {
                 "line1": address.get("address_line_1", ""),
                 "line2": address.get("address_line_2", ""),

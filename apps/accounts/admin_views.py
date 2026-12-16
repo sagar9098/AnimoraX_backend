@@ -101,6 +101,11 @@ class AdminUserViewSet(ReadOnlyModelViewSet):
         serializer = AdminUserRoleUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=user.pk)
+            if user.deleted_at:
+                raise ValidationError(
+                    "Archived accounts cannot have their roles changed."
+                )
             serializer.update_user(user)
         return Response(
             {"status": "success", "data": self.get_serializer(user).data},

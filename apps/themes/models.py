@@ -162,6 +162,8 @@ class ThemeAssignment(models.Model):
     class Scope(models.TextChoices):
         GLOBAL = "global", "Global"
         CUSTOMER_WEBSITE = "customer_website", "Customer website"
+        CUSTOMER_APP = "customer_app", "Customer mobile app"
+        SELLER_APP = "seller_app", "Seller mobile app"
         SELLER_STOREFRONT = "seller_storefront", "Seller storefront"
         ADMIN_PANEL = "admin_panel", "Admin panel"
         CAMPAIGN = "campaign", "Campaign"

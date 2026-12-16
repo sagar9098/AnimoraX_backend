@@ -4,6 +4,7 @@ from .models import (
     Notification,
     NotificationAttempt,
     NotificationTemplate,
+    NotificationPreference,
     ProductReview,
     ReviewMedia,
     SellerReview,
@@ -28,8 +29,8 @@ class SellerReviewAdmin(admin.ModelAdmin):
 
 @admin.register(NotificationTemplate)
 class NotificationTemplateAdmin(admin.ModelAdmin):
-    list_display = ("code", "channel", "is_active", "updated_at")
-    list_filter = ("channel", "is_active")
+    list_display = ("code", "channel", "preference_category", "is_active", "updated_at")
+    list_filter = ("channel", "preference_category", "is_active")
 
 
 @admin.register(SupportTicket)
@@ -39,6 +40,7 @@ class SupportTicketAdmin(admin.ModelAdmin):
 
 
 for model in (
+    NotificationPreference,
     ReviewMedia,
     Notification,
     NotificationAttempt,

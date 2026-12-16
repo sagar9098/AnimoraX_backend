@@ -70,7 +70,8 @@ def _http_delivery(notification, *, channel, transport):
         headers["Authorization"] = f"Bearer {token}"
     recipient = (
         notification.user.mobile_number
-        if channel == NotificationTemplate.Channel.SMS
+        if channel
+        in (NotificationTemplate.Channel.SMS, NotificationTemplate.Channel.WHATSAPP)
         else str(notification.user_id)
     )
     if not recipient:
@@ -100,6 +101,7 @@ def deliver_notification(notification, *, transport=post_json, email_sender=send
             from apps.marketplace.push import deliver_push
 
             return deliver_push(notification)
+        raise NotificationDeliveryError("push_disabled_by_admin")
     if notification.channel == NotificationTemplate.Channel.IN_APP:
         return NotificationDeliveryResult(
             provider_reference=f"in-app-{uuid.uuid4().hex}"
@@ -125,6 +127,7 @@ def deliver_notification(notification, *, transport=post_json, email_sender=send
         )
     if notification.channel in {
         NotificationTemplate.Channel.SMS,
+        NotificationTemplate.Channel.WHATSAPP,
         NotificationTemplate.Channel.PUSH,
     }:
         return _http_delivery(
@@ -163,6 +166,17 @@ def process_notification(
     notification = Notification.objects.select_related("user", "template").get(
         pk=notification_id
     )
+    from .preferences import notification_allowed
+
+    if not notification.user.is_active or not notification_allowed(
+        notification.user_id, notification.template
+    ):
+        Notification.objects.filter(pk=notification_id).update(
+            status=Notification.Status.SKIPPED,
+            safe_error_code="preference_disabled",
+            processing_started_at=None,
+        )
+        return Notification.objects.get(pk=notification_id)
     try:
         result = deliver_notification(
             notification,

@@ -36,6 +36,19 @@ class User(AbstractUser):
             )
         ],
     )
+    billing_company_name = models.CharField(max_length=200, blank=True)
+    billing_tax_country = models.CharField(max_length=2, default="IN", blank=True)
+    billing_tax_type = models.CharField(
+        max_length=12,
+        blank=True,
+        choices=(
+            ("", "None"),
+            ("gstin", "GSTIN"),
+            ("vat", "VAT"),
+            ("other", "Other tax ID"),
+        ),
+    )
+    billing_tax_number = models.CharField(max_length=64, blank=True)
 
     class Meta(AbstractUser.Meta):
         constraints = [
@@ -52,6 +65,26 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.email
+
+
+class CustomerAccountArchive(models.Model):
+    user = models.OneToOneField(
+        User, on_delete=models.PROTECT, related_name="closure_archive"
+    )
+    actor = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="customer_closures"
+    )
+    reason = models.TextField()
+    profile = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise TypeError("Account archives are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise TypeError("Account archives must be retained for audit.")
 
 
 class AdminWorkspaceSettings(models.Model):

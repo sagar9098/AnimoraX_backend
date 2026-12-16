@@ -10,6 +10,8 @@ from .views import (
     PublicSellerReviewViewSet,
 )
 
+from .preferences import NotificationPreferencesView
+
 app_name = "engagement"
 
 public = DefaultRouter()
@@ -33,6 +35,7 @@ support = DefaultRouter()
 support.register("tickets", CustomerSupportTicketViewSet, basename="ticket")
 
 urlpatterns = [
+    path("notification-preferences/", NotificationPreferencesView.as_view()),
     *public.urls,
     path("mine/", include(mine.urls)),
     path("notifications/", include(notifications.urls)),

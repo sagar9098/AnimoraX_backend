@@ -240,10 +240,12 @@ def resolve_theme(
 ):
     if application not in {
         ThemeAssignment.Scope.CUSTOMER_WEBSITE,
+        ThemeAssignment.Scope.CUSTOMER_APP,
+        ThemeAssignment.Scope.SELLER_APP,
         ThemeAssignment.Scope.ADMIN_PANEL,
     }:
         raise ValidationError(
-            {"application": "Choose customer_website or admin_panel."}
+            {"application": "Choose a supported website, panel or mobile application."}
         )
     candidates = _candidate_scopes(
         application=application,
