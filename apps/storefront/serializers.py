@@ -316,7 +316,9 @@ class AdminHomepageSectionSerializer(serializers.ModelSerializer):
 
 class WishlistItemSerializer(serializers.ModelSerializer):
     product = serializers.PrimaryKeyRelatedField(
-        queryset=Product.objects.filter(status=Product.Status.APPROVED)
+        queryset=with_public_rating(
+            Product.objects.filter(status=Product.Status.APPROVED)
+        )
     )
     preferred_variant = serializers.PrimaryKeyRelatedField(
         queryset=ProductVariant.objects.filter(

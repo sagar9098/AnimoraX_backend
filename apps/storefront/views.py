@@ -1,5 +1,5 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Q, Prefetch
 from django.utils import timezone
 from rest_framework import mixins, status
 from rest_framework.exceptions import ValidationError
@@ -11,6 +11,8 @@ from apps.accounts.permissions import IsCustomer
 from apps.accounts.roles import CUSTOMER_ROLE
 from apps.catalogue.pagination import CataloguePageNumberPagination
 from apps.common.api_cache import cached_read
+from apps.products.models import Product
+from apps.products.services.ratings import with_public_rating
 
 from .models import HomepageSection, RecentlyViewed, Wishlist, WishlistItem
 from .serializers import (
@@ -103,13 +105,17 @@ class WishlistItemViewSet(SuccessEnvelopeMixin, ModelViewSet):
             return self.queryset
         return (
             WishlistItem.objects.filter(wishlist__user=self.request.user)
-            .select_related(
-                "wishlist",
-                "product__category",
-                "product__brand",
-                "preferred_variant",
+            .select_related("wishlist", "preferred_variant")
+            .prefetch_related(
+                Prefetch(
+                    "product",
+                    queryset=with_public_rating(
+                        Product.objects.select_related(
+                            "category", "brand"
+                        ).prefetch_related("images", "variants")
+                    ),
+                )
             )
-            .prefetch_related("product__images", "product__variants")
         )
 
     def create(self, request, *args, **kwargs):
