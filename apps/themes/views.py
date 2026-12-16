@@ -1,4 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from django.db.models.deletion import ProtectedError
+from rest_framework.exceptions import APIException
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -119,10 +122,20 @@ class AdminThemeViewSet(SuccessEnvelopeMixin, ModelViewSet):
     serializer_class = ThemeSerializer
     queryset = Theme.objects.prefetch_related("versions").all()
 
+    @transaction.atomic
     def perform_destroy(self, instance):
+        instance = Theme.objects.select_for_update().get(pk=instance.pk)
         if instance.is_builtin:
             raise ValidationError({"theme": "Built-in themes cannot be deleted."})
-        super().perform_destroy(instance)
+        try:
+            super().perform_destroy(instance)
+        except ProtectedError as error:
+            conflict = APIException(
+                "This theme is linked to assignments or publication history. Publish another theme for active use; retained themes cannot be deleted."
+            )
+            conflict.status_code = 409
+            conflict.default_code = "theme_in_use"
+            raise conflict from error
 
     @action(detail=True, methods=("post",))
     def duplicate(self, request, pk=None, **kwargs):
