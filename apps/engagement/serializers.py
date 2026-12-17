@@ -152,6 +152,13 @@ class NotificationAttemptSerializer(serializers.ModelSerializer):
 
 
 class NotificationSerializer(serializers.ModelSerializer):
+    category = serializers.SerializerMethodField()
+
+    def get_category(self, notification):
+        from .preferences import template_category
+
+        return template_category(notification.template) or "security"
+
     template_code = serializers.CharField(source="template.code", read_only=True)
     attempts = NotificationAttemptSerializer(many=True, read_only=True)
 
@@ -160,6 +167,7 @@ class NotificationSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "template_code",
+            "category",
             "channel",
             "subject",
             "body",

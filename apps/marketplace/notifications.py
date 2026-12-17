@@ -1,7 +1,6 @@
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.models import User
 from apps.common.db_locks import row_lock_options
 from apps.engagement.models import Notification, NotificationTemplate
 from apps.engagement.services import EngagementConflict, dispatch_template
@@ -72,6 +71,8 @@ def notify_restock(variant_id):
 
 
 def process_broadcasts(limit=200):
+    from .customer_segments import campaign_users
+
     queued = 0
     for pk in Broadcast.objects.filter(
         is_active=True, completed_at__isnull=True, scheduled_at__lte=timezone.now()
@@ -84,12 +85,7 @@ def process_broadcasts(limit=200):
             if not broadcast.is_active or broadcast.completed_at:
                 continue
             recipients = list(
-                User.objects.filter(
-                    is_active=True,
-                    groups__name="customer"
-                    if broadcast.audience == "customers"
-                    else "seller",
-                )
+                campaign_users(broadcast)
                 .exclude(
                     id__in=BroadcastDelivery.objects.filter(broadcast=broadcast).values(
                         "user_id"
@@ -106,6 +102,7 @@ def process_broadcasts(limit=200):
                 code=f"broadcast-{broadcast.id.hex}",
                 channel=broadcast.channel,
                 defaults={
+                    "preference_category": broadcast.preference_category,
                     "subject_template": broadcast.subject,
                     "body_template": broadcast.body,
                 },
@@ -117,7 +114,10 @@ def process_broadcasts(limit=200):
                     channel=broadcast.channel,
                     subject=broadcast.subject,
                     body=broadcast.body,
-                    context={"broadcast_id": str(broadcast.id)},
+                    context={
+                        "broadcast_id": str(broadcast.id),
+                        "preference_category": broadcast.preference_category,
+                    },
                 )
                 BroadcastDelivery.objects.create(
                     broadcast=broadcast, user=user, notification=notification

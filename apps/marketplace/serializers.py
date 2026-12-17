@@ -95,6 +95,23 @@ class BusinessSettingsSerializer(serializers.ModelSerializer):
 
 
 class BroadcastSerializer(serializers.ModelSerializer):
+    def validate_recipient_ids(self, value):
+        import uuid
+
+        if not isinstance(value, list) or len(value) > 1000:
+            raise serializers.ValidationError("Choose up to 1000 customer IDs.")
+        try:
+            return list(dict.fromkeys(str(uuid.UUID(str(item))) for item in value))
+        except ValueError:
+            raise serializers.ValidationError("Invalid customer ID.")
+
+    def validate_preference_category(self, value):
+        from apps.engagement.preferences import CATEGORIES
+
+        if value not in CATEGORIES:
+            raise serializers.ValidationError("Invalid preference category.")
+        return value
+
     class Meta:
         model = models.Broadcast
         fields = "__all__"
@@ -110,6 +127,16 @@ class BroadcastSerializer(serializers.ModelSerializer):
             "audience", getattr(self.instance, "audience", "customers")
         )
         channel = attrs.get("channel", getattr(self.instance, "channel", "in_app"))
+        segments = attrs.get(
+            "segments", self.instance.segments.all() if self.instance else []
+        )
+        recipients = attrs.get(
+            "recipient_ids", getattr(self.instance, "recipient_ids", [])
+        )
+        if audience != "customers" and (segments or recipients):
+            raise serializers.ValidationError(
+                "Customer targeting requires the customers audience."
+            )
         if audience == "newsletter" and channel != "email":
             raise serializers.ValidationError(
                 "Newsletter campaigns require the email channel."

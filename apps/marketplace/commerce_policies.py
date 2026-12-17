@@ -81,6 +81,10 @@ class CurrencyListViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
     http_method_names = ("get", "head", "options")
 
     def get_queryset(self):
+        from .currency_conversion import conversion_settings
+
+        if not conversion_settings().enabled:
+            return CurrencyRate.objects.none()
         return CurrencyRate.objects.filter(
             base_currency=get_store_currency(), is_active=True
         )
@@ -99,7 +103,11 @@ class CurrencyQuoteView(EnvelopeMixin, APIView):
         serializer = self.serializer_class(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        from .currency_conversion import conversion_settings
+
         base = get_store_currency()
+        if data["currency"] != base and not conversion_settings().enabled:
+            raise serializers.ValidationError("Currency conversion is disabled.")
         if data["currency"] == base:
             rate, precision = Decimal(1), 2
         else:

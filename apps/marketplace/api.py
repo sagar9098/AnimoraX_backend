@@ -77,6 +77,40 @@ class BroadcastViewSet(AdminResource):
     queryset = models.Broadcast.objects.all()
     search_fields = ("subject", "body")
 
+    @action(detail=False, methods=("post",), url_path="multi-channel")
+    @transaction.atomic
+    def multi_channel(self, request):
+        if not IsUnrestrictedAdmin().has_permission(request, self):
+            raise PermissionDenied(
+                "Campaign targeting requires unrestricted administrator access."
+            )
+        channels = request.data.get("channels")
+        if (
+            not isinstance(channels, list)
+            or not channels
+            or len(channels) > 5
+            or any(
+                channel not in {"push", "in_app", "sms", "email", "whatsapp"}
+                for channel in channels
+            )
+        ):
+            raise ValidationError("Choose one or more supported delivery channels.")
+        data = {key: value for key, value in request.data.items() if key != "channels"}
+        results = []
+        for channel in dict.fromkeys(channels):
+            form = self.get_serializer(data={**data, "channel": channel})
+            form.is_valid(raise_exception=True)
+            form.save()
+            results.append(form.data)
+        return Response({"campaigns": results}, status=201)
+
+    def perform_create(self, serializer):
+        if not IsUnrestrictedAdmin().has_permission(self.request, self):
+            raise PermissionDenied(
+                "Campaign targeting requires unrestricted administrator access."
+            )
+        serializer.save()
+
     @action(detail=False, methods=("post",), url_path="queue-due")
     def queue_due(self, request, **kwargs):
         from .notifications import process_broadcasts

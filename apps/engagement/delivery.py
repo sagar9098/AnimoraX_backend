@@ -94,6 +94,22 @@ def _http_delivery(notification, *, channel, transport):
 
 
 def deliver_notification(notification, *, transport=post_json, email_sender=send_mail):
+    if notification.channel == NotificationTemplate.Channel.SMS:
+        from .sms import deliver_sms
+
+        result = deliver_sms(notification, transport=transport)
+        if result is not None:
+            return result
+    if notification.channel == NotificationTemplate.Channel.WHATSAPP:
+        from .models import WhatsAppSettings
+
+        provider = settings.WHATSAPP_PROVIDER
+        if provider == "meta" or WhatsAppSettings.objects.filter(pk=1).exists():
+            from .whatsapp import deliver_whatsapp
+
+            return deliver_whatsapp(notification, transport=transport)
+        if provider != "bridge":
+            raise NotificationDeliveryError("invalid_provider_config")
     if notification.channel == NotificationTemplate.Channel.PUSH:
         from apps.marketplace.ai import integration_settings
 
@@ -168,8 +184,17 @@ def process_notification(
     )
     from .preferences import notification_allowed
 
-    if not notification.user.is_active or not notification_allowed(
-        notification.user_id, notification.template
+    campaign_paused = False
+    if notification.context.get("broadcast_id"):
+        from apps.marketplace.models import Broadcast
+
+        campaign_paused = not Broadcast.objects.filter(
+            pk=notification.context["broadcast_id"], is_active=True
+        ).exists()
+    if (
+        campaign_paused
+        or not notification.user.is_active
+        or not notification_allowed(notification.user_id, notification.template)
     ):
         Notification.objects.filter(pk=notification_id).update(
             status=Notification.Status.SKIPPED,

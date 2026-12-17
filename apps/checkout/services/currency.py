@@ -12,6 +12,10 @@ def checkout_currency(snapshot, sellers, target, payment_method, seller_items):
     base = snapshot["currency"]
     if not target or target == base:
         return snapshot, sellers
+    from apps.marketplace.currency_conversion import conversion_settings
+
+    if not conversion_settings().enabled:
+        raise CheckoutUnavailable("Currency conversion is disabled.")
     if payment_method != "online":
         raise CheckoutUnavailable("Alternate currencies require an online payment.")
     rate = CurrencyRate.objects.filter(

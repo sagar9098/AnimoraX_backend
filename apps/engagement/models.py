@@ -117,6 +117,28 @@ class ReviewMedia(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class SmsSettings(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    enabled = models.BooleanField(default=False)
+    provider = models.CharField(max_length=12, default="twilio", choices=[("twilio", "Twilio"), ("bridge", "HTTPS bridge")])
+    account_sid = models.CharField(max_length=34, blank=True)
+    sender = models.CharField(max_length=40, blank=True)
+    messaging_service_sid = models.CharField(max_length=34, blank=True)
+    endpoint = models.URLField(max_length=500, blank=True)
+    encrypted_token = models.BinaryField(default=bytes, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class WhatsAppSettings(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    enabled = models.BooleanField(default=False)
+    phone_number_id = models.CharField(max_length=40, blank=True)
+    graph_version = models.CharField(max_length=12, default="v27.0")
+    encrypted_token = models.BinaryField(default=bytes, blank=True)
+    templates = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class NotificationTemplate(models.Model):
     email_show_social = models.BooleanField(default=True)
     email_show_pages = models.BooleanField(default=True)

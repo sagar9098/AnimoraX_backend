@@ -523,7 +523,36 @@ class PosHeldCart(Record):
     )
 
 
+class CustomerSegment(Record):
+    name = models.CharField(max_length=120)
+    filters = models.JSONField(default=dict)
+    is_active = models.BooleanField(default=True)
+
+
+class CurrencyConversionSettings(models.Model):
+    enabled = models.BooleanField(default=True)
+    mode = models.CharField(
+        max_length=12,
+        default="manual",
+        choices=[
+            ("manual", "Manual / JSON"),
+            ("free", "Free API"),
+            ("paid", "Paid provider"),
+        ],
+    )
+    provider_url = models.URLField(blank=True, max_length=500)
+    token_env_var = models.CharField(max_length=128, blank=True)
+    encrypted_token = models.BinaryField(default=bytes, blank=True)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=200, blank=True)
+    rate_date = models.CharField(max_length=32, blank=True)
+
+
 class Broadcast(Record):
+    segments = models.ManyToManyField(CustomerSegment, blank=True)
+    recipient_ids = models.JSONField(default=list, blank=True)
+    preference_category = models.CharField(max_length=24, default="recommendations")
     subject = models.CharField(max_length=200)
     body = models.TextField(max_length=5000)
     audience = models.CharField(
@@ -542,6 +571,7 @@ class Broadcast(Record):
             ("email", "Email"),
             ("sms", "SMS"),
             ("push", "Push"),
+            ("whatsapp", "WhatsApp"),
         ),
         default="in_app",
     )

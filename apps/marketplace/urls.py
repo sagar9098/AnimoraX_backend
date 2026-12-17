@@ -14,6 +14,7 @@ from .commerce_policies import (
     CurrencyListViewSet,
     CurrencyQuoteView,
 )
+from .currency_conversion import ConversionAdminView
 from .customer_activity import PersonalRecommendationsView, SearchActivityViewSet
 from .customer_communications import (
     NewsletterDeliveryAdminViewSet,
@@ -69,6 +70,7 @@ from .pos_holds import PosHeldCartViewSet
 from .product_previews import ProductPreviewImageView, ProductPreviewsView
 from .push import PushConfigView, PushDeviceView
 from .reports import CommerceReportView
+from .segment_api import SegmentViewSet
 from .seo import PageSEOAdminViewSet, PublicSEOView
 from .shipping_controls import CategoryShippingViewSet, DeliveryEstimateView
 from .site_operations import (
@@ -78,6 +80,7 @@ from .site_operations import (
     ErrorRouteResolveView,
     ErrorVisitView,
 )
+from .sms_setup import SmsSetupView
 from .social import GoogleCallbackView, GoogleStartView
 from .social_providers import SocialCallbackView, SocialStartView
 from .staff_order_edits import (
@@ -87,8 +90,13 @@ from .staff_order_edits import (
     StaffOrderEditView,
 )
 from .tax_policies import NamedTaxViewSet, ProductTaxView
+from .whatsapp_setup import WhatsAppSetupView
 
 router = DefaultRouter()
+
+router.register(
+    "admin/marketplace/segments", SegmentViewSet, basename="customer-segments"
+)
 router.register(
     "admin/marketplace/pos-holds", PosHeldCartViewSet, basename="admin-pos-holds"
 )
@@ -394,6 +402,9 @@ router.register(
 router.register("seller/marketplace/pos", api.PosViewSet, basename="seller-pos")
 
 urlpatterns = [
+    path("admin/marketplace/sms-setup/", SmsSetupView.as_view()),
+    path("admin/marketplace/whatsapp-setup/", WhatsAppSetupView.as_view()),
+    path("admin/marketplace/currency-conversion/", ConversionAdminView.as_view()),
     path("admin/orders/edit-collection-refunds/", ManualCollectionRefundView.as_view()),
     path(
         "marketplace/order-reductions/<uuid:pk>/collection/",
