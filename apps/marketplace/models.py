@@ -6,6 +6,8 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 
+from .tax_identifiers import default_tax_identifier_definitions
+
 
 def default_customer_tax_identifier_types():
     return ["gstin", "vat"]
@@ -22,8 +24,12 @@ class Record(models.Model):
 
 
 class BusinessSettings(models.Model):
+    customer_tax_identifier_definitions = models.JSONField(
+        default=default_tax_identifier_definitions, blank=True
+    )
     customer_tax_identifier_types = models.JSONField(
-        default=default_customer_tax_identifier_types, blank=True,
+        default=default_customer_tax_identifier_types,
+        blank=True,
         help_text="Enabled customer tax identifier types: gstin and/or vat.",
     )
     order_editing_enabled = models.BooleanField(default=True)

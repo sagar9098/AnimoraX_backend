@@ -20,20 +20,48 @@ class BusinessSettingsSerializer(serializers.ModelSerializer):
         read_only_fields = ("updated_at", "order_recovery_last_run_at")
 
     def validate(self, attrs):
-        allowed_identifier_types = {"gstin", "vat"}
+        from .tax_identifiers import (
+            TaxIdentifierDefinitionSerializer,
+            default_tax_identifier_definitions,
+        )
+
+        definitions = attrs.get(
+            "customer_tax_identifier_definitions",
+            getattr(
+                self.instance,
+                "customer_tax_identifier_definitions",
+                default_tax_identifier_definitions(),
+            ),
+        )
+        checked = TaxIdentifierDefinitionSerializer(data=definitions, many=True)
+        checked.is_valid(raise_exception=True)
+        definitions = checked.validated_data
+        codes = [item["code"] for item in definitions]
+        if len(codes) != len(set(codes)) or len(codes) > 50:
+            raise serializers.ValidationError(
+                {
+                    "customer_tax_identifier_definitions": (
+                        "Use unique codes and at most 50 types."
+                    )
+                }
+            )
+        if "customer_tax_identifier_definitions" in attrs:
+            attrs["customer_tax_identifier_definitions"] = definitions
+        allowed_identifier_types = set(codes)
         identifier_types = attrs.get(
             "customer_tax_identifier_types",
             getattr(self.instance, "customer_tax_identifier_types", ["gstin", "vat"]),
         )
-        if not isinstance(identifier_types, list) or any(
-            not isinstance(value, str) for value in identifier_types
-        ) or len(identifier_types) != len(set(identifier_types)) or not set(
-            identifier_types
-        ).issubset(allowed_identifier_types):
+        if (
+            not isinstance(identifier_types, list)
+            or any(not isinstance(value, str) for value in identifier_types)
+            or len(identifier_types) != len(set(identifier_types))
+            or not set(identifier_types).issubset(allowed_identifier_types)
+        ):
             raise serializers.ValidationError(
                 {
                     "customer_tax_identifier_types": (
-                        "Choose GSTIN and/or VAT from the supported types."
+                        "Choose enabled identifiers from the tax definitions."
                     )
                 }
             )

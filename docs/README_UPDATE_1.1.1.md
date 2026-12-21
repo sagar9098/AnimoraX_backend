@@ -1,5 +1,15 @@
 # AnimoraX 1.1.1 — Update Notes
 
+## Dynamic billing tax identifiers and invoices - 21 December 2026
+
+- Manage billing tax-number types in Payments & rewards > Tax definitions, with names/codes, countries, number formats and length limits. Enable/disable types while preserving historical data.
+- Customer and seller website billing forms use the same registry. Removed duplicate identifier controls and stale identifier writes from Store settings.
+- Checkout freezes company, tax-type label and tax number; PDFs print the saved identity with legacy GSTIN support. Format validation does not verify government registration or guarantee tax credit.
+- Required migrations: accounts.0017 and marketplace.0049. Render startup runs pending migrations before Gunicorn.
+- Verified: production Next.js build (isolated output directory), 5 targeted web tests, 5 isolated backend tests, scoped lint, backend system check and migration consistency. Full DB-backed billing suite remains unverified; database setup did not complete.
+- Flutter changes remain local and are excluded from these commits.
+
+
 ## Customer billing tax controls - 21 December 2026
 
 - Added administrator controls to enable GSTIN and/or VAT in Business settings. Customers only see enabled types; arbitrary “Other tax ID” entries are no longer accepted.

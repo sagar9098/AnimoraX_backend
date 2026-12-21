@@ -38,15 +38,7 @@ class User(AbstractUser):
     )
     billing_company_name = models.CharField(max_length=200, blank=True)
     billing_tax_country = models.CharField(max_length=2, default="IN", blank=True)
-    billing_tax_type = models.CharField(
-        max_length=12,
-        blank=True,
-        choices=(
-            ("", "None"),
-            ("gstin", "GSTIN"),
-            ("vat", "VAT"),
-        ),
-    )
+    billing_tax_type = models.CharField(max_length=12, blank=True)
     billing_tax_number = models.CharField(max_length=64, blank=True)
 
     class Meta(AbstractUser.Meta):

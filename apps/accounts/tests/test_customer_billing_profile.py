@@ -106,3 +106,73 @@ def test_billing_snapshot_is_independent_of_later_profile_changes():
     user.billing_company_name = "Changed Business"
     assert snapshot["company_name"] == "Original Business"
     assert snapshot["gstin"] == "08ABCDE1234F1Z5"
+
+
+def test_admin_defined_numeric_identifier_is_validated_and_preserved():
+    from apps.marketplace.models import BusinessSettings
+    from apps.marketplace.serializers import BusinessSettingsSerializer
+
+    settings = BusinessSettings.objects.create()
+    definition = {
+        "code": "tin",
+        "name": "Taxpayer ID",
+        "validation": "numeric",
+        "country": "US",
+        "min_length": 9,
+        "max_length": 9,
+    }
+    config = BusinessSettingsSerializer(
+        settings,
+        data={
+            "customer_tax_identifier_definitions": [
+                *settings.customer_tax_identifier_definitions,
+                definition,
+            ],
+            "customer_tax_identifier_types": ["tin"],
+        },
+        partial=True,
+    )
+    assert config.is_valid(), config.errors
+    config.save()
+    fields = {
+        "billing_company_name": "Example",
+        "billing_tax_country": "US",
+        "billing_tax_type": "tin",
+        "billing_tax_number": "123456789",
+    }
+    form = UserProfileSerializer(User(), data=fields, partial=True)
+    assert form.is_valid(), form.errors
+    for number in ("123", "ABCDEFGHI"):
+        invalid = UserProfileSerializer(
+            User(), data={**fields, "billing_tax_number": number}, partial=True
+        )
+        assert not invalid.is_valid()
+        assert "billing_tax_number" in invalid.errors
+    snapshot = billing_address_snapshot(
+        SimpleNamespace(snapshot=lambda: {}), User(**fields)
+    )
+    assert snapshot["tax_identifier_type"] == "tin"
+    assert snapshot["tax_identifier"] == "123456789"
+    settings.customer_tax_identifier_types = []
+    settings.save()
+    disabled = UserProfileSerializer(User(), data=fields, partial=True)
+    assert not disabled.is_valid()
+    assert "billing_tax_type" in disabled.errors
+
+
+def test_tax_settings_reject_unknown_enabled_types_and_duplicate_codes():
+    from apps.marketplace.models import BusinessSettings
+    from apps.marketplace.serializers import BusinessSettingsSerializer
+
+    settings = BusinessSettings()
+    form = BusinessSettingsSerializer(
+        settings, data={"customer_tax_identifier_types": ["unknown"]}, partial=True
+    )
+    assert not form.is_valid()
+    duplicate = settings.customer_tax_identifier_definitions[0]
+    form = BusinessSettingsSerializer(
+        settings,
+        data={"customer_tax_identifier_definitions": [duplicate, duplicate]},
+        partial=True,
+    )
+    assert not form.is_valid()

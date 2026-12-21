@@ -40,6 +40,18 @@ def money(value):
     return f"{Decimal(str(value)):,.2f}"
 
 
+def buyer_tax_line(buyer):
+    """Use only the issued snapshot, including legacy invoices' GSTIN field."""
+    number = buyer.get("tax_identifier") or buyer.get("gstin")
+    if not number:
+        return ""
+    kind = buyer.get("tax_identifier_type") or ("gstin" if buyer.get("gstin") else "")
+    label = buyer.get("tax_identifier_label") or {"gstin": "GSTIN", "vat": "VAT"}.get(
+        kind, "Tax ID"
+    )
+    return f"{label}: {number}"
+
+
 def _address_lines(address):
     city_line = " ".join(
         part for part in (address.get("city"), address.get("postal_code")) if part
@@ -187,18 +199,12 @@ def render_invoice_pdf(invoice):
         pdf.multi_cell(
             0, 4.3, clean(buyer["contact_name"]), new_x="LMARGIN", new_y="NEXT"
         )
-    if buyer.get("tax_identifier"):
-        tax_label = (
-            "GSTIN"
-            if buyer.get("tax_identifier_type") == "gstin"
-            else "VAT"
-            if buyer.get("tax_identifier_type") == "vat"
-            else "Tax ID"
-        )
+    tax_line = buyer_tax_line(buyer)
+    if tax_line:
         pdf.multi_cell(
             0,
             4.3,
-            clean(f"{tax_label}: {buyer['tax_identifier']}"),
+            clean(tax_line),
             new_x="LMARGIN",
             new_y="NEXT",
         )

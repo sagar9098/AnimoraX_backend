@@ -167,6 +167,7 @@ def build_invoice_data(seller_order, supply_type):
             "gstin": address.get("gstin", ""),
             "tax_identifier": address.get("tax_identifier", ""),
             "tax_identifier_type": address.get("tax_identifier_type", ""),
+            "tax_identifier_label": address.get("tax_identifier_label", ""),
             "tax_country_code": address.get("tax_country_code", ""),
             "address": {
                 "line1": address.get("address_line_1", ""),

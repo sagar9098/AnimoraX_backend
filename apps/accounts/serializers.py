@@ -92,31 +92,22 @@ class UserProfileSerializer(serializers.ModelSerializer):
             if not kind:
                 errors["billing_tax_type"] = "Choose a tax number type."
             from apps.marketplace.policies import business_settings
+            from apps.marketplace.tax_identifiers import identifier_number_error
 
-            enabled_types = set(
-                business_settings().customer_tax_identifier_types
-            )
-            if kind not in enabled_types:
+            config = business_settings()
+            definitions = {
+                item["code"]: item
+                for item in config.customer_tax_identifier_definitions
+            }
+            definition = definitions.get(kind)
+            if kind not in config.customer_tax_identifier_types or definition is None:
                 errors["billing_tax_type"] = (
                     "This tax identifier type is not enabled by the store."
                 )
-            if kind == "gstin" and (
-                country != "IN"
-                or not re.fullmatch(
-                    r"[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]", number
-                )
-            ):
-                errors["billing_tax_number"] = (
-                    "Enter a 15-character GSTIN with country IN."
-                )
-            if kind == "vat" and (
-                not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{6,14}", number)
-                or not number.startswith(country)
-            ):
-                errors["billing_tax_number"] = (
-                    "Enter a VAT number starting with the selected two-letter "
-                    "country code, followed by 6–14 letters or digits."
-                )
+            else:
+                number_error = identifier_number_error(definition, number, country)
+                if number_error:
+                    errors["billing_tax_number"] = number_error
             if errors:
                 raise serializers.ValidationError(errors)
         for key, value in (
