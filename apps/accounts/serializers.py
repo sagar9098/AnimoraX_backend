@@ -60,11 +60,28 @@ class UserProfileSerializer(serializers.ModelSerializer):
         number = current("billing_tax_number").strip().upper()
         kind = current("billing_tax_type")
         company = current("billing_company_name").strip()
-        if country and not re.fullmatch(r"[A-Z]{2}", country):
+        tax_fields_changed = any(
+            key in attrs
+            for key in (
+                "billing_company_name",
+                "billing_tax_country",
+                "billing_tax_type",
+                "billing_tax_number",
+            )
+        )
+        if tax_fields_changed and country and not re.fullmatch(r"[A-Z]{2}", country):
             raise serializers.ValidationError(
                 {"billing_tax_country": "Use a two-letter country code."}
             )
-        if number:
+        if tax_fields_changed and kind and not number:
+            raise serializers.ValidationError(
+                {
+                    "billing_tax_number": (
+                        "Enter the number for the selected tax type, or clear the type."
+                    )
+                }
+            )
+        if tax_fields_changed and number:
             errors = {}
             if not company:
                 errors["billing_company_name"] = (
@@ -74,9 +91,14 @@ class UserProfileSerializer(serializers.ModelSerializer):
                 errors["billing_tax_country"] = "Choose the tax registration country."
             if not kind:
                 errors["billing_tax_type"] = "Choose a tax number type."
-            if not re.fullmatch(r"[A-Z0-9 ./-]+", number):
-                errors["billing_tax_number"] = (
-                    "Use letters, numbers, spaces, dots, slashes or hyphens."
+            from apps.marketplace.policies import business_settings
+
+            enabled_types = set(
+                business_settings().customer_tax_identifier_types
+            )
+            if kind not in enabled_types:
+                errors["billing_tax_type"] = (
+                    "This tax identifier type is not enabled by the store."
                 )
             if kind == "gstin" and (
                 country != "IN"
@@ -86,6 +108,14 @@ class UserProfileSerializer(serializers.ModelSerializer):
             ):
                 errors["billing_tax_number"] = (
                     "Enter a 15-character GSTIN with country IN."
+                )
+            if kind == "vat" and (
+                not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{6,14}", number)
+                or not number.startswith(country)
+            ):
+                errors["billing_tax_number"] = (
+                    "Enter a VAT number starting with the selected two-letter "
+                    "country code, followed by 6–14 letters or digits."
                 )
             if errors:
                 raise serializers.ValidationError(errors)

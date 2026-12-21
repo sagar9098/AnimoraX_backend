@@ -68,8 +68,11 @@ def test_segments_target_once_and_optouts_survive_queueing():
     assert not Notification.objects.filter(user=other).exists()
 
 
-def test_paused_campaign_skips_already_queued_notifications():
+def test_paused_campaign_preserves_queued_notifications_for_resume():
     chosen = customer("paused-campaign@example.test")
+    NotificationPreference.objects.create(
+        user=chosen, channels={"in_app": {"recommendations": True}}
+    )
     broadcast = Broadcast.objects.create(
         subject="Sale",
         body="Offer",
@@ -84,7 +87,10 @@ def test_paused_campaign_skips_already_queued_notifications():
     notification = BroadcastDelivery.objects.get(broadcast=broadcast).notification
     broadcast.is_active = False
     broadcast.save()
-    assert process_notification(notification.id).status == "skipped"
+    assert process_notification(notification.id).status == "pending"
+    broadcast.is_active = True
+    broadcast.save()
+    assert process_notification(notification.id).status == "sent"
 
 
 def test_import_preserves_visibility_and_failure_is_atomic():

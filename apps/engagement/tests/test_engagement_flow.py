@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 from django.contrib.auth.models import AnonymousUser, Group
 from django.test import override_settings
@@ -184,6 +186,36 @@ def test_templates_dispatch_all_channels_and_notifications_are_private(
     assert Notification.objects.filter(status=Notification.Status.PENDING).count() == 3
     assert NotificationAttempt.objects.count() == 1
 
+    from apps.marketplace.models import IntegrationSettings, PushDevice, PushReceipt
+
+    # Push follows the admin-enabled FCM v1 path, not the old generic HTTP bridge.
+    config, _ = IntegrationSettings.objects.get_or_create(pk=1)
+    config.push_enabled = True
+    config.firebase_project_id = "qa-notification-test"
+    config.save()
+    device = PushDevice.objects.create(
+        user=engagement_setup["customer"],
+        token="synthetic-device-token-for-test",
+        token_digest="a" * 64,
+        label="Synthetic test device",
+    )
+    fcm_requests = []
+
+    def fake_fcm(url, payload, headers):
+        assert (
+            url
+            == "https://fcm.googleapis.com/v1/projects/qa-notification-test/messages:send"
+        )
+        assert headers == {"Authorization": "Bearer synthetic-fcm-access"}
+        assert payload["message"]["token"] == device.token
+        assert payload["message"]["notification"] == {
+            "title": "Order AX-1",
+            "body": "Hello Customer",
+        }
+        assert payload["message"]["data"]["notification_id"]
+        fcm_requests.append(payload)
+        return {"name": "projects/qa-notification-test/messages/test-1"}
+
     def fake_transport(url, payload, headers, timeout):
         assert url.startswith("https://")
         assert payload["recipient"]
@@ -197,11 +229,15 @@ def test_templates_dispatch_all_channels_and_notifications_are_private(
         assert fail_silently is False
         return 1
 
-    with override_settings(
-        NOTIFICATION_SMS_ENDPOINT="https://sms.example.test/messages",
-        NOTIFICATION_SMS_TOKEN_ENV_VAR="",
-        NOTIFICATION_PUSH_ENDPOINT="https://push.example.test/messages",
-        NOTIFICATION_PUSH_TOKEN_ENV_VAR="",
+    with (
+        override_settings(
+            NOTIFICATION_SMS_ENDPOINT="https://sms.example.test/messages",
+            NOTIFICATION_SMS_TOKEN_ENV_VAR="",
+        ),
+        patch(
+            "apps.marketplace.push.access_token", return_value="synthetic-fcm-access"
+        ),
+        patch("apps.marketplace.push.request_json", side_effect=fake_fcm),
     ):
         for notification in Notification.objects.exclude(channel="in_app"):
             delivered = process_notification(
@@ -211,6 +247,8 @@ def test_templates_dispatch_all_channels_and_notifications_are_private(
             )
             assert delivered.status == Notification.Status.SENT
     assert NotificationAttempt.objects.count() == 4
+    assert len(fcm_requests) == 1
+    assert PushReceipt.objects.get(device=device).status == "sent"
     assert not Notification.objects.filter(provider_reference="").exists()
     listing = engagement_setup["client"].get("/api/v1/engagement/notifications/")
     notification_id = listing.json()["data"]["results"][0]["id"]

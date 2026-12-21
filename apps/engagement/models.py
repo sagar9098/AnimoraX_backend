@@ -193,6 +193,7 @@ class NotificationTemplate(models.Model):
 
 
 class Notification(models.Model):
+    next_attempt_at = models.DateTimeField(null=True, blank=True)
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         PROCESSING = "processing", "Processing"

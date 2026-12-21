@@ -188,13 +188,25 @@ def process_notification(
     if notification.context.get("broadcast_id"):
         from apps.marketplace.models import Broadcast
 
-        campaign_paused = not Broadcast.objects.filter(
-            pk=notification.context["broadcast_id"], is_active=True
-        ).exists()
-    if (
-        campaign_paused
-        or not notification.user.is_active
-        or not notification_allowed(notification.user_id, notification.template)
+        campaign_paused = (
+            not Broadcast.objects.filter(
+                pk=notification.context["broadcast_id"], is_active=True, approved=True
+            )
+            .filter(
+                Q(seller__isnull=True)
+                | Q(seller__is_active=True, seller__deleted_at__isnull=True)
+            )
+            .exists()
+        )
+    if campaign_paused:
+        Notification.objects.filter(pk=notification_id).update(
+            status=Notification.Status.PENDING,
+            safe_error_code="campaign_paused",
+            processing_started_at=None,
+        )
+        return Notification.objects.get(pk=notification_id)
+    if not notification.user.is_active or not notification_allowed(
+        notification.user_id, notification.template
     ):
         Notification.objects.filter(pk=notification_id).update(
             status=Notification.Status.SKIPPED,
@@ -248,10 +260,19 @@ def process_notification(
                 status=Notification.Status.SENT,
                 provider_reference=result.provider_reference,
             )
+    current = Notification.objects.get(pk=notification_id)
+    if current.status == Notification.Status.FAILED:
+        attempts = current.attempts.count()
+        Notification.objects.filter(pk=current.pk).update(
+            next_attempt_at=timezone.now()
+            + timedelta(seconds=min(3600, 60 * 2 ** min(attempts, 6)))
+        )
     return Notification.objects.get(pk=notification_id)
 
 
-def process_pending_notifications(*, limit=100, retry_failed=False):
+def process_pending_notifications(
+    *, limit=100, retry_failed=False, retry_transient=False
+):
     statuses = [Notification.Status.PENDING]
     if retry_failed:
         statuses.append(Notification.Status.FAILED)
@@ -262,8 +283,37 @@ def process_pending_notifications(*, limit=100, retry_failed=False):
         status=Notification.Status.PROCESSING,
         processing_started_at__lt=stale_before,
     )
+    if retry_transient:
+        eligible |= Q(
+            status=Notification.Status.FAILED,
+            safe_error_code__in=(
+                "network_error",
+                "http_429",
+                "http_500",
+                "http_502",
+                "http_503",
+                "http_504",
+                "push_provider_unavailable",
+                "push_delivery_incomplete",
+            ),
+        ) & (Q(next_attempt_at__lte=timezone.now()) | Q(next_attempt_at__isnull=True))
+    from apps.marketplace.models import Broadcast
+
+    inactive = list(
+        Broadcast.objects.filter(
+            Q(is_active=False)
+            | Q(approved=False)
+            | Q(seller__is_active=False)
+            | Q(seller__deleted_at__isnull=False)
+        ).values_list("id", flat=True)
+    )
     ids = list(
         Notification.objects.filter(eligible)
+        .exclude(
+            pk__in=Notification.objects.filter(
+                context__broadcast_id__in=[str(pk) for pk in inactive]
+            ).values("pk")
+        )
         .annotate(attempt_count=Count("attempts"))
         .filter(
             Q(status__in=(Notification.Status.PENDING, Notification.Status.PROCESSING))

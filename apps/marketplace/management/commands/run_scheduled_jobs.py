@@ -16,7 +16,7 @@ class Command(BaseCommand):
             ("sync_currency_rates", {}),
             ("cleanup_media_assets", {}),
             ("process_marketplace_events", {}),
-            ("process_notifications", {}),
+            ("process_notifications", {"retry_transient": True}),
             ("dispatch_erp_webhooks", {"limit": 100}),
             ("process_ai_images", {"limit": 10}),
             ("send_pending_invoices", {"limit": 100}),

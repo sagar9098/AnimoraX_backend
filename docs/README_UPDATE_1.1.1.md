@@ -1,5 +1,25 @@
 # AnimoraX 1.1.1 — Update Notes
 
+## Campaign lifecycle and review fixes - 18 December 2026
+
+- Preserve pending messages while campaigns are paused and add administrator resume/retry controls. Retry transient failures with backoff and maximum attempts; configuration failures remain visible.
+- Separate queue completion from delivery completion, show per-status delivery counts, add rejection reasons visible to sellers, and serialize seller edits against admin approval.
+- Validate SMS/WhatsApp content limits before scheduling. Requires engagement migration 0010 and marketplace migration 0047 plus worker restart. Licensing remains enabled.
+- Verification: 76 focused backend tests, 11 frontend tests, typecheck, lint, system/migration checks and production build passed. See `docs/campaign-lifecycle-fixes-2026-12-18.md` for scope and limitations.
+
+## Campaign API format-suffix and notification regression fixes - 18 December 2026
+
+- Fixed custom segment and seller campaign actions receiving DRF `.json` format arguments, including missing-segment preview returning 404 instead of 500. Related campaign write actions accept format suffixes too.
+- Updated the legacy dispatch regression to exercise administrator-enabled Firebase/FCM with a registered test device and validated payload/receipt. Push disabled by the administrator remains blocked and is explicitly tested.
+- Signed-licence targeted batch: 19 passed; route audit: 4246 requests over 1046 registered routes with zero server errors. Licensing source/settings remain unchanged. Details: `docs/dispatch-format-fixes-2026-12-18.md`.
+
+## Seller campaigns and notification controls - 18 December 2026
+
+- Added seller-owned campaign requests with purchase-category/city filters, eligible customer selection, pagination, pending-request editing and pause controls. Shared-provider delivery requires unrestricted admin approval; cross-store targeting and seller self-approval are blocked.
+- Added seller notification preferences, private inbox and push controls under `/seller/notifications`; channel/category choices persist on the backend.
+- Seller finance currencies now use active administrator-configured rates. Disabled conversion is enforced server-side for alternate-currency reports; existing transaction currencies remain preserved.
+- Requires marketplace migration 0046. Provider credentials and global rates remain admin-owned. Production build, 9 UI tests, backend regression and local seller checks at 390/768/1440 px passed. No real messages were sent. Details: `docs/seller-campaigns-2026-12-18.md`.
+
 ## Targeted campaigns and currency controls - 17 December 2026
 
 - Added reusable filter-based customer segments, individual-customer search, recipient previews and atomic multi-channel campaign scheduling for push, in-app, WhatsApp, SMS and email. Existing notification opt-outs and server-side provider configuration remain enforced.

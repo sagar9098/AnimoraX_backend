@@ -20,6 +20,23 @@ class BusinessSettingsSerializer(serializers.ModelSerializer):
         read_only_fields = ("updated_at", "order_recovery_last_run_at")
 
     def validate(self, attrs):
+        allowed_identifier_types = {"gstin", "vat"}
+        identifier_types = attrs.get(
+            "customer_tax_identifier_types",
+            getattr(self.instance, "customer_tax_identifier_types", ["gstin", "vat"]),
+        )
+        if not isinstance(identifier_types, list) or any(
+            not isinstance(value, str) for value in identifier_types
+        ) or len(identifier_types) != len(set(identifier_types)) or not set(
+            identifier_types
+        ).issubset(allowed_identifier_types):
+            raise serializers.ValidationError(
+                {
+                    "customer_tax_identifier_types": (
+                        "Choose GSTIN and/or VAT from the supported types."
+                    )
+                }
+            )
         tax_mode = attrs.get(
             "tax_calculation_mode",
             getattr(self.instance, "tax_calculation_mode", "category"),
@@ -95,6 +112,13 @@ class BusinessSettingsSerializer(serializers.ModelSerializer):
 
 
 class BroadcastSerializer(serializers.ModelSerializer):
+    def get_delivery_counts(self, obj):
+        from .campaign_delivery import delivery_counts
+
+        return delivery_counts(obj)
+
+    delivery_counts = serializers.SerializerMethodField()
+
     def validate_recipient_ids(self, value):
         import uuid
 
@@ -102,8 +126,8 @@ class BroadcastSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Choose up to 1000 customer IDs.")
         try:
             return list(dict.fromkeys(str(uuid.UUID(str(item))) for item in value))
-        except ValueError:
-            raise serializers.ValidationError("Invalid customer ID.")
+        except ValueError as error:
+            raise serializers.ValidationError("Invalid customer ID.") from error
 
     def validate_preference_category(self, value):
         from apps.engagement.preferences import CATEGORIES
@@ -115,9 +139,25 @@ class BroadcastSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.Broadcast
         fields = "__all__"
-        read_only_fields = ("created_at", "updated_at", "started_at", "completed_at")
+        read_only_fields = (
+            "created_at",
+            "updated_at",
+            "started_at",
+            "completed_at",
+            "seller",
+            "approved",
+            "queue_completed_at",
+            "rejection_reason",
+        )
 
     def validate(self, attrs):
+        from .campaign_delivery import validate_channel_content
+
+        validate_channel_content(
+            attrs.get("channel", getattr(self.instance, "channel", "in_app")),
+            attrs.get("subject", getattr(self.instance, "subject", "")),
+            attrs.get("body", getattr(self.instance, "body", "")),
+        )
         if self.instance and self.instance.started_at and set(attrs) - {"is_active"}:
             raise serializers.ValidationError(
                 "A started broadcast can only be paused. Create a new "

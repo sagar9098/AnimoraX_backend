@@ -1,8 +1,12 @@
 from types import SimpleNamespace
 
+import pytest
+
 from apps.accounts.billing_profile import billing_address_snapshot
 from apps.accounts.models import User
 from apps.accounts.serializers import UserProfileSerializer
+
+pytestmark = pytest.mark.django_db
 
 
 def test_profile_accepts_and_normalizes_billing_details():
@@ -39,6 +43,36 @@ def test_gstin_format_and_country_are_checked():
             "billing_tax_country": "GB",
             "billing_tax_type": "gstin",
             "billing_tax_number": "invalid",
+        },
+        partial=True,
+    )
+    assert not form.is_valid()
+    assert "billing_tax_number" in form.errors
+
+
+def test_arbitrary_tax_identifier_type_is_rejected():
+    form = UserProfileSerializer(
+        User(),
+        data={
+            "billing_company_name": "Test",
+            "billing_tax_country": "IN",
+            "billing_tax_type": "xyz_tax",
+            "billing_tax_number": "anything",
+        },
+        partial=True,
+    )
+    assert not form.is_valid()
+    assert "billing_tax_type" in form.errors
+
+
+def test_vat_requires_country_prefix_and_valid_shape():
+    form = UserProfileSerializer(
+        User(),
+        data={
+            "billing_company_name": "Test",
+            "billing_tax_country": "GB",
+            "billing_tax_type": "vat",
+            "billing_tax_number": "XYZ123456",
         },
         partial=True,
     )

@@ -73,13 +73,20 @@ class AdminResource(EnvelopeMixin, ModelViewSet):
 
 
 class BroadcastViewSet(AdminResource):
+    @action(detail=True, methods=("post",))
+    def retry(self, request, pk=None, **kwargs):
+        if not IsUnrestrictedAdmin().has_permission(request, self):
+            raise PermissionDenied("Unrestricted administrator access is required.")
+        from .campaign_delivery import retry_campaign
+        return Response({"queued": retry_campaign(self.get_object())})
+
     serializer_class = forms.BroadcastSerializer
     queryset = models.Broadcast.objects.all()
     search_fields = ("subject", "body")
 
     @action(detail=False, methods=("post",), url_path="multi-channel")
     @transaction.atomic
-    def multi_channel(self, request):
+    def multi_channel(self, request, **kwargs):
         if not IsUnrestrictedAdmin().has_permission(request, self):
             raise PermissionDenied(
                 "Campaign targeting requires unrestricted administrator access."
@@ -148,6 +155,9 @@ class PublicBusinessView(EnvelopeMixin, GenericAPIView):
             "inhouse_seller",
         ):
             data.pop(name, None)
+        data["customer_tax_identifier_types"] = list(
+            data.get("customer_tax_identifier_types", ["gstin", "vat"])
+        )
         return Response(data, headers={"Cache-Control": "no-store"})
 
 

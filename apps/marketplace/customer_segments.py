@@ -102,6 +102,18 @@ def campaign_users(broadcast):
         deleted_at__isnull=True,
         groups__name="customer" if broadcast.audience == "customers" else "seller",
     )
+    if broadcast.seller_id:
+        if not User.objects.filter(
+            pk=broadcast.seller_id, is_active=True, deleted_at__isnull=True
+        ).exists():
+            return users.none()
+        from .seller_campaigns import seller_customers
+
+        users = users.filter(
+            pk__in=seller_customers(
+                broadcast.seller_id, broadcast.seller_filters
+            ).values("pk")
+        )
     if broadcast.recipient_ids:
         users = users.filter(pk__in=broadcast.recipient_ids)
     segments = list(broadcast.segments.all())

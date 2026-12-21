@@ -45,7 +45,6 @@ class User(AbstractUser):
             ("", "None"),
             ("gstin", "GSTIN"),
             ("vat", "VAT"),
-            ("other", "Other tax ID"),
         ),
     )
     billing_tax_number = models.CharField(max_length=64, blank=True)

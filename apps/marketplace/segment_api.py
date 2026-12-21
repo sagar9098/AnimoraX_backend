@@ -26,7 +26,7 @@ class SegmentViewSet(AdminResource):
     search_fields = ("name",)
 
     @action(detail=False, methods=["get"])
-    def customers(self, request):
+    def customers(self, request, **kwargs):
         from django.db.models import Q
 
         from apps.accounts.models import User
@@ -52,7 +52,7 @@ class SegmentViewSet(AdminResource):
         )
 
     @action(detail=True, methods=["get"])
-    def preview(self, request, pk=None):
+    def preview(self, request, pk=None, **kwargs):
         users = segment_users(self.get_object().filters)
         return Response(
             {

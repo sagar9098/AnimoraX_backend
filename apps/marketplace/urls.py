@@ -71,6 +71,7 @@ from .product_previews import ProductPreviewImageView, ProductPreviewsView
 from .push import PushConfigView, PushDeviceView
 from .reports import CommerceReportView
 from .segment_api import SegmentViewSet
+from .seller_campaigns import SellerCampaignReviewViewSet, SellerCampaignViewSet
 from .seo import PageSEOAdminViewSet, PublicSEOView
 from .shipping_controls import CategoryShippingViewSet, DeliveryEstimateView
 from .site_operations import (
@@ -93,6 +94,16 @@ from .tax_policies import NamedTaxViewSet, ProductTaxView
 from .whatsapp_setup import WhatsAppSetupView
 
 router = DefaultRouter()
+router.register(
+    "seller/marketplace/notification-campaigns",
+    SellerCampaignViewSet,
+    basename="seller-notification-campaigns",
+)
+router.register(
+    "admin/marketplace/seller-notification-campaigns",
+    SellerCampaignReviewViewSet,
+    basename="seller-notification-campaign-review",
+)
 
 router.register(
     "admin/marketplace/segments", SegmentViewSet, basename="customer-segments"

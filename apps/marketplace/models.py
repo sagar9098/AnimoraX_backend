@@ -7,6 +7,10 @@ from django.db import models
 from django.db.models import Q
 
 
+def default_customer_tax_identifier_types():
+    return ["gstin", "vat"]
+
+
 class Record(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -18,6 +22,10 @@ class Record(models.Model):
 
 
 class BusinessSettings(models.Model):
+    customer_tax_identifier_types = models.JSONField(
+        default=default_customer_tax_identifier_types, blank=True,
+        help_text="Enabled customer tax identifier types: gstin and/or vat.",
+    )
     order_editing_enabled = models.BooleanField(default=True)
     seller_order_editing_enabled = models.BooleanField(default=True)
     order_edit_address_enabled = models.BooleanField(default=True)
@@ -550,6 +558,17 @@ class CurrencyConversionSettings(models.Model):
 
 
 class Broadcast(Record):
+    queue_completed_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.CharField(max_length=1000, blank=True)
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="notification_campaigns",
+    )
+    approved = models.BooleanField(default=True)
+    seller_filters = models.JSONField(default=dict, blank=True)
     segments = models.ManyToManyField(CustomerSegment, blank=True)
     recipient_ids = models.JSONField(default=list, blank=True)
     preference_category = models.CharField(max_length=24, default="recommendations")

@@ -383,9 +383,12 @@ def seller_report(*, seller, start=None, end=None, currency=None, report_currenc
         summary = {key: value or Decimal("0.00") for key, value in totals.items()}
         return {**summary, "currency": currency or get_store_currency()}, entries
 
-    from apps.marketplace.models import CurrencyRate
+    from apps.marketplace.models import CurrencyRate, CurrencyConversionSettings
 
     base = get_store_currency()
+    conversion = CurrencyConversionSettings.objects.filter(pk=1).first()
+    if report_currency != base and conversion and not conversion.enabled:
+        raise FinanceError("Currency conversion is disabled by the administrator.")
     rates = {
         (rate.base_currency, rate.code): rate.rate
         for rate in CurrencyRate.objects.filter(is_active=True, rate__gt=0)

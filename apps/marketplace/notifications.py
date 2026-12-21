@@ -75,14 +75,21 @@ def process_broadcasts(limit=200):
 
     queued = 0
     for pk in Broadcast.objects.filter(
-        is_active=True, completed_at__isnull=True, scheduled_at__lte=timezone.now()
+        is_active=True,
+        approved=True,
+        queue_completed_at__isnull=True,
+        scheduled_at__lte=timezone.now(),
     ).values_list("pk", flat=True):
         if Broadcast.objects.filter(pk=pk, audience="newsletter").exists():
             queued += deliver_newsletter(pk, limit)
             continue
         with transaction.atomic():
             broadcast = Broadcast.objects.select_for_update().get(pk=pk)
-            if not broadcast.is_active or broadcast.completed_at:
+            if (
+                not broadcast.is_active
+                or not broadcast.approved
+                or broadcast.queue_completed_at
+            ):
                 continue
             recipients = list(
                 campaign_users(broadcast)
@@ -96,8 +103,8 @@ def process_broadcasts(limit=200):
             )
             broadcast.started_at = broadcast.started_at or timezone.now()
             if not recipients:
-                broadcast.completed_at = timezone.now()
-            broadcast.save(update_fields=("started_at", "completed_at", "updated_at"))
+                broadcast.queue_completed_at = timezone.now()
+            broadcast.save(update_fields=("started_at", "queue_completed_at", "updated_at"))
             template, _ = NotificationTemplate.objects.get_or_create(
                 code=f"broadcast-{broadcast.id.hex}",
                 channel=broadcast.channel,
