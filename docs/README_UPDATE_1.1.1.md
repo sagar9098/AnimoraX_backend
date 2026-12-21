@@ -1,5 +1,12 @@
 # AnimoraX 1.1.1 — Update Notes
 
+## Customer billing tax controls - 21 December 2026
+
+- Added administrator controls to enable GSTIN and/or VAT in Business settings. Customers only see enabled types; arbitrary “Other tax ID” entries are no longer accepted.
+- Backend validates the selected type, GSTIN structure and India country code, or VAT country prefix and basic identifier format. This is format validation, not confirmation against a tax authority registry.
+- Requires backend migrations `accounts.0016` and `marketplace.0048`.
+- Verification: backend Ruff and migration consistency checks passed; frontend typecheck and 7 focused Vitest tests passed. Local database tests could not finish because the configured test database was unavailable. Production build was blocked by a lock on `.next/standalone`.
+
 ## Campaign lifecycle and review fixes - 18 December 2026
 
 - Preserve pending messages while campaigns are paused and add administrator resume/retry controls. Retry transient failures with backoff and maximum attempts; configuration failures remain visible.
@@ -218,7 +225,7 @@ Cloudinary configuration and restored demo records are deployment data; buyers m
 
 1. Back up the existing deployment and database.
 2. Deploy the updated backend and frontend together.
-3. Apply backend migrations with `python manage.py migrate`. This includes `common.0006_storefront_artwork` and storefront migrations through `0015_new_year_effect`.
+3. Apply backend migrations with `python manage.py migrate`. This includes the new accounts, engagement and marketplace migrations, along with `common.0006_storefront_artwork` and storefront migrations through `0015_new_year_effect`.
 4. Rebuild the frontend using `npm ci` followed by `npm run build`.
 5. Restart the application services using the existing deployment procedure.
 6. Verify homepage navigation, scrolling, theme changes, product images and signed-in customer/seller views.
