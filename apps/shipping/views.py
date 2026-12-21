@@ -447,6 +447,8 @@ class ShippingWebhookView(APIView):
                 provider_code=provider_code,
                 raw_body=request.body,
                 signature=request.headers.get("X-Shipping-Signature", ""),
+                headers=request.headers,
+                path=request.path,
                 event_id=request.headers.get("X-Shipping-Event-Id", ""),
             )
         except ShippingWebhookSignatureError as error:

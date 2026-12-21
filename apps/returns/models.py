@@ -178,6 +178,7 @@ class ReversePickup(models.Model):
         max_length=20, choices=Status.choices, default=Status.CREATING
     )
     provider_shipment_id = models.CharField(max_length=128, blank=True)
+    provider_snapshot = models.JSONField(default=dict, blank=True)
     tracking_number = models.CharField(max_length=128, blank=True)
     label_url = models.URLField(max_length=500, blank=True)
     label_format = models.CharField(max_length=16, blank=True)

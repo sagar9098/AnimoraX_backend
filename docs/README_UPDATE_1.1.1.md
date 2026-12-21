@@ -1,5 +1,14 @@
 # AnimoraX 1.1.1 — Update Notes
 
+## Native shipping and provider validation - 21 December 2026
+
+- Added separate native Shiprocket, EasyPost, Shippo, Easyship, DHL Express and Australia Post options in administration; existing HTTP bridge configurations remain available. These six adapters do not mean all 13 carrier integrations are native-complete.
+- Shiprocket supports domestic India forward/COD. EasyPost and Shippo add postage purchase/refund and configured return-service support. Easyship uses API 2024-09. DHL uses the supplied official REST 3.4.1 schema. Australia Post adds domestic AUD account pricing, manifestation, labels and tracking. Documented unsupported operations remain explicit errors rather than false success.
+- Durable booking progress prevents blind duplicate paid-label purchases and cross-carrier fallback after uncertain external side effects. Return pickups have a separate booking journal; requires returns migration 0004.
+- Added Paymob refund submission/callback handling and strict shipping/notification provider acknowledgements.
+- Verified with 113 mocked adapter/contract tests, Django system/migration checks, frontend TypeScript/scoped ESLint and an isolated-output Next.js production build. These are not live-provider acceptance tests. No production data or live bookings/payments were changed. Remaining native carriers and limitations are recorded in backend/docs/integration-verification-2026-12-21.md.
+
+
 ## Dynamic billing tax identifiers and invoices - 21 December 2026
 
 - Manage billing tax-number types in Payments & rewards > Tax definitions, with names/codes, countries, number formats and length limits. Enable/disable types while preserving historical data.

@@ -10,6 +10,10 @@ class Command(BaseCommand):
         providers = (
             ("delhivery", "Delhivery"),
             ("shiprocket", "Shiprocket"),
+            ("shiprocket_native", "Shiprocket direct API (India)"),
+            ("australia_post_native", "Australia Post direct domestic API"),
+            ("easyship_native", "Easyship direct API"),
+            ("dhl_express_native", "DHL Express direct API"),
             ("dtdc", "DTDC"),
             ("xpressbees", "XpressBees"),
             ("dhl_express", "DHL Express"),
@@ -19,7 +23,9 @@ class Command(BaseCommand):
             ("royal_mail", "Royal Mail"),
             ("easyship", "Easyship"),
             ("shippo", "Shippo"),
+            ("shippo_native", "Shippo direct API"),
             ("easypost", "EasyPost"),
+            ("easypost_native", "EasyPost direct API"),
             ("sendcloud", "Sendcloud"),
         )
         for priority, (adapter, name) in enumerate(providers, 100):

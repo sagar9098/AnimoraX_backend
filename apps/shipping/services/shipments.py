@@ -145,6 +145,7 @@ def _shipment_inputs(seller_order):
     destination = dict(seller_order.delivery_address)
     destination["country_code"] = destination["country_code"].upper()
     rate_request = ShippingRequest(
+        items=tuple(payload_items),
         warehouse=seller_order.warehouse,
         destination=destination,
         weight=weight,
@@ -304,10 +305,13 @@ def _create_with_fallback(shipment, preferred_provider=None, override_reason="")
         seller_order.shipping_quote.provider if seller_order.shipping_quote_id else None
     )
     last_error = "no_provider_available"
+    booking = shipment.provider_snapshot.get("native_booking", {})
     for provider, reason in _provider_candidates(
         rate_request,
         provider_preference,
     ):
+        if booking and booking.get("provider") != str(provider.pk):
+            continue
         started = time.monotonic()
         capability_error = _capability_error(provider, rate_request)
         if capability_error:
@@ -386,6 +390,11 @@ def _create_with_fallback(shipment, preferred_provider=None, override_reason="")
                 duration_ms=int((time.monotonic() - started) * 1000),
                 error_code=error_code,
             )
+            shipment.refresh_from_db(fields=["provider_snapshot"])
+            if shipment.provider_snapshot.get("native_booking"):
+                # The carrier may already have accepted a booking. Switching carriers
+                # could dispatch the same order twice; resume/reconcile this one.
+                break
             continue
         with transaction.atomic():
             locked = Shipment.objects.select_for_update().get(pk=shipment.pk)
@@ -419,6 +428,7 @@ def _create_with_fallback(shipment, preferred_provider=None, override_reason="")
             locked.provider_shipment_id = result.provider_shipment_id
             locked.tracking_number = result.tracking_number
             locked.provider_snapshot = {
+                **locked.provider_snapshot,
                 "id": str(provider.id),
                 "code": provider.code,
                 "name": provider.name,
@@ -723,6 +733,12 @@ def cancel_shipment(*, shipment, actor):
 def reselect_shipment(*, shipment_id, provider, reason):
     with transaction.atomic():
         shipment = Shipment.objects.select_for_update().get(pk=shipment_id)
+        booking = shipment.provider_snapshot.get("native_booking", {})
+        if booking and booking.get("provider") != str(provider.pk):
+            raise ShipmentConflict(
+                "Reconcile the existing carrier booking before "
+                "selecting another provider."
+            )
         if shipment.status != Shipment.Status.FAILED:
             raise ShipmentConflict(
                 "Provider override is allowed only after creation failure."

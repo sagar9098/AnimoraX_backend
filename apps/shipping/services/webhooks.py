@@ -25,10 +25,46 @@ class ShippingWebhookSignatureError(ShippingWebhookError):
     pass
 
 
-def _verify_signature(provider, raw_body, signature):
+def _verify_signature(provider, raw_body, signature, headers=None, path=None):
+    if provider.adapter_code in {
+        "dhl_express_native",
+        "easyship_native",
+        "australia_post_native",
+    }:
+        raise ShippingWebhookSignatureError(
+            "This native adapter uses authenticated tracking polling; "
+            "webhook ingestion is unavailable."
+        )
     secret = os.getenv(provider.webhook_secret_env_var, "")
     if not provider.webhook_secret_env_var or not secret:
         raise ShippingWebhookSignatureError("Shipping webhook secret is unavailable.")
+    if provider.adapter_code == "shiprocket_native":
+        provided = (headers or {}).get("X-Api-Key", "")
+        if not hmac.compare_digest(secret.encode(), str(provided).encode()):
+            raise ShippingWebhookSignatureError("Carrier webhook token is invalid.")
+        return
+    if provider.adapter_code == "easypost_native":
+        from apps.shipping.providers.base import ShippingProviderError
+        from apps.shipping.providers.easypost import NativeEasyPostAdapter
+
+        try:
+            NativeEasyPostAdapter.verify_webhook(secret, raw_body, headers or {}, path)
+        except ShippingProviderError as error:
+            raise ShippingWebhookSignatureError(
+                "Carrier webhook signature is invalid."
+            ) from error
+        return
+    if provider.adapter_code == "shippo_native":
+        from apps.shipping.providers.base import ShippingProviderError
+        from apps.shipping.providers.shippo import NativeShippoAdapter
+
+        try:
+            NativeShippoAdapter.verify_webhook(secret, raw_body, headers or {})
+        except ShippingProviderError as error:
+            raise ShippingWebhookSignatureError(
+                "Carrier webhook signature is invalid."
+            ) from error
+        return
     expected = hmac.new(
         secret.encode(),
         raw_body,
@@ -53,6 +89,8 @@ def process_shipping_webhook(
     raw_body,
     signature,
     event_id="",
+    headers=None,
+    path=None,
 ):
     try:
         provider = ShippingProvider.objects.get(
@@ -64,6 +102,30 @@ def process_shipping_webhook(
     digest = hashlib.sha256(raw_body).hexdigest()
     try:
         payload = json.loads(raw_body.decode("utf-8"))
+        if provider.adapter_code == "shiprocket_native":
+            from apps.shipping.providers.base import ShippingProviderError
+            from apps.shipping.providers.shiprocket import NativeShiprocketAdapter
+
+            try:
+                payload = NativeShiprocketAdapter.normalize_webhook(payload)
+            except ShippingProviderError as error:
+                raise ValueError from error
+        elif provider.adapter_code == "easypost_native":
+            from apps.shipping.providers.base import ShippingProviderError
+            from apps.shipping.providers.easypost import NativeEasyPostAdapter
+
+            try:
+                payload = NativeEasyPostAdapter.normalize_webhook(payload)
+            except ShippingProviderError as error:
+                raise ValueError from error
+        elif provider.adapter_code == "shippo_native":
+            from apps.shipping.providers.base import ShippingProviderError
+            from apps.shipping.providers.shippo import NativeShippoAdapter
+
+            try:
+                payload = NativeShippoAdapter.normalize_webhook(payload)
+            except ShippingProviderError as error:
+                raise ValueError from error
         event_type = str(payload["event"])
         entity = payload["shipment"]
         if not isinstance(entity, dict):
@@ -87,7 +149,7 @@ def process_shipping_webhook(
             provider, matched.seller_order.seller_id, matched.account
         )
         account = matched.account
-    _verify_signature(provider, raw_body, signature)
+    _verify_signature(provider, raw_body, signature, headers, path)
     event_id = event_id or digest
     try:
         with transaction.atomic():

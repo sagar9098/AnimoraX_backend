@@ -294,14 +294,9 @@ def _shipping_inputs(return_request):
 
 
 def _warehouse_destination(warehouse):
-    return {
-        "address_line_1": warehouse.address_line_1,
-        "address_line_2": warehouse.address_line_2,
-        "city": warehouse.city,
-        "state": warehouse.state,
-        "postal_code": warehouse.postal_code,
-        "country_code": warehouse.country_code,
-    }
+    from apps.shipping.services.packages import warehouse_address
+
+    return warehouse_address(warehouse)
 
 
 def create_reverse_pickup(*, return_request, actor, idempotency_key):
@@ -309,17 +304,32 @@ def create_reverse_pickup(*, return_request, actor, idempotency_key):
     if existing:
         if existing.idempotency_key != idempotency_key:
             raise ReturnConflict("This return already has a reverse pickup.")
-        return existing, False
+        if (
+            existing.status != ReversePickup.Status.FAILED
+            or not existing.provider_snapshot.get("native_booking")
+        ):
+            return existing, False
+        if return_request.status != ReturnRequest.Status.APPROVED:
+            raise ReturnConflict("Approve the return before reverse pickup.")
+        with transaction.atomic():
+            pickup = ReversePickup.objects.select_for_update().get(pk=existing.pk)
+            if pickup.status != ReversePickup.Status.FAILED:
+                return pickup, False
+            pickup.status = ReversePickup.Status.CREATING
+            pickup.save(update_fields=["status", "updated_at"])
     if return_request.status != ReturnRequest.Status.APPROVED:
         raise ReturnConflict("Approve the return before reverse pickup.")
-    pickup = ReversePickup.objects.create(
-        return_request=return_request, idempotency_key=idempotency_key
-    )
+    if not existing:
+        pickup = ReversePickup.objects.create(
+            return_request=return_request, idempotency_key=idempotency_key
+        )
     suborder = return_request.seller_order
     weight, lengths, widths, heights, items = _shipping_inputs(return_request)
     origin = dict(return_request.order.address_snapshot)
     declared_value = return_request.items.aggregate(total=Sum("refund_amount"))["total"]
     rate_request = ShippingRequest(
+        currency=return_request.order.currency,
+        items=items,
         warehouse=suborder.warehouse,
         destination=origin,
         weight=weight,
@@ -331,6 +341,9 @@ def create_reverse_pickup(*, return_request, actor, idempotency_key):
     )
     last_error = "no_reverse_provider"
     for provider, reason in _candidate_providers(rate_request):
+        booking = pickup.provider_snapshot.get("native_booking", {})
+        if booking and booking.get("provider") != str(provider.pk):
+            continue
         capability_error = _capability_error(provider, rate_request)
         if capability_error:
             ReversePickupAttempt.objects.create(
@@ -393,7 +406,11 @@ def create_reverse_pickup(*, return_request, actor, idempotency_key):
                 safe_error_code=last_error,
                 selection_reason=reason,
             )
+            pickup.refresh_from_db(fields=["provider_snapshot"])
+            if pickup.provider_snapshot.get("native_booking"):
+                break
             continue
+        pickup.refresh_from_db(fields=["provider_snapshot"])
         pickup.provider = provider
         pickup.account = getattr(provider, "shipping_account", None)
         pickup.status = ReversePickup.Status.LABEL_READY

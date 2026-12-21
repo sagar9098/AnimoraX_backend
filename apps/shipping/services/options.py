@@ -15,6 +15,7 @@ def checkout_shipping_options(
     currency,
     choice="",
     items=None,
+    customs_items=(),
     **kwargs,
 ):
     """Recalculate carrier prices; buyer choices are identifiers, never amounts."""
@@ -57,6 +58,7 @@ def checkout_shipping_options(
                     currency=currency,
                     provider_id=provider.id,
                     service_code=method.service_code if method else "",
+                    items=customs_items,
                     **kwargs,
                 )
             except NoShippingProviderAvailable:

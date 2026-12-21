@@ -270,6 +270,26 @@ def create_checkout_quote(
             try:
                 shipping_quote, shipping_options = checkout_shipping_options(
                     items=seller_items,
+                    customs_items=tuple(
+                        {
+                            "name": line["item"].variant.product.name,
+                            "sku": line["item"].variant.sku,
+                            "quantity": str(line["item"].quantity),
+                            "unit_price": str(
+                                (
+                                    line["subtotal"]
+                                    - line["promotion_discount"]
+                                    - line["coupon_discount"]
+                                )
+                                / line["item"].quantity
+                            ),
+                            "weight": str(line["item"].variant.weight),
+                            "hs_code": line["item"].variant.hs_code,
+                            "country_of_origin": line["item"].variant.country_of_origin,
+                        }
+                        for line in seller_lines
+                        if line["item"].variant.requires_shipping
+                    ),
                     warehouse=warehouse,
                     destination=address.snapshot(),
                     weight=dimensions["weight"],

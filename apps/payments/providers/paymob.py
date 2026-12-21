@@ -2,7 +2,7 @@ import hashlib
 import hmac
 from urllib.parse import urlencode
 
-from .base import PaymentOrderResult, PaymentProviderError
+from .base import PaymentOrderResult, PaymentProviderError, RefundResult
 from .helpers import (
     checkout_url,
     currency_major_amount,
@@ -81,6 +81,41 @@ class PaymobAdapter(RegionalAdapter):
     def verified(self, provider, reference):
         raise PaymentProviderError("awaiting_signed_payment_callback")
 
+    def create_refund(self, provider, payment, refund):
+        if not str(payment.provider_payment_id).isdigit():
+            raise PaymentProviderError("payment_reference_missing")
+        expected_amount = currency_minor_amount(refund.amount, refund.currency)
+        data = request_json(
+            self.base(provider) + "/api/acceptance/void_refund/refund",
+            {
+                "transaction_id": str(payment.provider_payment_id),
+                "amount_cents": str(expected_amount),
+            },
+            {"Authorization": "Token " + self.secret(provider)},
+        )
+        try:
+            if data.get("error_occured") is True or (
+                data.get("success") is not True and data.get("pending") is not True
+            ):
+                raise PaymentProviderError("refund_failed")
+            if (
+                not str(data["id"]).isdigit()
+                or int(data["amount_cents"]) != expected_amount
+                or str(data["currency"]).upper() != refund.currency.upper()
+                or data.get("is_refund") is not True
+                or str(data.get("parent_transaction"))
+                != str(payment.provider_payment_id)
+            ):
+                raise PaymentProviderError("invalid_provider_response")
+            return RefundResult(
+                str(data["id"]),
+                refund.amount,
+                refund.currency,
+                "pending" if data.get("pending") is True else "processed",
+            )
+        except (KeyError, TypeError, ValueError) as error:
+            raise PaymentProviderError("invalid_provider_response") from error
+
     def verify_webhook(self, provider, raw_body, signature, headers=None):
         data = decode_payload(raw_body).get("obj", {})
         fields = (
@@ -128,6 +163,25 @@ class PaymobAdapter(RegionalAdapter):
 
     def verified_webhook(self, provider, payload):
         data = payload["obj"]
+        if data.get("is_refund") is True:
+            if (
+                data.get("success") is not True
+                or data.get("pending") is not False
+                or data.get("error_occured") is not False
+            ):
+                return {"event_type": "refund.pending"}
+            try:
+                return {
+                    "event_type": "refund.processed",
+                    "provider_refund_id": str(data["id"]),
+                    "amount": str(
+                        currency_major_amount(data["amount_cents"], data["currency"])
+                    ),
+                    "currency": data["currency"],
+                    "major_amount": True,
+                }
+            except (KeyError, TypeError, ValueError, ArithmeticError) as error:
+                raise PaymentProviderError("invalid_provider_response") from error
         if (
             data.get("success") is not True
             or any(

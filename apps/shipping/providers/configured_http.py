@@ -3,7 +3,7 @@ import binascii
 import json
 import os
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request
@@ -70,12 +70,17 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
             int(provider.configuration.get("timeout_seconds", 10)),
             30,
         )
-        return self.transport(
+        response = self.transport(
             self._endpoint(provider, endpoint_key),
             payload,
             self._headers(provider),
             timeout,
         )
+        if not isinstance(response, dict):
+            raise ShippingProviderError("invalid_response")
+        if response.get("error") or response.get("success") is False:
+            raise ShippingProviderError("provider_rejected")
+        return response
 
     def _datetime(self, value):
         if not value:
@@ -125,7 +130,9 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
             "serviceable_field",
             "serviceable",
         )
-        if not bool(response.get(serviceable_field)):
+        if not isinstance(response.get(serviceable_field), bool):
+            raise ShippingProviderError("invalid_rate_response")
+        if not response[serviceable_field]:
             return ShippingRateResult(
                 serviceable=False,
                 error_code=str(response.get("error_code", "not_serviceable")),
@@ -134,7 +141,9 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
             rate = Decimal(
                 str(response[provider.configuration.get("rate_field", "rate")])
             )
-        except (KeyError, TypeError, ValueError) as error:
+            if not rate.is_finite() or rate < 0:
+                raise ValueError
+        except (KeyError, TypeError, ValueError, InvalidOperation) as error:
             raise ShippingProviderError("invalid_rate_response") from error
         return ShippingRateResult(
             serviceable=True,
@@ -171,22 +180,27 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
             },
         )
         try:
-            provider_shipment_id = str(
-                response[
-                    provider.configuration.get(
-                        "shipment_id_field",
-                        "shipment_id",
-                    )
-                ]
-            )
-            tracking_number = str(
-                response[
-                    provider.configuration.get(
-                        "tracking_number_field",
-                        "tracking_number",
-                    )
-                ]
-            )
+            provider_shipment_id = response[
+                provider.configuration.get(
+                    "shipment_id_field",
+                    "shipment_id",
+                )
+            ]
+            tracking_number = response[
+                provider.configuration.get(
+                    "tracking_number_field",
+                    "tracking_number",
+                )
+            ]
+            if any(
+                isinstance(value, bool)
+                or not isinstance(value, (str, int))
+                or not str(value).strip()
+                for value in (provider_shipment_id, tracking_number)
+            ):
+                raise ValueError
+            provider_shipment_id = str(provider_shipment_id)
+            tracking_number = str(tracking_number)
         except (KeyError, TypeError, ValueError) as error:
             raise ShippingProviderError("invalid_shipment_response") from error
         estimated = response.get("estimated_delivery_at")
@@ -219,9 +233,9 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
                 "tracking_number": shipment.tracking_number,
             },
         )
-        return ShipmentCancellationResult(
-            status=str(response.get("status", "cancelled")),
-        )
+        if response.get("status") not in {"cancelled", "canceled"}:
+            raise ShippingProviderError("cancellation_unconfirmed")
+        return ShipmentCancellationResult(status="cancelled")
 
     def track_shipment(self, provider, shipment):
         response = self._call(
@@ -233,8 +247,13 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
             },
         )
         occurred = response.get("occurred_at")
+        if (
+            not isinstance(response.get("status"), str)
+            or not response["status"].strip()
+        ):
+            raise ShippingProviderError("invalid_tracking_response")
         return ShipmentTrackingResult(
-            status=str(response.get("status", shipment.status)),
+            status=response["status"],
             occurred_at=(self._datetime(occurred) or datetime.now().astimezone()),
             provider_event_id=str(response.get("event_id", "")),
             location=str(response.get("location", "")),

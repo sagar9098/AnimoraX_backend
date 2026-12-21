@@ -22,6 +22,7 @@ class ShippingRequest:
     reverse: bool = False
     service_code: str = ""
     currency: str = "INR"
+    items: tuple = ()
 
 
 @dataclass(frozen=True)

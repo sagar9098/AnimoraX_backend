@@ -32,6 +32,15 @@ def _normalized_destination(destination):
     normalized["country_code"] = normalized["country_code"].upper()
     for key in ("state", "city", "postal_code"):
         normalized[key] = normalized[key].casefold()
+    for key in (
+        "recipient_name",
+        "address_line_1",
+        "address_line_2",
+        "mobile_number",
+        "email",
+    ):
+        if key in destination:
+            normalized[key] = str(destination[key]).strip()
     return normalized
 
 
@@ -192,6 +201,7 @@ def select_shipping_quote(
     currency=None,
     provider_id=None,
     service_code="",
+    items=(),
 ):
     request = ShippingRequest(
         service_code=service_code,
@@ -205,6 +215,7 @@ def select_shipping_quote(
         declared_value=Decimal(declared_value),
         cod=cod,
         reverse=reverse,
+        items=tuple(items),
     )
     request_id = uuid.uuid4()
     platform_settings = ShippingPlatformSettings.objects.filter(singleton_key=1).first()

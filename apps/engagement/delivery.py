@@ -87,10 +87,16 @@ def _http_delivery(notification, *, channel, transport):
         headers,
         settings.NOTIFICATION_DELIVERY_TIMEOUT_SECONDS,
     )
-    return NotificationDeliveryResult(
-        provider_reference=str(result.get("message_id", ""))
-        or f"{channel}-{uuid.uuid4().hex}"
-    )
+    reference = result.get("message_id") if isinstance(result, dict) else None
+    if (
+        not isinstance(reference, str)
+        or not reference.strip()
+        or len(reference) > 128
+        or result.get("error")
+        or result.get("success") is False
+    ):
+        raise NotificationDeliveryError("provider_rejected")
+    return NotificationDeliveryResult(provider_reference=reference)
 
 
 def deliver_notification(notification, *, transport=post_json, email_sender=send_mail):

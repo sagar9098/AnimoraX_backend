@@ -1,0 +1,29 @@
+# Integration files created - 2026-12-21
+
+- `backend/apps/shipping/providers/native.py`: bounded native JSON transport and durable shipment booking progress.
+- `backend/apps/shipping/providers/shiprocket.py`: direct Shiprocket domestic forward adapter and webhook normalization.
+- `backend/apps/shipping/tests/test_native_booking_journal.py`: durable progress and cross-carrier isolation tests.
+- `backend/apps/shipping/tests/test_native_shiprocket.py`: native booking/recovery, pricing, authentication and webhook regression tests.
+- `backend/apps/shipping/tests/test_http_contract.py`: shipping bridge response validation tests.
+- `backend/apps/payments/tests/test_paymob_refund.py`: Paymob refund request and callback tests.
+- `backend/apps/engagement/tests/test_bridge_acknowledgement.py`: notification provider acknowledgement tests.
+- `backend/docs/shiprocket-native.md`: configuration, recovery, webhooks and verification limits.
+- `backend/docs/integration-verification-2026-12-21.md`: provider audit and official source links.
+- `docs/created-files-2026-12-21-integrations.md`: this record.
+- `backend/apps/shipping/providers/easypost.py`: Native EasyPost adapter.
+- `backend/apps/shipping/providers/shippo.py`: Native Shippo adapter.
+- `backend/apps/shipping/providers/dhl.py`: Native MyDHL REST 3.4.1 adapter.
+- `backend/apps/shipping/providers/easyship.py`: Native Easyship 2024-09 adapter.
+- `backend/apps/returns/migrations/0004_reversepickup_provider_snapshot.py`: Separate reverse booking progress.
+- `backend/apps/shipping/tests/test_native_easypost.py`: Native EasyPost regression tests.
+- `backend/apps/shipping/tests/test_native_shippo.py`: Native Shippo regression tests.
+- `backend/apps/shipping/tests/test_native_dhl.py`: Native DHL regression tests.
+- `backend/apps/shipping/tests/test_native_easyship.py`: Native Easyship regression tests.
+- `backend/apps/shipping/tests/test_native_webhook_auth.py`: Functional native webhook authentication tests.
+- `backend/docs/easypost-shippo-native.md`: Native carrier configuration guide.
+- `backend/docs/dhl-express-native.md`: DHL configuration and operation limits.
+- `backend/docs/easyship-native.md`: Easyship configuration and operation limits.
+- `backend/apps/shipping/providers/australia_post.py`: Native domestic Australia Post adapter.
+- `backend/apps/shipping/tests/test_native_australia_post.py`: Native Australia Post regression tests.
+- `backend/docs/australia-post-native.md`: Australia Post configuration and operation limits.
+- `backend/docs/created-files-2026-12-21-integrations.md`: published copy of this integration file register.
