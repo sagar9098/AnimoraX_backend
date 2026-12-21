@@ -92,12 +92,21 @@ def _supplier(seller_order):
     seller = seller_order.seller
     profile = getattr(seller, "seller_profile", None)
     warehouse = seller_order.warehouse
+    identifier = getattr(profile, "tax_identifier", "") or ""
+    # Seller KYC currently stores a generic identifier. Only label a matching
+    # GSTIN as GSTIN; other registrations must not be mislabelled as Indian GST.
+    is_gstin = bool(
+        re.fullmatch(r"[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]", identifier)
+    )
     return {
         "store_name": getattr(profile, "store_name", "")
         or seller.get_full_name()
         or seller.email,
         "legal_name": getattr(profile, "legal_name", "") or "",
-        "gstin": getattr(profile, "tax_identifier", "") or "",
+        "gstin": identifier if is_gstin else "",
+        "tax_identifier": identifier,
+        "tax_identifier_type": "gstin" if is_gstin else "",
+        "tax_identifier_label": "GSTIN" if is_gstin else "Tax ID",
         "email": getattr(profile, "support_email", "") or "",
         "address": {
             "line1": warehouse.address_line_1 if warehouse else "",

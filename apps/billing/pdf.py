@@ -150,12 +150,13 @@ def render_invoice_pdf(invoice):
     pdf.set_font("Helvetica", "", 8.5)
     for line in _address_lines(supplier["address"]):
         pdf.multi_cell(100, 4.3, clean(line), new_x="LMARGIN", new_y="NEXT")
-    if supplier.get("gstin"):
+    supplier_tax_line = buyer_tax_line(supplier)
+    if supplier_tax_line:
         pdf.set_font("Helvetica", "B", 8.5)
         pdf.cell(
             100,
             4.6,
-            clean(f"GSTIN: {supplier['gstin']}"),
+            clean(supplier_tax_line),
             new_x="LMARGIN",
             new_y="NEXT",
         )
