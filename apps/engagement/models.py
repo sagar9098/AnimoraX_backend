@@ -15,6 +15,35 @@ class ModerationStatus(models.TextChoices):
 MODERATION_STATUS_CHOICES = ModerationStatus.choices
 
 
+class ProductAnalyticsEvent(models.Model):
+    class EventType(models.TextChoices):
+        VIEW = "view", "Product view"
+        ADD_TO_CART = "add_to_cart", "Add to cart"
+
+    product = models.ForeignKey(
+        "products.Product", on_delete=models.CASCADE, related_name="analytics_events"
+    )
+    event_type = models.CharField(max_length=16, choices=EventType.choices)
+    visitor_hash = models.CharField(max_length=64)
+    event_date = models.DateField()
+    event_count = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("product", "event_type", "visitor_hash", "event_date"),
+                name="eng_product_event_visitor_day_uniq",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=("product", "event_type", "event_date"),
+                name="eng_product_event_day_idx",
+            ),
+            models.Index(fields=("event_date",), name="eng_product_event_date_idx"),
+        ]
+
+
 class ProductReview(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     customer = models.ForeignKey(

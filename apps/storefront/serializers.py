@@ -192,6 +192,35 @@ class HomepageSectionSerializer(serializers.ModelSerializer):
                     "id", "name", "slug", "description", "logo_url"
                 )[: section.item_limit]
             )
+        if section.section_type == HomepageSection.Type.RECENTLY_VIEWED:
+            request = self.context.get("request")
+            user = getattr(request, "user", None)
+            if not user or not user.is_authenticated:
+                return []
+            viewed = (
+                RecentlyViewed.objects.filter(
+                    user=user,
+                    product__status=Product.Status.APPROVED,
+                )
+                .select_related("product__category", "product__brand")[
+                    : section.item_limit
+                ]
+            )
+            product_ids = [row.product_id for row in viewed]
+            positions = {
+                product_id: index for index, product_id in enumerate(product_ids)
+            }
+            products = list(
+                with_public_rating(
+                    Product.objects.filter(pk__in=product_ids).select_related(
+                        "category", "brand"
+                    ).prefetch_related("images", "variants")
+                )
+            )
+            products.sort(key=lambda product: positions[product.pk])
+            return ProductCardSerializer(
+                products, many=True, context=self.context
+            ).data
         product_sections = {
             HomepageSection.Type.PRODUCT_CAROUSEL,
             HomepageSection.Type.PRODUCT_GRID,

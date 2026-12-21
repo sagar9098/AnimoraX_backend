@@ -1,4 +1,4 @@
-"""Seller-owned sales analytics. Traffic metrics remain null until instrumented."""
+"""Seller-owned sales and product traffic analytics."""
 
 from datetime import timedelta
 from decimal import Decimal
@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsSeller
+from apps.engagement.models import ProductAnalyticsEvent
 from apps.inventory.models import Inventory
 from apps.orders.models import OrderItem
 from apps.products.models import Product, ProductImage
@@ -47,21 +48,47 @@ def sales_items(seller, currency, start, end):
     )
 
 
-def totals(items):
+def event_rows(seller, start, end, products=None):
+    events = ProductAnalyticsEvent.objects.filter(
+        product__seller=seller,
+        event_date__gte=start.date(),
+        event_date__lt=end.date(),
+    )
+    if products is not None:
+        events = events.filter(product_id__in=[product.id for product in products])
+    return events
+
+
+def totals(items, events):
     data = items.aggregate(
         revenue=Sum("total"), orders=Count("seller_order__order", distinct=True)
     )
+    tracked = events.aggregate(
+        views=Sum(
+            "event_count", filter=Q(event_type=ProductAnalyticsEvent.EventType.VIEW)
+        ),
+        visitors=Count(
+            "visitor_hash",
+            distinct=True,
+            filter=Q(event_type=ProductAnalyticsEvent.EventType.VIEW),
+        ),
+        add_to_carts=Sum(
+            "event_count",
+            filter=Q(event_type=ProductAnalyticsEvent.EventType.ADD_TO_CART),
+        ),
+    )
+    visitors = tracked["visitors"] or 0
     return {
         "revenue": str(data["revenue"] or Decimal("0.00")),
         "orders": data["orders"],
-        "views": None,
-        "visitors": None,
-        "add_to_carts": None,
-        "conversion": None,
+        "views": tracked["views"] or 0,
+        "visitors": visitors,
+        "add_to_carts": tracked["add_to_carts"] or 0,
+        "conversion": round(data["orders"] / visitors * 100, 2) if visitors else 0,
     }
 
 
-def trend(items, start, days):
+def trend(items, events, start, days):
     groups = {
         row["day"]: row
         for row in items.order_by()
@@ -70,6 +97,13 @@ def trend(items, start, days):
         .annotate(
             revenue=Sum("total"), orders=Count("seller_order__order", distinct=True)
         )
+    }
+    traffic = {
+        row["event_date"]: row["views"]
+        for row in events.filter(event_type=ProductAnalyticsEvent.EventType.VIEW)
+        .order_by()
+        .values("event_date")
+        .annotate(views=Sum("event_count"))
     }
     return [
         {
@@ -82,13 +116,13 @@ def trend(items, start, days):
             "orders": groups.get(start.date() + timedelta(days=index), {}).get(
                 "orders", 0
             ),
-            "views": None,
+            "views": traffic.get(start.date() + timedelta(days=index)),
         }
         for index in range(days)
     ]
 
 
-def product_rows(products, items):
+def product_rows(products, items, events):
     ids = [p.id for p in products]
     performance = {
         r["product"]: r
@@ -97,6 +131,14 @@ def product_rows(products, items):
         .values("product")
         .annotate(
             revenue=Sum("total"), orders=Count("seller_order__order", distinct=True)
+        )
+    }
+    traffic = {
+        (row["product_id"], row["event_type"]): row
+        for row in events.order_by()
+        .values("product_id", "event_type")
+        .annotate(
+            count=Sum("event_count"), visitors=Count("visitor_hash", distinct=True)
         )
     }
     stock = {
@@ -141,10 +183,27 @@ def product_rows(products, items):
             "low_stock": p.id in low,
             "orders": performance.get(p.id, {}).get("orders", 0),
             "revenue": str(performance.get(p.id, {}).get("revenue", "0.00")),
-            "views": None,
-            "visitors": None,
-            "add_to_carts": None,
-            "conversion": None,
+            "views": traffic.get(
+                (p.id, ProductAnalyticsEvent.EventType.VIEW), {}
+            ).get("count", 0),
+            "visitors": traffic.get(
+                (p.id, ProductAnalyticsEvent.EventType.VIEW), {}
+            ).get("visitors", 0),
+            "add_to_carts": traffic.get(
+                (p.id, ProductAnalyticsEvent.EventType.ADD_TO_CART), {}
+            ).get("count", 0),
+            "conversion": (
+                round(
+                    performance.get(p.id, {}).get("orders", 0)
+                    / traffic[(p.id, ProductAnalyticsEvent.EventType.VIEW)]["visitors"]
+                    * 100,
+                    2,
+                )
+                if traffic.get(
+                    (p.id, ProductAnalyticsEvent.EventType.VIEW), {}
+                ).get("visitors")
+                else 0
+            ),
         }
         for p in products
     ]
@@ -163,6 +222,7 @@ class SellerAnalyticsView(APIView):
         start = end - timedelta(days=days)
         currency = params.get("currency") or get_branding().currency
         items = sales_items(request.user, currency, start, end)
+        events = event_rows(request.user, start, end)
         previous = sales_items(
             request.user, currency, start - timedelta(days=days), start
         )
@@ -174,6 +234,7 @@ class SellerAnalyticsView(APIView):
                 items.filter(product=product),
                 previous.filter(product=product),
             )
+            events = events.filter(product=product)
         products = products.filter(name__icontains=params["search"])
         count = products.count()
         matching = Q(order_items__in=items)
@@ -189,13 +250,21 @@ class SellerAnalyticsView(APIView):
             "name": "name",
         }
         offset = (params["page"] - 1) * 20
-        rows = product_rows(
-            list(
-                products.order_by(ordering[params["sort"]], "id")[offset : offset + 20]
-            ),
-            items,
+        page_products = list(
+            products.order_by(ordering[params["sort"]], "id")[offset : offset + 20]
         )
-        summary, prior = totals(items), totals(previous)
+        rows = product_rows(
+            page_products,
+            items,
+            events.filter(product_id__in=[product.id for product in page_products]),
+        )
+        previous_events = event_rows(
+            request.user,
+            start - timedelta(days=days),
+            start,
+            [product] if product_id else None,
+        )
+        summary, prior = totals(items, events), totals(previous, previous_events)
         prior_revenue = Decimal(prior["revenue"])
         change = (
             (Decimal(summary["revenue"]) - prior_revenue) / prior_revenue * 100
@@ -215,12 +284,12 @@ class SellerAnalyticsView(APIView):
                     "revenue_change_percent": str(round(change, 1))
                     if change is not None
                     else None,
-                    "trend": trend(items, start, days),
+                    "trend": trend(items, events, start, days),
                     "products": rows,
                     "count": count,
                     "page": params["page"],
                     "has_next": offset + 20 < count,
-                    "traffic_available": False,
+                    "traffic_available": events.exists(),
                     "revenue_basis": (
                         "Gross item sales including tax, excluding shipping, "
                         "before refunds. "

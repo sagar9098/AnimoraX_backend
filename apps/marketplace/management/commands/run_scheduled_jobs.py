@@ -20,6 +20,7 @@ class Command(BaseCommand):
             ("dispatch_erp_webhooks", {"limit": 100}),
             ("process_ai_images", {"limit": 10}),
             ("send_pending_invoices", {"limit": 100}),
+            ("prune_product_analytics", {}),
         )
         for name, kwargs in jobs:
             close_old_connections()

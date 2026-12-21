@@ -1,6 +1,8 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from .preferences import NotificationPreferencesView
+from .product_analytics import ProductAnalyticsEventView
 from .views import (
     CustomerProductReviewViewSet,
     CustomerSellerReviewViewSet,
@@ -9,8 +11,6 @@ from .views import (
     PublicProductReviewViewSet,
     PublicSellerReviewViewSet,
 )
-
-from .preferences import NotificationPreferencesView
 
 app_name = "engagement"
 
@@ -35,6 +35,7 @@ support = DefaultRouter()
 support.register("tickets", CustomerSupportTicketViewSet, basename="ticket")
 
 urlpatterns = [
+    path("product-analytics-events/", ProductAnalyticsEventView.as_view()),
     path("notification-preferences/", NotificationPreferencesView.as_view()),
     *public.urls,
     path("mine/", include(mine.urls)),
