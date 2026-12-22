@@ -138,6 +138,15 @@ class Promotion(models.Model):
 
 
 class Coupon(models.Model):
+    class ProductScope(models.TextChoices):
+        ALL = "all", "All eligible products"
+        SELECTED = "selected", "Selected products"
+
+    product_scope = models.CharField(
+        max_length=16, choices=ProductScope.choices, default=ProductScope.ALL
+    )
+    products = models.ManyToManyField(Product, blank=True, related_name="coupons")
+
     applies_to = models.CharField(
         max_length=16,
         choices=(("merchandise", "Merchandise"), ("shipping", "Shipping")),

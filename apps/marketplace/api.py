@@ -505,7 +505,7 @@ class ConversationViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
 
 class CouponAdminViewSet(AdminResource):
     serializer_class = forms.CouponSerializer
-    queryset = Coupon.objects.all()
+    queryset = Coupon.objects.prefetch_related("products").all()
     search_fields = ("name", "code")
 
 
@@ -514,7 +514,7 @@ class SellerCouponViewSet(CouponAdminViewSet):
     serializer_class = forms.SellerCouponSerializer
 
     def get_queryset(self):
-        return Coupon.objects.filter(seller=self.request.user)
+        return super().get_queryset().filter(seller=self.request.user)
 
     def perform_create(self, serializer):
         serializer.save(seller=self.request.user)

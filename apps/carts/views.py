@@ -30,7 +30,7 @@ from .services.cart import (
     update_cart_item,
     validate_variant,
 )
-from .services.pricing import CouponInvalid, calculate_cart_total, validate_coupon
+from .services.pricing import CouponInvalid, CouponProductsInvalid, calculate_cart_total
 
 
 def _default_destination(cart):
@@ -89,7 +89,15 @@ def _summary(cart):
             continue
         validate_variant(item.variant, item.quantity, check_stock=True)
         active_items.append(item)
-    pricing = calculate_cart_total(cart, destination=_default_destination(cart))
+    destination = _default_destination(cart)
+    try:
+        pricing = calculate_cart_total(cart, destination=destination)
+    except CouponProductsInvalid:
+        # Removing the final eligible item must not make the cart unreadable.
+        # Do not overwrite a newer coupon applied concurrently in another tab.
+        Cart.objects.filter(pk=cart.pk, coupon_id=cart.coupon_id).update(coupon=None)
+        cart.refresh_from_db(fields=["coupon"])
+        pricing = calculate_cart_total(cart, destination=destination)
     pricing["lines"] = [
         {
             **line,
@@ -223,14 +231,11 @@ class CartCouponView(APIView):
         )
         cart = _resolve(request)
         original_coupon = cart.coupon
-        cart.coupon = None
+        cart.coupon = coupon
         try:
-            base = calculate_cart_total(cart)
-            validate_coupon(
-                coupon,
-                base["subtotal"] - base["item_discount"],
-                cart.user,
-            )
+            # Validate against precisely the same eligible lines as checkout,
+            # before persisting a potentially inapplicable coupon on the cart.
+            calculate_cart_total(cart, destination=_default_destination(cart))
         except CouponInvalid as error:
             cart.coupon = original_coupon
             _translate_error(error)

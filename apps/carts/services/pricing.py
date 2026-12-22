@@ -4,7 +4,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.catalogue.services.tax import TaxResolver
-from apps.promotions.models import CouponUsage, DiscountType, Promotion
+from apps.promotions.models import Coupon, CouponUsage, DiscountType, Promotion
 from apps.storefront.currency import get_store_currency
 
 MONEY = Decimal("0.01")
@@ -15,6 +15,10 @@ class PricingError(Exception):
 
 
 class CouponInvalid(PricingError):
+    pass
+
+
+class CouponProductsInvalid(CouponInvalid):
     pass
 
 
@@ -197,18 +201,34 @@ def calculate_cart_total(cart, destination=None):
 
     item_discount_total += apply_customer_referral_discount(cart, lines)
     item_discount_total = money(item_discount_total)
+    selected_products = None
+    if cart.coupon_id and cart.coupon.product_scope == Coupon.ProductScope.SELECTED:
+        if cart.coupon.applies_to != "merchandise":
+            raise CouponInvalid("Selected-product coupons cannot discount shipping.")
+        selected_products = set(cart.coupon.products.values_list("pk", flat=True))
     eligible_lines = [
         line
         for line in lines
-        if not cart.coupon_id
-        or not cart.coupon.seller_id
-        or line["item"].variant.product.seller_id == cart.coupon.seller_id
+        if (
+            not cart.coupon_id
+            or not cart.coupon.seller_id
+            or line["item"].variant.product.seller_id == cart.coupon.seller_id
+        )
+        and (
+            selected_products is None
+            or line["item"].variant.product_id in selected_products
+        )
     ]
     coupon_base = money(
         sum((line["net_before_coupon"] for line in eligible_lines), Decimal("0"))
     )
     coupon_discount = Decimal("0.00")
     if cart.coupon_id:
+        if selected_products is not None and not eligible_lines:
+            raise CouponProductsInvalid(
+                "This coupon applies only to selected products. "
+                "Add an eligible product to your cart."
+            )
         if cart.coupon.seller_id and not eligible_lines:
             raise CouponInvalid("This coupon applies only to its issuing store.")
         validate_coupon(cart.coupon, coupon_base, cart.user)
@@ -259,6 +279,10 @@ def calculate_cart_total(cart, destination=None):
     return {
         "coupon_policy": {
             "id": str(cart.coupon_id),
+            "product_scope": cart.coupon.product_scope,
+            "products": sorted(str(pk) for pk in selected_products)
+            if selected_products is not None
+            else [],
             "applies_to": cart.coupon.applies_to,
             "value": str(Decimal(cart.coupon.value).quantize(Decimal("0.01"))),
             "discount_type": cart.coupon.discount_type,

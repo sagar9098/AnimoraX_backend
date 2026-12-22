@@ -1,5 +1,13 @@
 # AnimoraX 1.1.1 — Update Notes
 
+## Selected-product coupon codes - 22 December 2026
+
+- Admin and seller coupon forms support All eligible products or Selected products, with a searchable multi-product selector. All variants of a selected product qualify.
+- Mixed-cart percentage/fixed discounts, caps and minimum purchase use eligible items after item promotions. Seller restrictions still apply; cross-seller targets and selected-product shipping coupons are rejected.
+- Invalid coupon application is validated before saving. Removing the last selected product clears that coupon when the cart is read. Existing unrestricted coupons preserve their behavior. Order pricing snapshots include the selected-product scope and targets.
+- Requires promotions.0007_coupon_selected_products; applied to local development. Customer website and app receive the server-calculated discounts through their existing cart/checkout APIs.
+- Verified: 13 regression cases in a temporary isolated MySQL database, 14 frontend resource/form checks, TypeScript, scoped lint and Django system/migration checks. The old reused test database had a historical duplicate-column migration mismatch; development/demo records were not repaired or reset.
+
 ## Admin Hub theme - 22 December 2026
 
 - Added Admin Hub as a selectable built-in preset: rounded sculpted cards, neutral surfaces and pill controls inspired by the supplied dashboard reference.
@@ -260,3 +268,15 @@ Cloudinary configuration and restored demo records are deployment data; buyers m
 The initial homepage-performance changes did not require schema changes. The complete 1.1.1 feature set adds effect configuration, storefront-artwork support and gift campaign records, so the migration step is required.
 
 Render Free idle cold starts remain a hosting limitation. Uploaded media should use configured persistent storage such as Cloudinary, S3, or a persistent server disk. Native Android/iOS apps are not included in this web update.
+
+## Orbit Desk admin theme - 22 December 2026
+
+- Added Orbit Desk as a separate light/dark built-in preset with editable theme colours, floating glass navigation, rounded panels and locally hosted Urbanist (27.8 KB). Existing theme assignments are preserved.
+- Admin styling is scoped to Orbit Desk; existing business routes, actions and API contracts are retained. No external demo scripts or business data are imported.
+- Verified: 18 backend semantic/contrast checks, 3 theme runtime tests, TypeScript, CSS parsing and local migration. Actual-CSS layout fixtures had no horizontal overflow at 500/768/1440 in both modes. Authenticated admin workflows and production deployment remain unverified.
+- Deployment requires themes.0007_seed_orbit_desk. Select the Orbit Desk preset in admin theme management and assign it to Admin panel to activate it.
+
+## Orbit Desk admin-only scope - 22 December 2026
+
+- Renamed the preset, slug, CSS selectors/file, migration, tests and documentation to Orbit Desk (orbit-desk). Admin-only scope is enforced by backend publishing and assignment validation, with non-admin resolution protection. The gallery filters by publish target and mobile builders exclude this preset; inherited draft restrictions are retained.
+- Local unpublished preset and migration record renamed without deleting theme IDs or assignments. 17 focused theme/scope tests passed, including seven rejected non-admin scopes and a valid admin assignment. TypeScript and CSS parsing passed. Authenticated UI flows remain unverified.

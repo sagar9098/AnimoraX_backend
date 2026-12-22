@@ -129,6 +129,45 @@ def theme(
 
 BUILTIN_THEMES = (
     theme(
+        "orbit-desk",
+        "Orbit Desk",
+        "Admin-only floating glass workspace with rounded panels and blue accents.",
+        token_patch={
+            "colors": {
+                "light": {
+                    "brand": "#075ac2", "accent": "#0a84ff",
+                    "background": "#edf2fa", "surface": "#ffffff",
+                    "surfaceAlt": "#e5ecf6", "text": "#101b2f",
+                    "muted": "#46566e", "border": "#c4cfdf",
+                    "focus": "#075ac2",
+                },
+                "dark": {
+                    "brand": "#6cb4ff", "accent": "#0a84ff",
+                    "background": "#04070d", "surface": "#161a22",
+                    "surfaceAlt": "#202735", "text": "#f2f5fa",
+                    "muted": "#b6bfcd", "border": "#3a4352",
+                    "focus": "#6cb4ff", "success": "#4fdc78",
+                    "warning": "#ffb340", "danger": "#ff6f66",
+                },
+            },
+            "typography": {
+                "fontBody": "Urbanist, var(--font-inter), system-ui, sans-serif",
+                "fontDisplay": "Urbanist, var(--font-inter), system-ui, sans-serif",
+                "weightStrong": 650,
+            },
+            "radius": {"card": "26px", "button": "999px", "input": "12px"},
+            "effects": {"blur": "24px", "surfaceOpacity": 0.86},
+            "shadows": {
+                "card": "0 1px 2px #00000020, 0 20px 44px -22px #00000060, inset 0 1px 0 #ffffff38",
+                "floating": "0 2px 6px #00000030, 0 40px 90px -28px #00000090",
+            },
+            "motion": {"durationFast": "120ms", "durationBase": "200ms"},
+        },
+        composition_patch={"allowedScopes": ["admin_panel"]},
+        component_patch={"button": {"shape": "pill", "depth": "soft"}},
+        motion="quiet",
+    ),
+    theme(
         "admin-hub",
         "Admin Hub",
         "Sculpted neutral cards with orange light-mode and purple dark-mode accents.",

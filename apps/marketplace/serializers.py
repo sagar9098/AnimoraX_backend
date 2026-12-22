@@ -340,6 +340,36 @@ class CouponSerializer(serializers.ModelSerializer):
         read_only_fields = ("created_at", "updated_at")
 
     def validate(self, attrs):
+        scope = attrs.get(
+            "product_scope", getattr(self.instance, "product_scope", "all")
+        )
+        applies_to = attrs.get(
+            "applies_to", getattr(self.instance, "applies_to", "merchandise")
+        )
+        products = attrs.get("products")
+        if products is None:
+            products = list(self.instance.products.all()) if self.instance else []
+        seller = attrs.get("seller", getattr(self.instance, "seller", None))
+        if scope == Coupon.ProductScope.SELECTED:
+            if applies_to != "merchandise":
+                raise serializers.ValidationError(
+                    {
+                        "product_scope": (
+                            "Selected products apply to merchandise discounts only."
+                        )
+                    }
+                )
+            if not products:
+                raise serializers.ValidationError(
+                    {"products": "Select at least one product for this coupon."}
+                )
+            if seller and any(product.seller_id != seller.pk for product in products):
+                raise serializers.ValidationError(
+                    {"products": "Choose products owned by the issuing seller only."}
+                )
+        else:
+            # Switching back to store/cart-wide eligibility clears obsolete targets.
+            attrs["products"] = []
         kind = attrs.get(
             "discount_type", getattr(self.instance, "discount_type", "fixed")
         )
@@ -353,6 +383,7 @@ class CouponSerializer(serializers.ModelSerializer):
 
 class SellerCouponSerializer(CouponSerializer):
     def validate(self, attrs):
+        attrs["seller"] = self.context["request"].user
         attrs = super().validate(attrs)
         if attrs.get("cost_bearer", "seller") != "seller":
             raise serializers.ValidationError(

@@ -33,6 +33,7 @@ from apps.themes.services import (
 pytestmark = pytest.mark.django_db
 
 BUILTIN_SLUGS = {
+    "orbit-desk",
     "admin-hub",
     "modern",
     "skeuomorphism",

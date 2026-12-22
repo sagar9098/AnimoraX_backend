@@ -23,6 +23,7 @@ class ThemeVersionSummarySerializer(serializers.ModelSerializer):
 
 class ThemeSerializer(serializers.ModelSerializer):
     latest_version = serializers.SerializerMethodField()
+    allowed_scopes = serializers.SerializerMethodField()
 
     class Meta:
         model = Theme
@@ -38,6 +39,7 @@ class ThemeSerializer(serializers.ModelSerializer):
             "performance_level",
             "motion_profile",
             "latest_version",
+            "allowed_scopes",
             "created_at",
             "updated_at",
         )
@@ -47,6 +49,11 @@ class ThemeSerializer(serializers.ModelSerializer):
     def get_latest_version(self, obj):
         version = obj.versions.order_by("-number").first()
         return ThemeVersionSummarySerializer(version).data if version else None
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_allowed_scopes(self, obj):
+        version = obj.versions.order_by("-number").first()
+        return version.composition_rules.get("allowedScopes", []) if version else []
 
 
 class ThemeVersionSerializer(serializers.ModelSerializer):

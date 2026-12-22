@@ -217,6 +217,10 @@ class ThemeAssignment(models.Model):
             self.Scope.CAMPAIGN,
             self.Scope.LANDING_PAGE,
         }
+        if self.version_id:
+            allowed = self.version.composition_rules.get("allowedScopes")
+            if allowed and self.scope not in allowed:
+                raise ValidationError({"scope": "This theme is restricted to the admin panel."})
         if self.scope in targeted and not self.target_id:
             raise ValidationError({"target_id": "This scope requires a target."})
         if self.scope not in targeted and self.target_id:

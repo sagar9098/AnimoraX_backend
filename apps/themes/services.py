@@ -262,6 +262,8 @@ def resolve_theme(
             .order_by("-starts_at", "-priority")
             .first()
         )
+        if assignment and assignment.version.composition_rules.get("allowedScopes") and application not in assignment.version.composition_rules["allowedScopes"]:
+            assignment = None
         if assignment:
             break
     if assignment:
@@ -310,6 +312,9 @@ def _validate_publishable(version):
 
 @transaction.atomic
 def publish_theme(*, version, scope, target_id="", effective_at=None, actor=None):
+    allowed = version.composition_rules.get("allowedScopes")
+    if allowed and scope not in allowed:
+        raise ValidationError({"scope": "This theme is restricted to the admin panel."})
     _validate_publishable(version)
     now = timezone.now()
     effective_at = effective_at or now

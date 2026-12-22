@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin
 
 from .models import Coupon, CouponUsage, Promotion
@@ -19,8 +20,33 @@ class PromotionAdmin(admin.ModelAdmin):
     filter_horizontal = ("categories", "products", "sellers")
 
 
+class CouponAdminForm(forms.ModelForm):
+    class Meta:
+        model = Coupon
+        fields = "__all__"
+
+    def clean(self):
+        data = super().clean()
+        if data.get("product_scope") == Coupon.ProductScope.SELECTED:
+            products = data.get("products")
+            if data.get("applies_to") != "merchandise":
+                self.add_error(
+                    "product_scope", "Selected products require a merchandise coupon."
+                )
+            if not products:
+                self.add_error("products", "Select at least one product.")
+            seller = data.get("seller")
+            if seller and products and any(p.seller_id != seller.pk for p in products):
+                self.add_error(
+                    "products", "Choose products owned by the issuing seller only."
+                )
+        return data
+
+
 @admin.register(Coupon)
 class CouponAdmin(admin.ModelAdmin):
+    form = CouponAdminForm
+    filter_horizontal = ("products",)
     list_display = (
         "code",
         "name",
@@ -29,7 +55,7 @@ class CouponAdmin(admin.ModelAdmin):
         "minimum_order_amount",
         "is_active",
     )
-    list_filter = ("discount_type", "is_active")
+    list_filter = ("discount_type", "product_scope", "is_active")
     search_fields = ("code", "name")
 
 
