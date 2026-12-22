@@ -6,6 +6,15 @@ from apps.themes.builtins import BUILTIN_THEMES
 from apps.themes.services import validate_theme_configuration
 from apps.themes.models import Theme, ThemeAssignment, ThemeVersion
 from django.core.exceptions import ValidationError
+from apps.themes.serializers import ThemeResolveQuerySerializer
+from apps.themes.services import _candidate_scopes
+
+
+def test_seller_panel_is_an_independent_resolution_target():
+    serializer = ThemeResolveQuerySerializer(data={"application": "seller_panel"})
+    assert serializer.is_valid(), serializer.errors
+    scopes = _candidate_scopes(application="seller_panel", seller_id="", campaign_id="", page_id="")
+    assert scopes == [("seller_panel", ""), ("global", "")]
 
 
 def luminance(color):
@@ -29,20 +38,21 @@ def test_orbit_desk_is_a_complete_independent_builtin():
     assert theme["performance_level"] == "balanced"
     validate_theme_configuration(theme["tokens"], theme["component_styles"])
     assert theme["tokens"]["effects"]["blur"] == "24px"
-    assert theme["composition_rules"]["allowedScopes"] == ["admin_panel"]
+    assert theme["composition_rules"]["allowedScopes"] == ["admin_panel", "seller_panel"]
 
 
 @pytest.mark.parametrize("scope", ["global", "customer_website", "customer_app", "seller_app", "seller_storefront", "campaign", "landing_page"])
 def test_orbit_desk_rejects_non_admin_assignments(scope):
-    version = ThemeVersion(theme=Theme(slug="orbit-desk"), composition_rules={"allowedScopes": ["admin_panel"]})
+    version = ThemeVersion(theme=Theme(slug="orbit-desk"), composition_rules={"allowedScopes": ["admin_panel", "seller_panel"]})
     assignment = ThemeAssignment(version=version, scope=scope)
-    with pytest.raises(ValidationError, match="restricted to the admin panel"):
+    with pytest.raises(ValidationError, match="restricted to its supported panels"):
         assignment.clean()
 
 
-def test_orbit_desk_accepts_admin_assignment():
-    version = ThemeVersion(theme=Theme(slug="orbit-desk"), composition_rules={"allowedScopes": ["admin_panel"]})
-    ThemeAssignment(version=version, scope="admin_panel").clean()
+@pytest.mark.parametrize("scope", ["admin_panel", "seller_panel"])
+def test_orbit_desk_accepts_panel_assignment(scope):
+    version = ThemeVersion(theme=Theme(slug="orbit-desk"), composition_rules={"allowedScopes": ["admin_panel", "seller_panel"]})
+    ThemeAssignment(version=version, scope=scope).clean()
 
 
 @pytest.mark.parametrize("mode", ["light", "dark"])

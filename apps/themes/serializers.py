@@ -246,6 +246,7 @@ class ThemeResolveQuerySerializer(serializers.Serializer):
             ThemeAssignment.Scope.CUSTOMER_APP,
             ThemeAssignment.Scope.SELLER_APP,
             ThemeAssignment.Scope.ADMIN_PANEL,
+            ThemeAssignment.Scope.SELLER_PANEL,
         ),
         default=ThemeAssignment.Scope.CUSTOMER_WEBSITE,
     )

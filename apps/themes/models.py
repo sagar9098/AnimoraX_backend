@@ -165,6 +165,7 @@ class ThemeAssignment(models.Model):
         CUSTOMER_APP = "customer_app", "Customer mobile app"
         SELLER_APP = "seller_app", "Seller mobile app"
         SELLER_STOREFRONT = "seller_storefront", "Seller storefront"
+        SELLER_PANEL = "seller_panel", "Seller web panel"
         ADMIN_PANEL = "admin_panel", "Admin panel"
         CAMPAIGN = "campaign", "Campaign"
         LANDING_PAGE = "landing_page", "Landing page"
@@ -220,7 +221,7 @@ class ThemeAssignment(models.Model):
         if self.version_id:
             allowed = self.version.composition_rules.get("allowedScopes")
             if allowed and self.scope not in allowed:
-                raise ValidationError({"scope": "This theme is restricted to the admin panel."})
+                raise ValidationError({"scope": "This theme is restricted to its supported panels."})
         if self.scope in targeted and not self.target_id:
             raise ValidationError({"target_id": "This scope requires a target."})
         if self.scope not in targeted and self.target_id:

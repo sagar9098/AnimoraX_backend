@@ -243,6 +243,7 @@ def resolve_theme(
         ThemeAssignment.Scope.CUSTOMER_APP,
         ThemeAssignment.Scope.SELLER_APP,
         ThemeAssignment.Scope.ADMIN_PANEL,
+        ThemeAssignment.Scope.SELLER_PANEL,
     }:
         raise ValidationError(
             {"application": "Choose a supported website, panel or mobile application."}
@@ -314,7 +315,7 @@ def _validate_publishable(version):
 def publish_theme(*, version, scope, target_id="", effective_at=None, actor=None):
     allowed = version.composition_rules.get("allowedScopes")
     if allowed and scope not in allowed:
-        raise ValidationError({"scope": "This theme is restricted to the admin panel."})
+        raise ValidationError({"scope": "This theme is restricted to its supported panels."})
     _validate_publishable(version)
     now = timezone.now()
     effective_at = effective_at or now

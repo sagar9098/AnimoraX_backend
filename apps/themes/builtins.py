@@ -131,7 +131,7 @@ BUILTIN_THEMES = (
     theme(
         "orbit-desk",
         "Orbit Desk",
-        "Admin-only floating glass workspace with rounded panels and blue accents.",
+        "Admin and seller floating glass workspace with rounded panels and blue accents.",
         token_patch={
             "colors": {
                 "light": {
@@ -163,7 +163,7 @@ BUILTIN_THEMES = (
             },
             "motion": {"durationFast": "120ms", "durationBase": "200ms"},
         },
-        composition_patch={"allowedScopes": ["admin_panel"]},
+        composition_patch={"allowedScopes": ["admin_panel", "seller_panel"]},
         component_patch={"button": {"shape": "pill", "depth": "soft"}},
         motion="quiet",
     ),
