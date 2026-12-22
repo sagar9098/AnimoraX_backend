@@ -1,5 +1,12 @@
 # AnimoraX 1.1.1 — Update Notes
 
+## Admin Hub theme - 22 December 2026
+
+- Added Admin Hub as a selectable built-in preset: rounded sculpted cards, neutral surfaces and pill controls inspired by the supplied dashboard reference.
+- Light mode uses orange accents; dark mode uses purple accents. Admin-specific styling is scoped to the selected preset. Existing assignments/defaults remain unchanged.
+- Migration themes.0006_seed_admin_hub adds the published preset. Select Admin Hub in Admin > Themes and publish to the Admin panel scope to activate it.
+- Verified: nine semantic/normal-text contrast checks, three frontend theme-runtime tests, CSS parsing, Ruff, Django system and migration checks. Migration applied successfully to the configured local development database. Authenticated browser appearance has not been verified.
+
 ## Native shipping and provider validation - 21 December 2026
 
 - Added separate native Shiprocket, EasyPost, Shippo, Easyship, DHL Express and Australia Post options in administration; existing HTTP bridge configurations remain available. These six adapters do not mean all 13 carrier integrations are native-complete.

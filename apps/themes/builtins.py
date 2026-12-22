@@ -129,6 +129,60 @@ def theme(
 
 BUILTIN_THEMES = (
     theme(
+        "admin-hub",
+        "Admin Hub",
+        "Sculpted neutral cards with orange light-mode and purple dark-mode accents.",
+        token_patch={
+            "colors": {
+                "light": {
+                    "brand": "#b83e0b",
+                    "accent": "#f5651d",
+                    "background": "#e9e8e5",
+                    "surface": "#f8f8f6",
+                    "surfaceAlt": "#e2e1dd",
+                    "text": "#20211e",
+                    "muted": "#5d5e58",
+                    "border": "#cccac3",
+                    "focus": "#a63708",
+                    "success": "#237342",
+                    "warning": "#925800",
+                    "danger": "#b42332",
+                },
+                "dark": {
+                    "brand": "#c4b5fd",
+                    "accent": "#a78bfa",
+                    "background": "#171815",
+                    "surface": "#252621",
+                    "surfaceAlt": "#30312a",
+                    "text": "#f5f4ee",
+                    "muted": "#bcbbb2",
+                    "border": "#484940",
+                    "focus": "#ddd6fe",
+                    "success": "#83d8a1",
+                    "warning": "#f4c873",
+                    "danger": "#ffa1a8",
+                },
+            },
+            "typography": {
+                "fontBody": "var(--font-inter), system-ui, sans-serif",
+                "fontDisplay": "var(--font-inter), system-ui, sans-serif",
+                "weightStrong": 650,
+            },
+            "radius": {"card": "24px", "button": "999px", "input": "14px"},
+            "shadows": {
+                "card": (
+                    "0 8px 24px rgb(0 0 0 / .08), "
+                    "inset 0 1px 0 rgb(255 255 255 / .12)"
+                ),
+                "floating": "0 20px 56px rgb(0 0 0 / .20)",
+            },
+            "motion": {"durationFast": "140ms", "durationBase": "220ms"},
+        },
+        component_patch={"button": {"shape": "pill", "depth": "soft"}},
+        performance="light",
+        motion="quiet",
+    ),
+    theme(
         "modern",
         "Modern",
         (

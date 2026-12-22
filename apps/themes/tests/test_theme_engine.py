@@ -33,6 +33,7 @@ from apps.themes.services import (
 pytestmark = pytest.mark.django_db
 
 BUILTIN_SLUGS = {
+    "admin-hub",
     "modern",
     "skeuomorphism",
     "neomorphism",
@@ -82,7 +83,7 @@ def version(slug):
 def test_all_builtins_share_semantic_contracts():
     themes = Theme.objects.filter(is_builtin=True)
     assert set(themes.values_list("slug", flat=True)) == BUILTIN_SLUGS
-    assert themes.filter(accessibility_status="passed").count() == 11
+    assert themes.filter(accessibility_status="passed").count() == len(BUILTIN_SLUGS)
     for theme in themes:
         current = theme.versions.get(number=1)
         assert REQUIRED_TOKEN_CATEGORIES.issubset(current.tokens)
@@ -292,7 +293,7 @@ def test_public_resolver_and_owned_preview_api(admin_client):
         {"mode": "dark", "low_end": "true", "reduced_motion": "true"},
     )
     assert gallery.status_code == 200
-    assert len(gallery.json()["data"]) == 11
+    assert len(gallery.json()["data"]) == len(BUILTIN_SLUGS)
     assert resolved.status_code == 200, resolved.json()
     assert resolved.json()["data"]["mode"] == "dark"
 
@@ -331,7 +332,7 @@ def test_superadmin_theme_control_screen_operates_full_workflow(superadmin):
     assert b"Desktop" in page.content
     assert b"Tablet" in page.content
     assert b"Mobile" in page.content
-    assert page.content.count(b'class="theme-card"') == 11
+    assert page.content.count(b'class="theme-card"') == len(BUILTIN_SLUGS)
 
     minimal = version("minimalism")
     preview = client.post(
