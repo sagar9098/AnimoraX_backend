@@ -13,7 +13,19 @@ from .enforcement import enforcement_enabled, is_licensed
 from .models import InitialSetup, InstallationLicence
 
 
+class LicencePlatformsView(APIView):
+    permission_classes = (IsAdmin,)
+
+    def get(self, request):
+        from .client import call
+        try:
+            return Response({"status": "success", "data": call("platforms", {})})
+        except LicenceServerError as error:
+            return Response({"status": "error", "message": str(error)}, status=503)
+
+
 class ActivateSerializer(serializers.Serializer):
+    platform_code = serializers.SlugField(max_length=64, default="envato")
     purchase_code = serializers.RegexField(
         r"^\s*[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\s*$",
         max_length=64,

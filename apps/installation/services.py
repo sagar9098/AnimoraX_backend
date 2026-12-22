@@ -107,7 +107,7 @@ def _record_release(licence, data):
 
 
 @transaction.atomic
-def activate(*, purchase_code, customer_email, domain, environment):
+def activate(*, purchase_code, customer_email, domain, environment, platform_code="envato"):
     licence = InstallationLicence.objects.select_for_update().get(
         pk=InstallationLicence.load().pk
     )
@@ -118,6 +118,7 @@ def activate(*, purchase_code, customer_email, domain, environment):
         {
             "product_code": settings.LICENSE_PRODUCT_CODE,
             "purchase_code": code,
+            "platform_code": platform_code,
             "customer_email": customer_email,
             "domain": domain,
             "installation_id": str(licence.installation_id),

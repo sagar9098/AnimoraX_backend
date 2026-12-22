@@ -280,3 +280,8 @@ Render Free idle cold starts remain a hosting limitation. Uploaded media should 
 
 - Renamed the preset, slug, CSS selectors/file, migration, tests and documentation to Orbit Desk (orbit-desk). Admin-only scope is enforced by backend publishing and assignment validation, with non-admin resolution protection. The gallery filters by publish target and mobile builders exclude this preset; inherited draft restrictions are retained.
 - Local unpublished preset and migration record renamed without deleting theme IDs or assignments. 17 focused theme/scope tests passed, including seven rejected non-admin scopes and a valid admin assignment. TypeScript and CSS parsing passed. Authenticated UI flows remain unverified.
+
+## Multiple selling platforms - 22 December 2026
+
+- Author console links to selling-platform management and confirmed-sale licence issuance. Issued codes bind product/platform/buyer email and use existing activation protections. Added active-platform discovery and website activation selector; legacy Envato remains the default verified route.
+- Nine isolated licence tests, Django checks/migration consistency and frontend TypeScript/scoped lint passed. Requires license-server licensing.0004 migration; production database and external platform checkout integrations were not changed.
