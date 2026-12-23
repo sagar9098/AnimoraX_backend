@@ -292,3 +292,22 @@ Render Free idle cold starts remain a hosting limitation. Uploaded media should 
 - Orbit Desk now supports admin_panel and seller_panel, while remaining unavailable to customer website and native-app targets. Seller layout imports its full workspace CSS; admin theme gallery and web draft builder expose Seller web panel.
 - New file: backend/apps/themes/migrations/0008_alter_themeassignment_scope.py. Updates published Orbit Desk supported scopes without auto-changing active assignments. Applied locally; required in production before publishing to Seller web panel.
 - Verification: focused backend checks, four frontend runtime tests, TypeScript and scoped lint (one existing effect-dependency warning). Authenticated seller browser visuals not exercised.
+
+## Buyer documentation — 22 December 2026
+
+- Refreshed the public licence-site buyer manual and offline export against current navigation, independent themes, tax identifiers, providers and deployment commands. Removed author-only licence-service setup from the public activation guide.
+- Added separate Flutter customer/seller setup and branding, release signing, Play Store/App Store publishing, Firebase/FCM/APNs and release-readiness guides. Included four placeholder native Firebase JSON downloads.
+- Added labelled local demo/configuration screenshots; retained older screenshots are identified as illustrative. No authenticated production business data was published.
+- Documentation rendering, internal links, images and responsive light/dark layouts are checked separately from deployment/provider acceptance. No production deployment, signing-key generation, store upload or live Firebase delivery is asserted.
+
+## Gumroad purchase verification ? 23 December 2026
+
+Official Gumroad licence verification is integrated in the independent licence service, with per-product Gumroad IDs, platform/key/email matching, refund/subscription rejection and periodic online rechecks. The marketplace activation input accepts native Gumroad keys only for its platform; Envato and author-issued UUID formats remain supported. Admin activation shows Gumroad-specific instructions. Live purchase acceptance requires operator configuration and a genuine licence key; deployment is separate from local tests.
+
+## Licence expiry ? 23 December 2026
+
+Added optional product validity days and individual licence expiry, separate from support expiry. Gumroad subscription end dates and author dates use the earlier effective limit. Signed token online/offline validity and marketplace licence caching respect expiry. Author purchase records, issued-code summary/email and web licence status display the date. Existing lifetime licences remain unchanged; migration/deployment is required.
+
+## Expiry reminder emails ? 23 December 2026
+
+Added automatic licence expiry reminders for 30/25/20/15/10/5/1/0 days remaining, with private delivery history, duplicate protection and renewal-aware scheduling. The independent licence service needs SMTP plus the hourly scheduled command; no production mail was sent by local tests.

@@ -82,7 +82,13 @@ def is_licensed():
         # hour so stores without a scheduled job never drift into a lock.
         state = services.licence_status(services.refresh(force=True))
     licensed = bool(state["is_activated"])
-    cache.set(LICENCE_STATE_CACHE_KEY, licensed, STATE_CACHE_SECONDS)
+    ttl = STATE_CACHE_SECONDS
+    if licensed and state.get("expires_at"):
+        from django.utils import timezone
+
+        ttl = min(ttl, int((state["expires_at"] - timezone.now()).total_seconds()))
+    if ttl > 0:
+        cache.set(LICENCE_STATE_CACHE_KEY, licensed, ttl)
     return licensed
 
 

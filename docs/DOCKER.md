@@ -191,7 +191,7 @@ duplicate scheduler mechanisms. See [PRODUCTION_WORKERS.md](../ops/PRODUCTION_WO
    your hosting plan provides one. Run the same migrate/seed/prepare commands
    listed above using `python manage.py ...`, without the Docker Compose prefix.
 5. Start Gunicorn with the service's assigned port. The image's current default
-   is port 8000 with three workers. To use Render's port/concurrency variables,
+   is port 8000 with one gthread worker and four threads. To use Render's port/concurrency variables,
    set this optional Docker Command:
 
 ```sh

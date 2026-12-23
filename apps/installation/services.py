@@ -79,6 +79,7 @@ def licence_status(licence=None):
         "last_checked_at": licence.last_checked_at,
         "last_error": licence.last_error,
         "support_until": _timestamp(claims.get("support_until")) if claims else None,
+        "expires_at": _timestamp(claims.get("expires_at")) if claims else None,
         "grace_until": _timestamp(claims.get("grace_until")) if claims else None,
         "app_version": settings.APP_VERSION,
         "latest_version": licence.latest_version,
@@ -107,7 +108,9 @@ def _record_release(licence, data):
 
 
 @transaction.atomic
-def activate(*, purchase_code, customer_email, domain, environment, platform_code="envato"):
+def activate(
+    *, purchase_code, customer_email, domain, environment, platform_code="envato"
+):
     licence = InstallationLicence.objects.select_for_update().get(
         pk=InstallationLicence.load().pk
     )

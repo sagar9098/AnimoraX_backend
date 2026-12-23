@@ -82,3 +82,7 @@ The named carriers and aggregators still use the documented
 [HTTP bridge contract](DHL_EXPRESS.md). This work does not turn those connectors
 into native provider SDK integrations. Live rates, purchased postage and carrier
 tracking require approved carrier accounts, credentials and working middleware.
+
+## Current native registry (22 December 2026)
+
+Earlier middleware-only descriptions apply to the legacy adapter keys, not the newer native adapters. `apps/shipping/providers/registry.py` registers `shiprocket_native`, `dhl_express_native`, `australia_post_native`, `easyship_native`, `shippo_native` and `easypost_native`. Their source modules define credentials, account constraints and supported operations. Legacy keys such as `dtdc` and `xpressbees` continue to use a configured HTTP bridge; AfterShip tracking is not direct carrier booking. Native adapter availability does not certify a live account or every operation. See the current buyer shipping guide for selection and acceptance steps.

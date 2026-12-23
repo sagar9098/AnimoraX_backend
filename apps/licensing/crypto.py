@@ -175,6 +175,13 @@ def verify_license_token(token, *, domain=None, installation_id=None, now=None):
         raise LicenseTokenError("The license token is invalid.") from error
     if timestamp > grace_until:
         raise LicenseTokenError("The license token grace period has expired.")
+    if payload.get("expires_at") is not None:
+        try:
+            expired = timestamp >= int(payload["expires_at"])
+        except (TypeError, ValueError) as error:
+            raise LicenseTokenError("The license expiry is invalid.") from error
+        if expired:
+            raise LicenseTokenError("The licence has expired.")
     payload["validation_mode"] = (
         "online" if timestamp <= online_valid_until else "grace"
     )

@@ -1,3 +1,5 @@
+import re
+
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -26,13 +28,9 @@ class LicencePlatformsView(APIView):
 
 class ActivateSerializer(serializers.Serializer):
     platform_code = serializers.SlugField(max_length=64, default="envato")
-    purchase_code = serializers.RegexField(
-        r"^\s*[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\s*$",
+    purchase_code = serializers.CharField(
         max_length=64,
         write_only=True,
-        error_messages={
-            "invalid": "Enter the purchase code from your CodeCanyon downloads page."
-        },
     )
     customer_email = serializers.EmailField()
     domain = serializers.CharField(max_length=253)
@@ -40,6 +38,21 @@ class ActivateSerializer(serializers.Serializer):
         choices=InstallationLicence.Environment.choices,
         default=InstallationLicence.Environment.PRODUCTION,
     )
+
+    def validate(self, attrs):
+        pattern = (
+            r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}"
+            r"-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+        )
+        if attrs["platform_code"] == "gumroad":
+            pattern = f"(?:{pattern}|[0-9a-fA-F]{{8}}(?:-[0-9a-fA-F]{{8}}){{3}})"
+        if not re.fullmatch(pattern, attrs["purchase_code"].strip()):
+            raise serializers.ValidationError({
+                "purchase_code": (
+                    "Enter a valid licence code for the selected purchase platform."
+                )
+            })
+        return attrs
 
 
 def _failure(error):

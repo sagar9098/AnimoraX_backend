@@ -3,7 +3,7 @@
 Django REST API for the AnimoraX multi-vendor marketplace, serving customer,
 seller, administrator, support and delivery representative web workspaces.
 
-**Product release:** 1.1.0 · **API version:** v1
+**Product documentation:** 1.1.1 (reviewed 22 December 2026) · **API version:** v1
 
 **Companion frontend:** [AnimoraX Website](https://github.com/sagar9098/AnimoraX_website)
 
@@ -20,7 +20,7 @@ seller, administrator, support and delivery representative web workspaces.
 | Business tools | POS/held carts, confirmed card/bank receipts, expenses and paginated CSV/XLSX/PDF reports |
 | Engagement | Reviews, messages, follows, restock alerts, support tickets, newsletters and notifications |
 | Storefront | Homepage/store composition, branding, optional image CDN, SEO, blog/FAQs and language/currency settings |
-| Themes | 11 built-in themes, light/dark palettes, previews, versions, assignments, publishing and rollback |
+| Themes | Built-in themes, light/dark palettes, previews, versions, assignments, publishing and rollback |
 | Integrations | OTP, SMTP, Firebase push, optional AI tools and scoped ERP tokens/webhooks |
 | Operations | Buyer-selectable MySQL/PostgreSQL, migrations, Redis caching, rate limits, demo restrictions, private media, logging and supervised jobs |
 
@@ -403,3 +403,7 @@ atomic transaction guard creation. Once an account or completion receipt exists,
 the installer page and all setup APIs return 404. The existing store cannot be
 reinstalled through this flow. Purchase activation and provider configuration
 remain separate admin steps.
+
+## Current buyer documentation
+
+[Documentation hub](https://licence.indorefreelancer.in/documentation-animorax) covers installation, independent theme targets, taxes, providers and deployment. The 22 December 2026 manual update is maintained in the licence-service documentation source; its matching offline copy is `Premium-Ecommerce/documentation/index.html` in the workspace. A deployed site may still serve the previous manual until that documentation release is deployed. Flutter has separate customer/seller configuration and publishing guides. Runtime package versions remain independently versioned.
