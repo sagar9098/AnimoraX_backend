@@ -7,6 +7,29 @@ from apps.installation import client, services
 
 
 class RemoteRejectionTests(SimpleTestCase):
+    def test_release_notice_without_link_disables_direct_download(self):
+        licence = self.licence()
+        services._record_release(
+            licence,
+            {
+                "update_available": True,
+                "version": "1.1.1",
+                "release_notes": "Update from marketplace",
+                "download_url": None,
+            },
+        )
+        self.assertEqual(licence.latest_version, "1.1.1")
+        self.assertFalse(licence.update_download_available)
+        services._record_release(
+            licence,
+            {
+                "update_available": True,
+                "version": "1.1.2",
+                "download_url": "https://example.com/update",
+            },
+        )
+        self.assertTrue(licence.update_download_available)
+
     def test_client_distinguishes_licence_rejection_from_proxy_error(self):
         from io import BytesIO
         from urllib.error import HTTPError

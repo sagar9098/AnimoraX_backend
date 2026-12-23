@@ -47,6 +47,7 @@ class InstallationLicence(models.Model):
     last_error = models.CharField(max_length=255, blank=True)
     latest_version = models.CharField(max_length=32, blank=True)
     release_notes = models.TextField(blank=True)
+    update_download_available = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

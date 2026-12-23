@@ -84,6 +84,9 @@ def licence_status(licence=None):
         "app_version": settings.APP_VERSION,
         "latest_version": licence.latest_version,
         "update_available": update_available,
+        "update_download_available": bool(
+            update_available and licence.update_download_available
+        ),
         "release_notes": licence.release_notes if update_available else "",
         "server_configured": bool(settings.LICENSE_SERVER_URL),
         "server_role": "customer",
@@ -99,6 +102,7 @@ def _token_body(licence):
 
 
 def _record_release(licence, data):
+    licence.update_download_available = bool(data.get("download_url"))
     if data.get("update_available"):
         licence.latest_version = str(data.get("version") or "")[:32]
         licence.release_notes = str(data.get("release_notes") or "")
