@@ -319,3 +319,7 @@ Licence-server purchases support 1/3/10 domain plans; CodeCanyon always remains 
 ## Optional release downloads
 
 Release URL and package hash can be omitted for marketplace-delivered updates. Version/release notes remain visible; direct download is hidden when no link is supplied. Requires licence-server migration 0010 and backend installation migration 0003 plus frontend deployment.
+
+## Release version alignment
+
+Installed backend version is shipped in config/version.py as 1.1.1, independent of environment variables. Future release code updates its version automatically; buyers do not edit .env. Existing APP_VERSION environment values are ignored.

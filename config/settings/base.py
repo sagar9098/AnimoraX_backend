@@ -7,6 +7,8 @@ import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
+from config.version import VERSION as RELEASE_VERSION
+
 BASE_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(BASE_DIR / ".env")
 
@@ -389,7 +391,7 @@ ORDER_RESERVATION_EXPIRY_MINUTES = 30
 PAYMENT_REQUEST_TIMEOUT_SECONDS = 10
 # Marketplace installations are always licence clients. Author hosting is separate.
 LICENSE_SERVER_ROLE = "customer"
-APP_VERSION = env_value("APP_VERSION", "1.1.0")
+APP_VERSION = RELEASE_VERSION
 # Name printed on invoices as the marketplace ("Sold by X via ...").
 INVOICE_MARKETPLACE_NAME = env_value("INVOICE_MARKETPLACE_NAME", "AnimoraX")
 # Public storefront origin used for links in emails, sitemaps, and SEO.
