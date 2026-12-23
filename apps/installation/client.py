@@ -18,6 +18,10 @@ class LicenceServerUnavailable(LicenceServerError):
     """The licence server could not be reached; retry later."""
 
 
+class LicenceServerRejected(LicenceServerError):
+    """A definitive rejection, distinct from a temporary provider/network outage."""
+
+
 def _base_url():
     base = (settings.LICENSE_SERVER_URL or "").strip().rstrip("/")
     if not base:
@@ -67,6 +71,17 @@ def call(endpoint, payload, *, timeout=None):
         except (json.JSONDecodeError, ValueError):
             body = {}
         if error.code in {400, 403, 404, 409}:
+            details = (
+                body.get("error", {}).get("details")
+                if isinstance(body, dict) and isinstance(body.get("error"), dict)
+                else None
+            )
+            # A proxy 404/403 or malformed request is not an authoritative licence
+            # revocation. Only the licence service's explicit rejection clears it.
+            if isinstance(details, dict) and (
+                "license" in details or "entitlement" in details
+            ):
+                raise LicenceServerRejected(_error_message(body)) from error
             raise LicenceServerError(_error_message(body)) from error
         if error.code == 429:
             raise LicenceServerUnavailable(

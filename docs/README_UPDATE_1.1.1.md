@@ -311,3 +311,7 @@ Added optional product validity days and individual licence expiry, separate fro
 ## Expiry reminder emails ? 23 December 2026
 
 Added automatic licence expiry reminders for 30/25/20/15/10/5/1/0 days remaining, with private delivery history, duplicate protection and renewal-aware scheduling. The independent licence service needs SMTP plus the hourly scheduled command; no production mail was sent by local tests.
+
+## Domain licence plans - 23 December 2026
+
+Licence-server purchases support 1/3/10 domain plans; CodeCanyon always remains single-domain. At capacity a new production activation deactivates the oldest, retaining records for audit. Same-domain reinstall replaces its old installation. Token validation rejects a different domain/installation and inactive records. Active buyer backends check online at intervals capped at five minutes, clear tokens on definitive rejection, and retain existing signed grace during outages. This controls installations, not customer/seller login devices. Deploy both services and apply licence-server migration 0009; the backend needs no schema migration. Author Console forms show plan selection and active usage; full DB backup/restore retains plans.

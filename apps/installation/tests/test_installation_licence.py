@@ -89,6 +89,11 @@ def author_server(settings):
                 "The licence server could not be reached."
             )
         # The author server is a separate deployment in production.
+        # This legacy in-process Envato fixture predates platform selection.
+        # Native platform/plan integration is covered in license-server/tests.
+        payload = dict(payload)
+        if endpoint.strip("/") == "activate":
+            assert payload.pop("platform_code", "envato") == "envato"
         with (
             patch(
                 "apps.licensing.services.get_sale_verifier", return_value=StubEnvato()

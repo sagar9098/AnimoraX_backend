@@ -180,6 +180,10 @@ def refresh(*, force=False, licence=None):
             "validate",
             {**_token_body(licence), "app_version": settings.APP_VERSION},
         )
+    except client.LicenceServerRejected as error:
+        # An explicitly replaced/revoked installation cannot keep using offline grace.
+        licence.token = ""
+        licence.last_error = str(error)[:255]
     except client.LicenceServerError as error:
         licence.last_error = str(error)[:255]
     else:

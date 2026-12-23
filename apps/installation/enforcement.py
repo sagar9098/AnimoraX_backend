@@ -26,8 +26,12 @@ keep Django-admin access for recovery and export while a store is locked.
 ==============================================================================
 """
 
+from datetime import timedelta
+
+from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpResponse, JsonResponse
+from django.utils import timezone
 
 LICENCE_STATE_CACHE_KEY = "installation:licence-state:v1"
 LICENCE_REFRESH_LOCK_KEY = "installation:licence-refresh-lock:v1"
@@ -75,17 +79,20 @@ def is_licensed():
     from . import services
 
     state = services.licence_status()
-    if state["status"] == services.STATUS_GRACE and cache.add(
-        LICENCE_REFRESH_LOCK_KEY, True, REFRESH_ATTEMPT_SECONDS
+    # Observe remote replacement/revocation within five minutes of active traffic,
+    # while retaining signed offline grace for genuine service outages.
+    checked_at = state.get("last_checked_at")
+    refresh_due = not checked_at or timezone.now() - checked_at >= timedelta(
+        seconds=max(60, min(settings.LICENSE_CLIENT_REFRESH_SECONDS, 300))
+    )
+    if state["is_activated"] and refresh_due and cache.add(
+        LICENCE_REFRESH_LOCK_KEY, True, STATE_CACHE_SECONDS
     ):
-        # The online window lapsed: try one background-safe re-validation per
-        # hour so stores without a scheduled job never drift into a lock.
+        # This cache lock bounds concurrent refreshes across worker processes.
         state = services.licence_status(services.refresh(force=True))
     licensed = bool(state["is_activated"])
     ttl = STATE_CACHE_SECONDS
     if licensed and state.get("expires_at"):
-        from django.utils import timezone
-
         ttl = min(ttl, int((state["expires_at"] - timezone.now()).total_seconds()))
     if ttl > 0:
         cache.set(LICENCE_STATE_CACHE_KEY, licensed, ttl)
