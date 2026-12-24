@@ -54,6 +54,52 @@ NATIVE_FIELDS = {
         ("eps_account_number", "USPS EPS account number"),
     ],
 }
+# Bridge (custom connector) carriers still get their own carrier-issued fields.
+# The connector access token authenticates the bridge itself; the carrier fields
+# are optional, encrypted like native ones and forwarded to the bridge request as
+# ``carrier_credentials`` so one bridge can serve several carrier accounts.
+BRIDGE_TOKEN_FIELD = ("bridge_token", "Connector access token")
+BRIDGE_FIELDS = {
+    "dtdc": [
+        ("api_key", "DTDC API key"),
+        ("customer_code", "DTDC customer code"),
+        ("tracking_username", "DTDC tracking API username"),
+        ("tracking_password", "DTDC tracking API password"),
+    ],
+    "xpressbees": [
+        ("email", "XpressBees account email"),
+        ("password", "XpressBees account password"),
+    ],
+    **{
+        legacy: NATIVE_FIELDS[f"{legacy}_native"]
+        for legacy in (
+            "delhivery",
+            "shiprocket",
+            "dhl_express",
+            "australia_post",
+            "canada_post",
+            "usps",
+            "royal_mail",
+            "easyship",
+            "shippo",
+            "easypost",
+            "sendcloud",
+        )
+    },
+}
+
+
+def bridge_carrier_credentials(provider, adapter=None):
+    """Carrier-issued values a bridge connector receives (never the bridge token)."""
+    adapter = adapter or getattr(provider, "adapter_code", "")
+    keys = {key for key, _ in BRIDGE_FIELDS.get(adapter, [])}
+    if not keys:
+        return {}
+    return {
+        key: value for key, value in values(provider, adapter).items() if key in keys
+    }
+
+
 POLLING_ONLY = {
     "dhl_express_native",
     "easyship_native",
@@ -201,11 +247,25 @@ NOTES = {
 
 
 def schema(adapter):
-    fields = NATIVE_FIELDS.get(
-        adapter,
-        [] if adapter == "manual" else [("bridge_token", "Legacy bridge access token")],
-    )
-    result = [{"key": key, "label": label, "required": True} for key, label in fields]
+    if adapter in NATIVE_FIELDS:
+        result = [
+            {"key": key, "label": label, "required": True}
+            for key, label in NATIVE_FIELDS[adapter]
+        ]
+    elif adapter == "manual":
+        result = []
+    else:
+        result = [
+            {
+                "key": BRIDGE_TOKEN_FIELD[0],
+                "label": BRIDGE_TOKEN_FIELD[1],
+                "required": True,
+            },
+            *(
+                {"key": key, "label": label, "required": False}
+                for key, label in BRIDGE_FIELDS.get(adapter, [])
+            ),
+        ]
     if adapter not in POLLING_ONLY:
         result.append(
             {

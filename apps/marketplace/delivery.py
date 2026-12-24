@@ -308,7 +308,9 @@ class StaffDeliveryViewSet(EnvelopeMixin, ReadOnlyModelViewSet):
         return Response(AssignmentSerializer(self.get_object()).data)
 
     @action(detail=True, methods=("post",), serializer_class=CompleteSerializer)
-    @transaction.atomic
+    # Deliberately not wrapped in one request-wide transaction: a wrong delivery
+    # code must keep its attempt count, or the 6-digit code could be brute forced.
+    # Every write below runs in its own atomic block.
     def complete(self, request, pk=None, **kwargs):
         require_feature("delivery_staff_enabled")
         form = self.get_serializer(data=request.data)

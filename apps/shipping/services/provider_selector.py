@@ -45,7 +45,12 @@ def _normalized_destination(destination):
 
 
 def _candidate_providers(request):
-    destination = request.destination
+    # Rules store casefolded, trimmed values; match them the same way on every
+    # database collation and tolerate addresses without a city/state.
+    destination = {
+        key: str(request.destination.get(key) or "").strip().casefold()
+        for key in ("country_code", "state", "city", "postal_code")
+    }
     ordered = []
 
     def add_rules(scope, **filters):
@@ -77,7 +82,7 @@ def _candidate_providers(request):
     )
     add_rules(
         ShippingProviderRule.Scope.COUNTRY,
-        location_value=destination["country_code"].casefold(),
+        location_value=destination["country_code"],
     )
     add_rules(
         ShippingProviderRule.Scope.WAREHOUSE,
@@ -114,6 +119,29 @@ def _candidate_providers(request):
             if getattr(error, "code", "") != "shipping_account_unavailable":
                 raise
     return resolved
+
+
+def _record_health(provider, health, error_code):
+    """Persist health only when it changes.
+
+    Quotes run inside the checkout transaction; rewriting the provider row on
+    every quote would hold its row lock across the remaining carrier HTTP calls
+    and serialise concurrent checkouts.
+    """
+    if (
+        provider.health_status == health
+        and provider.last_health_error_code == error_code
+    ):
+        return
+    provider.health_status = health
+    provider.last_health_checked_at = timezone.now()
+    provider.last_health_error_code = error_code
+    ShippingProvider.objects.filter(pk=provider.pk).update(
+        health_status=health,
+        last_health_checked_at=provider.last_health_checked_at,
+        last_health_error_code=error_code,
+        updated_at=provider.last_health_checked_at,
+    )
 
 
 def _capability_error(provider, request):
@@ -267,16 +295,8 @@ def select_shipping_quote(
             try:
                 adapter = adapter_registry.get(provider.adapter_code)
                 if adapter.check_health(provider) is False:
-                    provider.health_status = ShippingProvider.Health.DOWN
-                    provider.last_health_checked_at = timezone.now()
-                    provider.last_health_error_code = "health_check_failed"
-                    provider.save(
-                        update_fields=(
-                            "health_status",
-                            "last_health_checked_at",
-                            "last_health_error_code",
-                            "updated_at",
-                        )
+                    _record_health(
+                        provider, ShippingProvider.Health.DOWN, "health_check_failed"
                     )
                     _attempt(
                         request_id=request_id,
@@ -289,17 +309,7 @@ def select_shipping_quote(
                     )
                     continue
                 result = adapter.get_rate(provider, request)
-                provider.health_status = ShippingProvider.Health.HEALTHY
-                provider.last_health_checked_at = timezone.now()
-                provider.last_health_error_code = ""
-                provider.save(
-                    update_fields=(
-                        "health_status",
-                        "last_health_checked_at",
-                        "last_health_error_code",
-                        "updated_at",
-                    )
-                )
+                _record_health(provider, ShippingProvider.Health.HEALTHY, "")
             except Exception as error:
                 error_code = getattr(error, "code", "provider_error")
                 _attempt(

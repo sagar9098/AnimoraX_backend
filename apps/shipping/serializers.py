@@ -140,6 +140,10 @@ class ShippingProviderSerializer(
 ):
     settings = serializers.DictField(write_only=True, required=False)
     carrier_settings = serializers.SerializerMethodField()
+    # Declared explicitly so the auto-generated unique validator (from the
+    # "one global default" constraint) does not reject a new default with an
+    # unreadable error; _save_provider replaces the previous default instead.
+    is_global_default = serializers.BooleanField(required=False)
 
     def validate_code(self, value):
         value = value.strip().lower()
@@ -156,6 +160,15 @@ class ShippingProviderSerializer(
     def _save_provider(self, operation, attributes):
         try:
             with transaction.atomic():
+                if attributes.get("is_global_default"):
+                    # MySQL ignores the conditional "one global default"
+                    # constraint, so keep the invariant in the application.
+                    others = ShippingProvider.objects.select_for_update().filter(
+                        is_global_default=True
+                    )
+                    if self.instance:
+                        others = others.exclude(pk=self.instance.pk)
+                    others.update(is_global_default=False)
                 return operation(attributes)
         except (IntegrityError, DjangoValidationError) as error:
             code = attributes.get("code", self.instance.code if self.instance else "")
@@ -422,6 +435,41 @@ class ShipmentTrackingEventSerializer(serializers.ModelSerializer):
 
 
 class ShipmentSerializer(serializers.ModelSerializer):
+    # Seller cost, carrier booking internals and routing diagnostics are for the
+    # store and the marketplace only, never for the buying customer.
+    SELLER_ONLY_FIELDS = (
+        "provider_snapshot",
+        "provider_rate",
+        "selection_reason",
+        "failure_code",
+        "customs",
+        "package_snapshot",
+        "provider_shipment_id",
+    )
+
+    def to_representation(self, instance):
+        result = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            if request is not None:
+                for field in self.SELLER_ONLY_FIELDS:
+                    result.pop(field, None)
+            return result
+        from apps.accounts.permissions import IsAdmin
+
+        if instance.seller_order.seller_id == user.pk or IsAdmin().has_permission(
+            request, None
+        ):
+            return result
+        for field in self.SELLER_ONLY_FIELDS:
+            result.pop(field, None)
+        snapshot = instance.provider_snapshot or {}
+        result["provider_snapshot"] = {
+            key: snapshot[key] for key in ("code", "name") if key in snapshot
+        }
+        return result
+
     estimate_changes = serializers.SerializerMethodField()
 
     def get_estimate_changes(self, obj):

@@ -11,6 +11,7 @@ from django.conf import settings
 
 from apps.common.outbound import urlopen
 
+from ..credentials import bridge_carrier_credentials
 from ..credentials import payload as credential_payload
 from .base import (
     BaseShippingProviderAdapter,
@@ -70,6 +71,9 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
             int(provider.configuration.get("timeout_seconds", 10)),
             30,
         )
+        carrier_credentials = bridge_carrier_credentials(provider)
+        if carrier_credentials:
+            payload = {**payload, "carrier_credentials": carrier_credentials}
         response = self.transport(
             self._endpoint(provider, endpoint_key),
             payload,

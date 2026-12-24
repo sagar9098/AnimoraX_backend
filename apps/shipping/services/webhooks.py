@@ -182,8 +182,11 @@ def process_shipping_webhook(
             event_id=event_id,
         )
         created = False
-    if not created:
+    if not created and event.status != ShippingWebhookEvent.Status.FAILED:
         return event, False
+    # A carrier retry of a previously failed event (for example one that arrived
+    # before the shipment reference was stored) is processed again; tracking
+    # events stay idempotent through their provider_event_id.
     if event_type not in {"shipment.updated", "tracking.updated"}:
         _finish(event, ShippingWebhookEvent.Status.IGNORED)
         return event, True

@@ -296,7 +296,22 @@ def _create_with_fallback(shipment, preferred_provider=None, override_reason="")
         .prefetch_related("items__variant")
         .get(pk=shipment.seller_order_id)
     )
-    rate_request, items = _shipment_inputs(seller_order)
+    try:
+        rate_request, items = _shipment_inputs(seller_order)
+    except (ShipmentConflict, KeyError, AttributeError, ArithmeticError) as error:
+        # Bad order data must not leave the shipment stuck in "creating", which
+        # would block every retry for this seller order.
+        _mark_failed(
+            shipment,
+            "invalid_shipment_data"
+            if not isinstance(error, ShipmentConflict)
+            else "shipment_data_incomplete",
+        )
+        if isinstance(error, ShipmentConflict):
+            raise
+        raise ShipmentConflict(
+            "The order's delivery address or package data is incomplete."
+        ) from error
     if seller_order.shipping_quote_id:
         rate_request = replace(
             rate_request, service_code=seller_order.shipping_quote.service_code
@@ -470,12 +485,19 @@ def _create_with_fallback(shipment, preferred_provider=None, override_reason="")
                 "Shipment created and label is ready.",
             )
             return locked, True
+    _mark_failed(shipment, last_error)
+    raise ShipmentUnavailable("No shipping provider could create the shipment.")
+
+
+def _mark_failed(shipment, failure_code):
     with transaction.atomic():
         locked = Shipment.objects.select_for_update().get(pk=shipment.pk)
+        if locked.status not in {Shipment.Status.CREATING, Shipment.Status.FAILED}:
+            return locked
         locked.status = Shipment.Status.FAILED
-        locked.failure_code = last_error
+        locked.failure_code = failure_code[:64]
         locked.save(update_fields=("status", "failure_code", "updated_at"))
-    raise ShipmentUnavailable("No shipping provider could create the shipment.")
+        return locked
 
 
 def create_shipment(*, seller, seller_order_id, idempotency_key):
@@ -510,12 +532,28 @@ def create_shipment(*, seller, seller_order_id, idempotency_key):
                 .first()
             )
             if existing_for_order:
-                return existing_for_order, False
-            shipment = Shipment.objects.create(
-                seller_order=seller_order,
-                idempotency_key=idempotency_key,
-                delivery_verification_required=business_settings().delivery_verification_required,
-            )
+                if existing_for_order.status != Shipment.Status.FAILED:
+                    return existing_for_order, False
+                # Seller retry after every carrier failed. A carrier booking that
+                # may already exist is resumed with the same carrier only (see
+                # _create_with_fallback), so a retry cannot double-dispatch.
+                retry = Shipment.objects.select_for_update().get(
+                    pk=existing_for_order.pk
+                )
+                if retry.status != Shipment.Status.FAILED:
+                    return retry, False
+                retry.status = Shipment.Status.CREATING
+                retry.failure_code = ""
+                retry.save(update_fields=("status", "failure_code", "updated_at"))
+                shipment = retry
+            else:
+                shipment = None
+            if shipment is None:
+                shipment = Shipment.objects.create(
+                    seller_order=seller_order,
+                    idempotency_key=idempotency_key,
+                    delivery_verification_required=business_settings().delivery_verification_required,
+                )
     except IntegrityError:
         existing = Shipment.objects.filter(seller_order_id=seller_order_id).first()
         if existing and existing.seller_order.seller_id == seller.id:
