@@ -282,3 +282,41 @@ def test_received_return_can_create_idempotent_replacement(return_setup):
     assert (
         ReturnRequest.objects.get(pk=return_id).status == ReturnRequest.Status.COMPLETED
     )
+
+
+def test_partial_returns_preserve_final_cent_and_allow_remaining_items(return_setup):
+    from apps.returns.services import create_return_request
+
+    data = return_setup
+    suborder = data["seller_order"]
+    item = suborder.items.first()
+    item.quantity = Decimal("2.000")
+    item.total = Decimal("0.05")
+    item.save(update_fields=["quantity", "total"])
+    first, _ = create_return_request(
+        customer=data["customer"],
+        seller_order=suborder.pk,
+        resolution="refund",
+        reason="First partial",
+        customer_note="",
+        items=[{"order_item": item.pk, "quantity": "1.000"}],
+        evidence=[],
+        idempotency_key="rounding-return-1",
+    )
+    assert first.items.get().refund_amount == Decimal("0.03")
+    suborder.status = OrderStatus.PARTIALLY_REFUNDED
+    suborder.save(update_fields=["status"])
+    second, _ = create_return_request(
+        customer=data["customer"],
+        seller_order=suborder.pk,
+        resolution="refund",
+        reason="Final partial",
+        customer_note="",
+        items=[{"order_item": item.pk, "quantity": "1.000"}],
+        evidence=[],
+        idempotency_key="rounding-return-2",
+    )
+    assert second.items.get().refund_amount == Decimal("0.02")
+    assert (
+        first.items.get().refund_amount + second.items.get().refund_amount == item.total
+    )

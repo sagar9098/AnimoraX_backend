@@ -1,4 +1,4 @@
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from django.db.models import F, Q
 from django.utils import timezone
@@ -24,6 +24,22 @@ class CouponProductsInvalid(CouponInvalid):
 
 def money(value):
     return Decimal(value).quantize(MONEY, rounding=ROUND_HALF_UP)
+
+
+def allocate_discount(amount, bases):
+    """Split cents proportionally without negative or oversized final shares."""
+    total = sum(bases, Decimal(0))
+    if not total or not amount:
+        return [Decimal("0.00") for _ in bases]
+    quotas = [amount * base / total for base in bases]
+    shares = [quota.quantize(MONEY, rounding=ROUND_DOWN) for quota in quotas]
+    pennies = int((amount - sum(shares, Decimal(0))) / MONEY)
+    ranked = sorted(
+        range(len(bases)), key=lambda i: quotas[i] - shares[i], reverse=True
+    )
+    for index in ranked[:pennies]:
+        shares[index] += MONEY
+    return shares
 
 
 def _discount(discount_type, value, amount, maximum=None, multiplier=1):
@@ -244,18 +260,17 @@ def calculate_cart_total(cart, destination=None):
         )
 
     tax_total = Decimal("0.00")
-    allocated_coupon = Decimal("0.00")
+    coupon_shares = dict(
+        zip(
+            (id(line) for line in eligible_lines),
+            allocate_discount(
+                coupon_discount, [line["net_before_coupon"] for line in eligible_lines]
+            ),
+            strict=True,
+        )
+    )
     for line in lines:
-        if coupon_base and coupon_discount and line in eligible_lines:
-            if line is eligible_lines[-1]:
-                coupon_share = coupon_discount - allocated_coupon
-            else:
-                coupon_share = money(
-                    coupon_discount * line["net_before_coupon"] / coupon_base
-                )
-                allocated_coupon += coupon_share
-        else:
-            coupon_share = Decimal("0.00")
+        coupon_share = coupon_shares.get(id(line), Decimal("0.00"))
         from apps.marketplace.tax_policies import price_tax_line, product_tax_components
 
         price_tax_line(

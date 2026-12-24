@@ -326,7 +326,7 @@ def create_checkout_quote(
     shipping_total = money(shipping_total)
     shipping_coupon = {"total": "0.00", "sellers": {}}
     if cart.coupon_id and cart.coupon.applies_to == "shipping":
-        from apps.carts.services.pricing import _discount
+        from apps.carts.services.pricing import _discount, allocate_discount
 
         eligible = [
             row
@@ -341,15 +341,10 @@ def create_checkout_quote(
             cart.coupon.maximum_discount,
         )
         allocated = Decimal("0.00")
-        for index, row in enumerate(eligible):
-            share = (
-                discount - allocated
-                if index == len(eligible) - 1
-                else money(discount * row["shipping_total"] / base)
-                if base
-                else Decimal("0.00")
-            )
-            share = min(row["shipping_total"], share)
+        shares = allocate_discount(
+            discount, [row["shipping_total"] for row in eligible]
+        )
+        for row, share in zip(eligible, shares, strict=True):
             allocated += share
             row["discount_total"] += share
             row["grand_total"] -= share

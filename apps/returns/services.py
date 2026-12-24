@@ -123,7 +123,10 @@ def create_return_request(
                 .select_related("order")
                 .get(pk=seller_order, order__user=customer)
             )
-            if suborder.status != OrderStatus.DELIVERED:
+            if suborder.status not in {
+                OrderStatus.DELIVERED,
+                OrderStatus.PARTIALLY_REFUNDED,
+            }:
                 raise ReturnConflict("Only delivered seller orders can be returned.")
             item_ids = [row["order_item"] for row in items]
             locked_items = {
@@ -169,8 +172,14 @@ def create_return_request(
                     raise ReturnConflict(
                         "Return quantity exceeds the unreturned item quantity."
                     )
-                amount = (item.total * quantity / item.quantity).quantize(
-                    MONEY, rounding=ROUND_HALF_UP
+                reserved = ReturnItem.objects.filter(order_item=item).exclude(
+                    return_request__status=ReturnRequest.Status.REJECTED
+                ).aggregate(total=Sum("refund_amount"))["total"] or Decimal("0.00")
+                cumulative = (
+                    item.total * (committed + quantity) / item.quantity
+                ).quantize(MONEY, rounding=ROUND_HALF_UP)
+                amount = min(
+                    item.total - reserved, max(Decimal("0.00"), cumulative - reserved)
                 )
                 ReturnItem.objects.create(
                     return_request=result,
@@ -499,9 +508,13 @@ def process_return_refund(
         )
         _set_status(locked, target, actor, "Exact item refund submitted.")
         seller_total = locked.seller_order.items.aggregate(total=Sum("total"))["total"]
+        processed_total = ReturnItem.objects.filter(
+            return_request__seller_order=locked.seller_order,
+            return_request__refund__status=Refund.Status.PROCESSED,
+        ).aggregate(total=Sum("refund_amount"))["total"] or Decimal("0.00")
         seller_status = (
             OrderStatus.REFUNDED
-            if amount == seller_total
+            if processed_total >= seller_total
             else OrderStatus.PARTIALLY_REFUNDED
         )
         locked.seller_order.status = seller_status
