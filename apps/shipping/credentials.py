@@ -142,7 +142,11 @@ DOCS = {
 SETTINGS = {
     "dhl_express_native": [
         ("sandbox", "Use DHL test environment", "boolean"),
-        ("product_code", "DHL product code", "text"),
+        (
+            "product_code",
+            "DHL product code (optional; leave blank for the cheapest product)",
+            "text",
+        ),
     ],
     "australia_post_native": [
         ("sandbox", "Use Australia Post test environment", "boolean"),
