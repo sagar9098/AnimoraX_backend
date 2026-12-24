@@ -3,6 +3,7 @@ from decimal import Decimal
 from urllib.parse import urlparse
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
 
 from apps.common import api_serializers as serializers
 from apps.inventory.models import Warehouse
@@ -139,6 +140,47 @@ class ShippingProviderSerializer(
 ):
     settings = serializers.DictField(write_only=True, required=False)
     carrier_settings = serializers.SerializerMethodField()
+
+    def validate_code(self, value):
+        value = value.strip().lower()
+        matches = ShippingProvider.objects.filter(code__iexact=value)
+        if self.instance:
+            matches = matches.exclude(pk=self.instance.pk)
+        if matches.exists():
+            raise serializers.ValidationError(
+                "A shipping provider with this code already exists. "
+                "Edit the existing provider or use a different code."
+            )
+        return value
+
+    def _save_provider(self, operation, attributes):
+        try:
+            with transaction.atomic():
+                return operation(attributes)
+        except (IntegrityError, DjangoValidationError) as error:
+            code = attributes.get("code", self.instance.code if self.instance else "")
+            matches = ShippingProvider.objects.filter(code__iexact=code)
+            if self.instance:
+                matches = matches.exclude(pk=self.instance.pk)
+            if matches.exists():
+                raise serializers.ValidationError(
+                    {
+                        "code": "A shipping provider with this code already exists. "
+                        "Edit the existing provider or use a different code."
+                    }
+                ) from error
+            raise
+
+    def create(self, validated_data):
+        return self._save_provider(super().create, validated_data)
+
+    def update(self, instance, validated_data):
+        return self._save_provider(
+            lambda attributes: super(ShippingProviderSerializer, self).update(
+                instance, attributes
+            ),
+            validated_data,
+        )
 
     def get_carrier_settings(self, provider):
         from .credentials import SETTINGS

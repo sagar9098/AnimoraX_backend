@@ -154,6 +154,11 @@ class ShippingProviderViewSet(AdminShippingModelViewSet):
     ordering_fields = ("priority", "name", "created_at")
     queryset = ShippingProvider.objects.all()
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        code = self.request.query_params.get("code", "").strip()
+        return queryset.filter(code__iexact=code) if code else queryset
+
     @action(detail=False, methods=("get",), url_path="credential-schema")
     def credential_schema(self, request):
         from .credentials import schema

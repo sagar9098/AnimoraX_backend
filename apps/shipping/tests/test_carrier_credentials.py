@@ -225,3 +225,111 @@ def test_seller_cannot_read_platform_credentials_or_admin_schema():
     assert response.status_code == 200
     assert "platform-secret" not in response.content.decode()
     assert response.json()["data"][0]["credential_schema"]["mode"] == "direct"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("code", ["dhl-express-native", "DHL-EXPRESS-NATIVE"])
+def test_duplicate_carrier_code_returns_actionable_field_error(code):
+    provider = ShippingProvider.objects.create(
+        name="Existing DHL",
+        code="dhl-express-native",
+        adapter_code="dhl_express_native",
+    )
+    serializer = ShippingProviderSerializer(
+        data={
+            "name": "Another DHL",
+            "code": code,
+            "adapter_code": "dhl_express_native",
+            "is_active": False,
+        }
+    )
+    assert not serializer.is_valid()
+    assert "Edit the existing provider" in str(serializer.errors["code"])
+    assert "ship_provider_code_ci_uniq" not in str(serializer.errors)
+    assert ShippingProvider.objects.get(pk=provider.pk).name == "Existing DHL"
+
+
+@pytest.mark.django_db
+def test_duplicate_created_after_validation_is_still_reported_as_field_error():
+    from rest_framework.exceptions import ValidationError
+
+    serializer = ShippingProviderSerializer(
+        data={
+            "name": "New manual",
+            "code": "concurrent-code",
+            "adapter_code": "manual",
+        }
+    )
+    assert serializer.is_valid(), serializer.errors
+    ShippingProvider.objects.create(
+        name="Concurrent provider", code="concurrent-code", adapter_code="manual"
+    )
+    with pytest.raises(ValidationError) as failure:
+        serializer.save()
+    assert "code" in failure.value.detail
+    assert "already exists" in str(failure.value.detail)
+    assert ShippingProvider.objects.filter(code="concurrent-code").count() == 1
+
+
+@pytest.mark.django_db
+def test_edit_existing_carrier_preserves_configuration_and_blank_credentials():
+    serializer = ShippingProviderSerializer(
+        data={
+            "name": "DHL",
+            "code": "dhl-existing",
+            "adapter_code": "dhl_express_native",
+            "credentials": {
+                "username": "test-user",
+                "password": "test-secret",
+                "account_number": "123456",
+            },
+            "configuration": {"request_pickup": True, "sandbox": True},
+        }
+    )
+    assert serializer.is_valid(), serializer.errors
+    provider = serializer.save()
+    update = ShippingProviderSerializer(
+        provider,
+        data={
+            "name": "Updated DHL",
+            "code": "DHL-EXISTING",
+            "credentials": {},
+            "settings": {"product_code": "P"},
+        },
+        partial=True,
+    )
+    assert update.is_valid(), update.errors
+    update.save()
+    assert provider.configuration == {
+        "request_pickup": True,
+        "sandbox": True,
+        "product_code": "P",
+    }
+    assert stored(provider)["password"] == "test-secret"
+    assert provider.code == "dhl-existing"
+
+
+@pytest.mark.django_db
+def test_exact_carrier_lookup_finds_case_insensitive_code_for_editing():
+    provider = ShippingProvider.objects.create(
+        name="DHL", code="dhl-express-native", adapter_code="dhl_express_native"
+    )
+    ShippingProvider.objects.create(
+        name="Other DHL",
+        code="dhl-express-native-extra",
+        adapter_code="dhl_express_native",
+    )
+    admin = User.objects.create_user(
+        email="lookup-admin@example.com",
+        password="synthetic-password",
+        is_staff=True,
+        is_superuser=True,
+    )
+    client = APIClient()
+    client.force_authenticate(admin)
+    response = client.get(
+        "/api/v1/admin/shipping/providers/", {"code": "DHL-EXPRESS-NATIVE"}
+    )
+    assert response.status_code == 200
+    rows = response.json()["data"]["results"]
+    assert len(rows) == 1 and rows[0]["id"] == str(provider.pk)
