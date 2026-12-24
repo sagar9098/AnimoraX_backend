@@ -1,7 +1,6 @@
 import hashlib
 import hmac
 import json
-import os
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -30,13 +29,25 @@ def _verify_signature(provider, raw_body, signature, headers=None, path=None):
         "dhl_express_native",
         "easyship_native",
         "australia_post_native",
+        "delhivery_native",
+        "sendcloud_native",
+        "canada_post_native",
+        "royal_mail_native",
+        "usps_native",
     }:
         raise ShippingWebhookSignatureError(
             "This native adapter uses authenticated tracking polling; "
             "webhook ingestion is unavailable."
         )
-    secret = os.getenv(provider.webhook_secret_env_var, "")
-    if not provider.webhook_secret_env_var or not secret:
+    from ..credentials import webhook_secret
+
+    try:
+        secret = webhook_secret(provider)
+    except Exception as error:
+        raise ShippingWebhookSignatureError(
+            "Shipping webhook credentials are unavailable."
+        ) from error
+    if not secret:
         raise ShippingWebhookSignatureError("Shipping webhook secret is unavailable.")
     if provider.adapter_code == "shiprocket_native":
         provided = (headers or {}).get("X-Api-Key", "")

@@ -16,6 +16,7 @@ def bind_account(provider, seller_id, account=None):
         ):
             raise ShippingProviderError("shipping_account_unavailable")
         provider = copy.copy(provider)
+        provider.encrypted_credentials = selected.encrypted_credentials
         provider.credential_env_var = selected.credential_env_var
         provider.webhook_secret_env_var = selected.webhook_secret_env_var
         provider.shipping_account = selected

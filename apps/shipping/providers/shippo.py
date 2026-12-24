@@ -3,7 +3,6 @@
 import hashlib
 import hmac
 import json
-import os
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 
@@ -11,6 +10,7 @@ from django.core.cache import cache
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from ..credentials import payload as credential_payload
 from ..services.packages import customs_for_items, warehouse_address
 from .base import (
     BaseShippingProviderAdapter,
@@ -39,7 +39,7 @@ class NativeShippoAdapter(BaseShippingProviderAdapter):
         self.journal_factory = journal_factory
 
     def _call(self, provider, method, path, payload=None):
-        token = os.getenv(provider.credential_env_var, "").strip()
+        token = credential_payload(provider, "shippo_native").strip()
         if not token:
             raise ShippingProviderError("missing_credentials")
         _, response = self.transport(
@@ -207,7 +207,7 @@ class NativeShippoAdapter(BaseShippingProviderAdapter):
             "shippo-rates-"
             + hashlib.sha256(
                 (
-                    os.getenv(provider.credential_env_var, "")
+                    credential_payload(provider, "shippo_native")
                     + json.dumps(payload, sort_keys=True, default=str)
                 ).encode()
             ).hexdigest()

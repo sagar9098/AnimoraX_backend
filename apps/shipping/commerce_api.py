@@ -1,4 +1,3 @@
-import os
 from uuid import UUID
 
 from django.db.models import Q
@@ -13,6 +12,7 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import IsAdmin, IsSeller
 from apps.common import api_serializers as serializers
 
+from .credentials import schema as carrier_schema
 from .models import (
     ShippingAccount,
     ShippingLabel,
@@ -23,13 +23,13 @@ from .models import (
 )
 from .providers.base import ShippingProviderError
 from .providers.registry import registry
-from .serializers import ValidatedShippingModelSerializer
+from .serializers import CarrierCredentialsSerializer, ValidatedShippingModelSerializer
 from .services.accounts import bind_account
 from .services.labels import label_response
 from .views import AdminShippingModelViewSet
 
 
-class AccountSerializer(ValidatedShippingModelSerializer):
+class AccountSerializer(CarrierCredentialsSerializer, ValidatedShippingModelSerializer):
     def validate(self, attributes):
         if self.instance:
             for field in ("seller", "provider"):
@@ -48,6 +48,9 @@ class AccountSerializer(ValidatedShippingModelSerializer):
         model = ShippingAccount
         fields = (
             "id",
+            "credentials",
+            "credential_status",
+            "credential_schema",
             "seller",
             "provider",
             "name",
@@ -56,7 +59,7 @@ class AccountSerializer(ValidatedShippingModelSerializer):
             "is_active",
         )
         extra_kwargs = {
-            "credential_env_var": {"write_only": True},
+            "credential_env_var": {"write_only": True, "required": False},
             "webhook_secret_env_var": {"write_only": True},
         }
 
@@ -137,8 +140,6 @@ class ShippingAccountViewSet(StoreShippingViewSet):
     def test_connection(self, request, pk=None, **kwargs):
         account = self.get_object()
         try:
-            if not os.getenv(account.credential_env_var):
-                raise ValueError("Missing server credential")
             provider = bind_account(account.provider, account.seller_id, account)
             adapter = registry.get(provider.adapter_code)
             healthy = adapter.check_health(provider)
@@ -191,9 +192,14 @@ class StoreProviderList(APIView):
             {
                 "status": "success",
                 "data": list(
-                    ShippingProvider.objects.filter(is_active=True).values(
-                        "id", "name", "code"
-                    )
+                    {
+                        "id": row.pk,
+                        "name": row.name,
+                        "code": row.code,
+                        "adapter_code": row.adapter_code,
+                        "credential_schema": carrier_schema(row.adapter_code),
+                    }
+                    for row in ShippingProvider.objects.filter(is_active=True)
                 ),
             }
         )

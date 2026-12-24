@@ -45,6 +45,9 @@ class ShippingProvider(models.Model):
     code = models.SlugField(max_length=64)
     adapter_code = models.CharField(max_length=64)
     configuration = models.JSONField(default=dict, blank=True)
+    encrypted_credentials = models.BinaryField(
+        default=bytes, blank=True, editable=False
+    )
     credential_env_var = models.CharField(
         max_length=128,
         blank=True,

@@ -4,7 +4,6 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 from decimal import ROUND_UP, Decimal, InvalidOperation
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote
@@ -13,6 +12,7 @@ from django.core.cache import cache
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from ..credentials import payload as credential_payload
 from ..services.packages import warehouse_address
 from .base import (
     BaseShippingProviderAdapter,
@@ -76,7 +76,7 @@ class NativeEasyPostAdapter(BaseShippingProviderAdapter):
         self.journal_factory = journal_factory
 
     def _key(self, provider):
-        key = os.getenv(provider.credential_env_var, "").strip()
+        key = credential_payload(provider, "easypost_native").strip()
         if not key:
             raise ShippingProviderError("missing_credentials")
         return key

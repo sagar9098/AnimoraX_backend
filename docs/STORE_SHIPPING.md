@@ -7,18 +7,18 @@ API responses.
 
 ## Configure a store
 
-1. Register the carrier or HTTP bridge in `/admin/operations`.
+1. Register a direct carrier integration in `/admin/operations`.
 2. Open `/admin/shipping` and enter the seller ID, or use `/seller/shipping` as
-   that seller. Add an account for each carrier. Configure the actual secret on
-   the Django server and enter only its variable name in the form.
-3. Credential references must start with
+   that seller. Add an account for each carrier using its own masked credential
+   fields. Values are encrypted on the Django server and are never returned.
+3. Advanced legacy environment references, when used, must start with
    `SHIPPING_STORE_<SELLER_UUID_WITHOUT_HYPHENS_IN_UPPERCASE>_`.
    Use separate suffixes for different carriers and webhook secrets. References
    cannot cross stores. Account owner and carrier are immutable after creation.
 4. Add zones using two-letter country codes and optional exact postal codes.
 5. Add live, flat-rate or free methods linked to a zone and carrier. Minimum
    merchandise value is evaluated after discounts, before tax. A carrier service
-   code is passed to the bridge for rate calculation and shipment creation.
+   code is passed to the selected integration for rate calculation and shipment creation.
 6. For flat methods, add weight bands with a base charge and optional per-kg
    charge. Matching bands use the largest minimum weight first. Set per-kg to
    zero for a fixed charge. Free methods require no weight-band row.
@@ -78,11 +78,15 @@ New models: `ShippingAccount`, `ShippingZone`, `ShippingMethod`, `ShippingRate`,
 `ShipmentItem`, `ShippingLabel`. Existing `ShippingProvider`, `Shipment`,
 `ShipmentTrackingEvent` and `ShippingWebhookEvent` remain in use.
 
-The named carriers and aggregators still use the documented
-[HTTP bridge contract](DHL_EXPRESS.md). This work does not turn those connectors
-into native provider SDK integrations. Live rates, purchased postage and carrier
-tracking require approved carrier accounts, credentials and working middleware.
+## Direct carrier setup - 24 December 2026
 
-## Current native registry (22 December 2026)
+The registry now includes eleven direct adapters: DHL Express, Shiprocket,
+Australia Post, Easyship, Shippo, EasyPost, Delhivery, Sendcloud v3,
+Royal Mail Click & Drop, Canada Post and USPS. Carrier-specific encrypted
+credential/settings fields are shared by Admin and seller account forms.
+Legacy bridge keys remain compatible for existing installations; they are not
+presented as new native integrations. DTDC/XpressBees direct booking still
+requires their merchant specifications.
 
-Earlier middleware-only descriptions apply to the legacy adapter keys, not the newer native adapters. `apps/shipping/providers/registry.py` registers `shiprocket_native`, `dhl_express_native`, `australia_post_native`, `easyship_native`, `shippo_native` and `easypost_native`. Their source modules define credentials, account constraints and supported operations. Legacy keys such as `dtdc` and `xpressbees` continue to use a configured HTTP bridge; AfterShip tracking is not direct carrier booking. Native adapter availability does not certify a live account or every operation. See the current buyer shipping guide for selection and acceptance steps.
+See the [current carrier setup guide](NATIVE_CARRIERS.md) for exact credentials,
+supported operations, portal-only steps, migration and acceptance limits.

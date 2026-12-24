@@ -1,4 +1,5 @@
 from .australia_post import NativeAustraliaPostAdapter
+from .canada_post import NativeCanadaPostAdapter
 from .configured_http import (
     AustraliaPostShippingAdapter,
     CanadaPostShippingAdapter,
@@ -15,12 +16,16 @@ from .configured_http import (
     USPSShippingAdapter,
     XpressBeesShippingAdapter,
 )
+from .delhivery import NativeDelhiveryAdapter
 from .dhl import NativeDHLExpressAdapter
 from .easypost import NativeEasyPostAdapter
 from .easyship import NativeEasyshipAdapter
 from .manual import ManualShippingAdapter
+from .royal_mail import NativeRoyalMailAdapter
+from .sendcloud import NativeSendcloudAdapter
 from .shippo import NativeShippoAdapter
 from .shiprocket import NativeShiprocketAdapter
+from .usps import NativeUSPSAdapter
 
 
 class ShippingProviderRegistry:
@@ -29,6 +34,9 @@ class ShippingProviderRegistry:
 
     def register(self, code, adapter):
         self._adapters[code] = adapter
+
+    def codes(self):
+        return tuple(self._adapters)
 
     def get(self, code):
         try:
@@ -59,3 +67,10 @@ registry.register("shippo_native", NativeShippoAdapter())
 registry.register("easypost", EasyPostShippingAdapter())
 registry.register("easypost_native", NativeEasyPostAdapter())
 registry.register("sendcloud", SendcloudShippingAdapter())
+
+registry.register("delhivery_native", NativeDelhiveryAdapter())
+registry.register("sendcloud_native", NativeSendcloudAdapter())
+
+registry.register("canada_post_native", NativeCanadaPostAdapter())
+registry.register("royal_mail_native", NativeRoyalMailAdapter())
+registry.register("usps_native", NativeUSPSAdapter())

@@ -154,6 +154,17 @@ class ShippingProviderViewSet(AdminShippingModelViewSet):
     ordering_fields = ("priority", "name", "created_at")
     queryset = ShippingProvider.objects.all()
 
+    @action(detail=False, methods=("get",), url_path="credential-schema")
+    def credential_schema(self, request):
+        from .credentials import schema
+
+        return Response(
+            {
+                "status": "success",
+                "data": {code: schema(code) for code in registry.codes()},
+            }
+        )
+
     @action(detail=True, methods=("post",), url_path="make-default")
     def make_default(self, request, pk=None, **kwargs):
         with transaction.atomic():

@@ -55,3 +55,38 @@ def test_reverse_booking_uses_its_own_record(record, monkeypatch):
         reverse.provider_snapshot["native_booking"]["transaction_id"] == "transaction-1"
     )
     assert "native_booking" not in record.provider_snapshot
+
+
+def test_pending_booking_cannot_be_resumed_using_replaced_carrier_credentials(record):
+    from apps.shipping.credentials import apply_credentials
+
+    provider = SimpleNamespace(
+        pk="provider-1", adapter_code="shippo_native", encrypted_credentials=b""
+    )
+    provider.encrypted_credentials = apply_credentials(
+        provider, provider.adapter_code, {"api_token": "first-account"}
+    )
+    BookingJournal("shipment-1", provider).save(phase="creating")
+    provider.encrypted_credentials = apply_credentials(
+        provider, provider.adapter_code, {"api_token": "different-account"}
+    )
+    with pytest.raises(ShippingProviderError, match="requires_reconciliation"):
+        BookingJournal("shipment-1", provider)
+
+
+def test_webhook_rotation_does_not_change_the_carrier_booking_identity(record):
+    from apps.shipping.credentials import apply_credentials
+
+    provider = SimpleNamespace(
+        pk="provider-1", adapter_code="shippo_native", encrypted_credentials=b""
+    )
+    provider.encrypted_credentials = apply_credentials(
+        provider,
+        provider.adapter_code,
+        {"api_token": "same-account", "webhook_secret": "old-hook"},
+    )
+    BookingJournal("shipment-1", provider).save(phase="creating")
+    provider.encrypted_credentials = apply_credentials(
+        provider, provider.adapter_code, {"webhook_secret": "new-hook"}
+    )
+    assert BookingJournal("shipment-1", provider).data["phase"] == "creating"

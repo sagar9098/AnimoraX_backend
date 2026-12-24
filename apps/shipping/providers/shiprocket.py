@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
@@ -11,6 +10,7 @@ from zoneinfo import ZoneInfo
 from django.core.cache import cache
 from django.utils import timezone
 
+from ..credentials import payload as credential_payload
 from .base import (
     BaseShippingProviderAdapter,
     ShipmentCancellationResult,
@@ -55,7 +55,7 @@ class NativeShiprocketAdapter(BaseShippingProviderAdapter):
 
     def _credentials(self, provider):
         try:
-            raw = os.environ[provider.credential_env_var]
+            raw = credential_payload(provider, "shiprocket_native")
             values = json.loads(raw)
             if not all(
                 isinstance(values.get(key), str) and values[key].strip()

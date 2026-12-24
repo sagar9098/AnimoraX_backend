@@ -2,6 +2,13 @@
 
 Select **Shiprocket — direct API (India)** in Admin > Operations > Add a delivery partner (`shiprocket_native`). The older `shiprocket` adapter remains a middleware connector; it is deliberately not silently changed for existing installations.
 
+## Current setup
+
+Enter the API-user email, password and registered pickup name in the masked
+carrier fields. Credentials are encrypted on the server; store accounts have
+independent values. See [current setup](NATIVE_CARRIERS.md). The environment JSON
+instructions below remain an optional advanced compatibility path.
+
 ## Configuration
 
 Create an API user in Shiprocket, register the real pickup location and configure a backend environment variable containing JSON:

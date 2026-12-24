@@ -323,3 +323,10 @@ Release URL and package hash can be omitted for marketplace-delivered updates. V
 ## Release version alignment
 
 Installed backend version is shipped in config/version.py as 1.1.1, independent of environment variables. Future release code updates its version automatically; buyers do not edit .env. Existing APP_VERSION environment values are ignored.
+## Calculation fixes - 24 December 2026
+
+Fixed cent allocation for merchandise/shipping coupons across multiple lines or sellers; partial-return rounding and remaining-item return eligibility; and cumulative processed-refund classification. Final targeted calculation/commerce suite passed 135 tests. See calculation-audit-2026-12-24.md for exact coverage and limits. No migration required; distribution copies were not refreshed by this audit.
+
+## Direct carrier APIs and encrypted shipping setup - 24 December 2026
+
+Added direct Delhivery B2C, Sendcloud v3, Royal Mail Click & Drop OBA, Canada Post contract REST and USPS OAuth/Payments/Labels/Tracking adapters alongside the existing six native integrations. Native creation journals preserve carrier references and prevent blind duplicate label purchases. Carrier-specific encrypted credentials and safe settings/status metadata are shared with independent seller accounts; blank values preserve saved secrets. Legacy connectors remain compatible but are absent from new carrier setup. DTDC/XpressBees require merchant specifications. See NATIVE_CARRIERS.md for portal-only steps and capability limits. Apply shipping.0011 and preserve SECRET_KEY when restoring/moving databases. Live carrier purchases/refunds were not performed.

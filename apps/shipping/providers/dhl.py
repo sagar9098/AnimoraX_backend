@@ -2,7 +2,6 @@
 
 import base64
 import json
-import os
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
@@ -10,6 +9,7 @@ from urllib.parse import quote
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from ..credentials import payload as credential_payload
 from ..services.packages import warehouse_address
 from .base import (
     BaseShippingProviderAdapter,
@@ -31,7 +31,7 @@ class NativeDHLExpressAdapter(BaseShippingProviderAdapter):
 
     def _credentials(self, provider):
         try:
-            credentials = json.loads(os.getenv(provider.credential_env_var, ""))
+            credentials = json.loads(credential_payload(provider, "dhl_express_native"))
             if not isinstance(credentials, dict) or any(
                 not isinstance(credentials.get(key), str)
                 or not credentials[key].strip()

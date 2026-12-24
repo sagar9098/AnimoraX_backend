@@ -1,7 +1,6 @@
 import base64
 import binascii
 import json
-import os
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
@@ -12,6 +11,7 @@ from django.conf import settings
 
 from apps.common.outbound import urlopen
 
+from ..credentials import payload as credential_payload
 from .base import (
     BaseShippingProviderAdapter,
     ShipmentCancellationResult,
@@ -55,7 +55,7 @@ class ConfiguredHTTPShippingAdapter(BaseShippingProviderAdapter):
         return endpoint
 
     def _headers(self, provider):
-        credential = os.getenv(provider.credential_env_var, "")
+        credential = credential_payload(provider)
         if provider.credential_env_var and not credential:
             raise ShippingProviderError("missing_credentials")
         headers = {"Content-Type": "application/json"}

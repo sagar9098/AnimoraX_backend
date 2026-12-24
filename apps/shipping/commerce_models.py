@@ -15,6 +15,9 @@ class ShippingAccount(models.Model):
     seller = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     provider = models.ForeignKey("shipping.ShippingProvider", on_delete=models.PROTECT)
     name = models.CharField(max_length=120)
+    encrypted_credentials = models.BinaryField(
+        default=bytes, blank=True, editable=False
+    )
     credential_env_var = models.CharField(
         max_length=128, validators=[RegexValidator(r"^[A-Z][A-Z0-9_]{2,127}$")]
     )

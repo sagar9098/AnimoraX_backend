@@ -40,7 +40,158 @@ class ValidatedShippingModelSerializer(serializers.ModelSerializer):
         return attributes
 
 
-class ShippingProviderSerializer(ValidatedShippingModelSerializer):
+class CarrierCredentialsSerializer(serializers.Serializer):
+    credentials = serializers.DictField(
+        child=serializers.CharField(
+            max_length=8192, allow_blank=True, trim_whitespace=False
+        ),
+        write_only=True,
+        required=False,
+    )
+    credential_status = serializers.SerializerMethodField()
+    credential_schema = serializers.SerializerMethodField()
+
+    def get_credential_status(self, owner):
+        from .credentials import status
+
+        return status(owner)
+
+    def get_credential_schema(self, owner):
+        from .credentials import schema
+
+        return schema(
+            owner.adapter_code
+            if hasattr(owner, "adapter_code")
+            else owner.provider.adapter_code
+        )
+
+    def validate(self, attrs):
+        from .credentials import NATIVE_FIELDS, apply_credentials, status
+
+        supplied = attrs.pop("credentials", None)
+        candidate = copy.copy(self.instance) if self.instance else self.Meta.model()
+        for key, value in attrs.items():
+            setattr(candidate, key, value)
+        adapter = (
+            candidate.adapter_code
+            if hasattr(candidate, "adapter_code")
+            else candidate.provider.adapter_code
+        )
+        if (
+            self.instance
+            and hasattr(candidate, "adapter_code")
+            and adapter != self.instance.adapter_code
+        ):
+            candidate.encrypted_credentials = b""
+            attrs["encrypted_credentials"] = b""
+        if supplied is not None:
+            candidate.encrypted_credentials = apply_credentials(
+                candidate, adapter, supplied
+            )
+            attrs["encrypted_credentials"] = candidate.encrypted_credentials
+            if hasattr(candidate, "seller_id") and not candidate.credential_env_var:
+                attrs["credential_env_var"] = (
+                    f"SHIPPING_STORE_{candidate.seller_id.hex.upper()}_{adapter.upper()}_CREDENTIALS"
+                )
+                candidate.credential_env_var = attrs["credential_env_var"]
+        if (
+            candidate.is_active
+            and (
+                supplied is not None
+                or (
+                    adapter in NATIVE_FIELDS
+                    and (self.instance is None or attrs.get("is_active") is True)
+                )
+            )
+            and not status(candidate, adapter)["ready"]
+        ):
+            raise serializers.ValidationError(
+                {
+                    "credentials": (
+                        "Enter the required carrier credentials "
+                        "before enabling this connection."
+                    )
+                }
+            )
+        if (
+            hasattr(candidate, "adapter_code")
+            and self.instance
+            and any(
+                key in attrs and getattr(self.instance, key) != attrs[key]
+                for key in (
+                    "encrypted_credentials",
+                    "credential_env_var",
+                    "adapter_code",
+                    "configuration",
+                )
+            )
+        ):
+            attrs.update(
+                health_status="unknown",
+                last_health_checked_at=None,
+                last_health_error_code="",
+            )
+        return super().validate(attrs)
+
+
+class ShippingProviderSerializer(
+    CarrierCredentialsSerializer, ValidatedShippingModelSerializer
+):
+    settings = serializers.DictField(write_only=True, required=False)
+    carrier_settings = serializers.SerializerMethodField()
+
+    def get_carrier_settings(self, provider):
+        from .credentials import SETTINGS
+
+        allowed = {key for key, _, _ in SETTINGS.get(provider.adapter_code, [])}
+        return {
+            key: value
+            for key, value in provider.configuration.items()
+            if key in allowed
+        }
+
+    def validate(self, attrs):
+        from .credentials import SETTINGS
+
+        supplied = attrs.pop("settings", None)
+        adapter = attrs.get(
+            "adapter_code", self.instance.adapter_code if self.instance else ""
+        )
+        if supplied is not None:
+            fields = {key: kind for key, _, kind in SETTINGS.get(adapter, [])}
+            if set(supplied) - fields.keys():
+                raise serializers.ValidationError(
+                    {"settings": "Unsupported setting for this carrier."}
+                )
+            normalized = {}
+            for key, value in supplied.items():
+                kind = fields[key]
+                valid = (
+                    (kind == "boolean" and type(value) is bool)
+                    or (kind == "number" and type(value) is int and value > 0)
+                    or (kind == "text" and isinstance(value, str) and len(value) <= 120)
+                )
+                if not valid:
+                    raise serializers.ValidationError(
+                        {"settings": f"Invalid value for {key}."}
+                    )
+                normalized[key] = value.strip() if isinstance(value, str) else value
+            attrs["configuration"] = {
+                **(self.instance.configuration if self.instance else {}),
+                **attrs.get("configuration", {}),
+                **normalized,
+            }
+        return super().validate(attrs)
+
+    def validate_adapter_code(self, value):
+        from .providers.registry import registry
+
+        try:
+            registry.get(value)
+        except LookupError as error:
+            raise serializers.ValidationError("Unknown carrier integration.") from error
+        return value
+
     class Meta:
         model = ShippingProvider
         extra_kwargs = {
@@ -49,6 +200,11 @@ class ShippingProviderSerializer(ValidatedShippingModelSerializer):
         }
         fields = (
             "id",
+            "credentials",
+            "credential_status",
+            "credential_schema",
+            "settings",
+            "carrier_settings",
             "name",
             "code",
             "adapter_code",

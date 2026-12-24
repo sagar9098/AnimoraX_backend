@@ -2,13 +2,13 @@
 
 import base64
 import json
-import os
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from ..credentials import payload as credential_payload
 from ..services.packages import warehouse_address
 from .base import (
     BaseShippingProviderAdapter,
@@ -29,7 +29,7 @@ class NativeAustraliaPostAdapter(BaseShippingProviderAdapter):
     @staticmethod
     def _credentials(provider):
         try:
-            data = json.loads(os.getenv(provider.credential_env_var, ""))
+            data = json.loads(credential_payload(provider, "australia_post_native"))
             if not isinstance(data, dict) or any(
                 not isinstance(data.get(k), str) or not data[k].strip()
                 for k in ("api_key", "password", "account_number")

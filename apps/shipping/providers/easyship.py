@@ -1,12 +1,12 @@
 """Direct Easyship public API 2024-09 rates, labels, cancellation and tracking."""
 
-import os
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from ..credentials import payload as credential_payload
 from ..services.packages import warehouse_address
 from .base import (
     BaseShippingProviderAdapter,
@@ -38,7 +38,7 @@ class NativeEasyshipAdapter(BaseShippingProviderAdapter):
         self.journal_factory = journal_factory
 
     def _call(self, provider, method, path, payload=None):
-        token = os.getenv(provider.credential_env_var, "").strip()
+        token = credential_payload(provider, "easyship_native").strip()
         if not token:
             raise ShippingProviderError("missing_credentials")
         _, result = self.transport(
