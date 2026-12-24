@@ -9,7 +9,7 @@ from urllib.request import Request
 from apps.common.outbound import urlopen
 
 from .base import BasePaymentProviderAdapter, PaymentProviderError
-from .helpers import environment_secret
+from .helpers import provider_secret
 
 
 def path_id(value):
@@ -39,9 +39,7 @@ def hosted_url(value):
 
 class JsonHostedAdapter(BasePaymentProviderAdapter):
     def _request(self, provider, method, path, payload=None, idempotency_key=None):
-        secret = environment_secret(
-            provider.key_secret_env_var, "credentials_unavailable"
-        )
+        secret = provider_secret(provider, "key_secret", "credentials_unavailable")
         headers = {"Authorization": f"Bearer {secret}", "Accept": "application/json"}
         if idempotency_key:
             headers["X-Idempotency-Key"] = str(idempotency_key)

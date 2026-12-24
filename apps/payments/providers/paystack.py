@@ -12,7 +12,7 @@ from .helpers import (
     checkout_url,
     currency_major_amount,
     currency_minor_amount,
-    environment_secret,
+    provider_secret,
 )
 from .hosted import JsonHostedAdapter, hosted_url, path_id, payment_reference
 
@@ -75,8 +75,8 @@ class PaystackPaymentAdapter(JsonHostedAdapter):
                 timestamp = parts["t"][0]
                 if abs(time.time() - int(timestamp)) > 300:
                     raise ValueError
-                secret = environment_secret(
-                    provider.webhook_secret_env_var, "webhook_secret_unavailable"
+                secret = provider_secret(
+                    provider, "webhook_secret", "webhook_secret_unavailable"
                 )
                 expected = hmac.new(
                     secret.encode(),
@@ -91,9 +91,7 @@ class PaystackPaymentAdapter(JsonHostedAdapter):
             except (KeyError, ValueError) as error:
                 raise PaymentProviderError("invalid_signature") from error
         else:
-            secret = environment_secret(
-                provider.key_secret_env_var, "credentials_unavailable"
-            )
+            secret = provider_secret(provider, "key_secret", "credentials_unavailable")
             expected = hmac.new(secret.encode(), raw_body, hashlib.sha512).hexdigest()
             if not hmac.compare_digest(
                 expected, headers.get("x-paystack-signature", signature or "")

@@ -14,7 +14,7 @@ from .base import (
     PaymentVerificationResult,
     RefundResult,
 )
-from .helpers import checkout_url, environment_secret
+from .helpers import checkout_url, provider_secret
 
 
 class PayPalPaymentAdapter(BasePaymentProviderAdapter):
@@ -22,9 +22,10 @@ class PayPalPaymentAdapter(BasePaymentProviderAdapter):
 
     def _credentials(self, provider):
         return (
-            environment_secret(provider.key_id_env_var, "credentials_unavailable"),
-            environment_secret(
-                provider.key_secret_env_var,
+            provider_secret(provider, "key_id", "credentials_unavailable"),
+            provider_secret(
+                provider,
+                "key_secret",
                 "credentials_unavailable",
             ),
         )
@@ -158,8 +159,9 @@ class PayPalPaymentAdapter(BasePaymentProviderAdapter):
 
     def verify_webhook(self, provider, raw_body, signature, headers=None):
         headers = {str(key).lower(): value for key, value in (headers or {}).items()}
-        webhook_id = environment_secret(
-            provider.webhook_secret_env_var,
+        webhook_id = provider_secret(
+            provider,
+            "webhook_secret",
             "webhook_secret_unavailable",
         )
         try:

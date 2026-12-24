@@ -8,7 +8,7 @@ from .base import (
     PaymentVerificationResult,
     RefundResult,
 )
-from .helpers import checkout_url, environment_secret
+from .helpers import checkout_url, provider_secret
 from .hosted import JsonHostedAdapter, amount, hosted_url, path_id, payment_reference
 
 
@@ -63,8 +63,8 @@ class FlutterwavePaymentAdapter(JsonHostedAdapter):
 
     def verify_webhook(self, provider, raw_body, signature, headers=None):
         headers = {k.lower(): v for k, v in (headers or {}).items()}
-        secret = environment_secret(
-            provider.webhook_secret_env_var, "webhook_secret_unavailable"
+        secret = provider_secret(
+            provider, "webhook_secret", "webhook_secret_unavailable"
         )
         modern = headers.get("flutterwave-signature")
         expected = base64.b64encode(

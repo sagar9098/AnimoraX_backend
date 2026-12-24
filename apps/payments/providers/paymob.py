@@ -7,7 +7,7 @@ from .helpers import (
     checkout_url,
     currency_major_amount,
     currency_minor_amount,
-    environment_secret,
+    provider_secret,
 )
 from .regional import RegionalAdapter, callback_url, decode_payload, request_json
 
@@ -151,9 +151,7 @@ class PaymobAdapter(RegionalAdapter):
                 )
         except (KeyError, TypeError) as error:
             raise PaymentProviderError("invalid_signature") from error
-        secret = environment_secret(
-            provider.webhook_secret_env_var, "credentials_unavailable"
-        )
+        secret = provider_secret(provider, "webhook_secret", "credentials_unavailable")
         expected = hmac.new(
             secret.encode(), "".join(values).encode(), hashlib.sha512
         ).hexdigest()

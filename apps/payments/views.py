@@ -1,5 +1,3 @@
-import os
-
 from django.db import IntegrityError, transaction
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, inline_serializer
@@ -161,40 +159,16 @@ class PaymentConfigurationView(APIView):
 
     def get(self, request):
         def public_provider(provider):
+            from .credentials import credential, credential_status
+
+            state = credential_status(provider)
             public_key = ""
             if (
                 provider.adapter_code == PaymentProvider.Adapter.RAZORPAY
-                and provider.key_id_env_var
+                and state["ready"]
             ):
-                public_key = os.environ.get(provider.key_id_env_var, "")
-            required = [
-                provider.key_secret_env_var,
-                provider.webhook_secret_env_var,
-            ]
-            if provider.adapter_code in {
-                "bkash",
-                "sslcommerz",
-                "liqpay",
-                "paytabs",
-                "paytm",
-                "senangpay",
-            }:
-                required = [provider.key_secret_env_var]
-            if provider.adapter_code in {
-                PaymentProvider.Adapter.RAZORPAY,
-                PaymentProvider.Adapter.PAYPAL,
-                PaymentProvider.Adapter.PHONEPE,
-                PaymentProvider.Adapter.SSLCOMMERZ,
-                PaymentProvider.Adapter.PAYTABS,
-                PaymentProvider.Adapter.PAYMOB,
-                PaymentProvider.Adapter.PAYTM,
-                PaymentProvider.Adapter.LIQPAY,
-                PaymentProvider.Adapter.SENANGPAY,
-            }:
-                required.append(provider.key_id_env_var)
-            configured = all(name and os.environ.get(name) for name in required)
-            if provider.adapter_code == PaymentProvider.Adapter.RAZORPAY:
-                configured = configured and bool(public_key)
+                public_key = credential(provider, "key_id")
+            configured = state["ready"]
             if provider.adapter_code in {
                 PaymentProvider.Adapter.STRIPE,
                 PaymentProvider.Adapter.PAYPAL,

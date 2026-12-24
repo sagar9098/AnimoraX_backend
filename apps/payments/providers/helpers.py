@@ -15,6 +15,12 @@ def environment_secret(variable_name, error_code):
     return value
 
 
+def provider_secret(provider, name, error_code):
+    from ..credentials import credential
+
+    return credential(provider, name, error_code)
+
+
 def hmac_matches(secret, message, signature):
     expected = hmac.new(
         secret.encode("utf-8"),

@@ -19,7 +19,7 @@ from .helpers import (
     checkout_url,
     currency_major_amount,
     currency_minor_amount,
-    environment_secret,
+    provider_secret,
 )
 
 
@@ -27,8 +27,9 @@ class StripePaymentAdapter(BasePaymentProviderAdapter):
     default_base_url = "https://api.stripe.com/v1"
 
     def _request(self, provider, method, path, payload=None):
-        secret = environment_secret(
-            provider.key_secret_env_var,
+        secret = provider_secret(
+            provider,
+            "key_secret",
             "credentials_unavailable",
         )
         base_url = provider.configuration.get("base_url", self.default_base_url)
@@ -131,8 +132,9 @@ class StripePaymentAdapter(BasePaymentProviderAdapter):
             raise PaymentProviderError("invalid_provider_response") from error
 
     def verify_webhook(self, provider, raw_body, signature, headers=None):
-        secret = environment_secret(
-            provider.webhook_secret_env_var,
+        secret = provider_secret(
+            provider,
+            "webhook_secret",
             "webhook_secret_unavailable",
         )
         values = {}

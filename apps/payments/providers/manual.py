@@ -7,13 +7,14 @@ from .base import (
     PaymentVerificationResult,
     RefundResult,
 )
-from .helpers import environment_secret, hmac_matches
+from .helpers import hmac_matches, provider_secret
 
 
 class ManualPaymentAdapter(BasePaymentProviderAdapter):
     def _secret(self, provider):
-        return environment_secret(
-            provider.key_secret_env_var,
+        return provider_secret(
+            provider,
+            "key_secret",
             "credentials_unavailable",
         )
 
@@ -39,8 +40,9 @@ class ManualPaymentAdapter(BasePaymentProviderAdapter):
         )
 
     def verify_webhook(self, provider, raw_body, signature, headers=None):
-        secret = environment_secret(
-            provider.webhook_secret_env_var,
+        secret = provider_secret(
+            provider,
+            "webhook_secret",
             "webhook_secret_unavailable",
         )
         if not hmac_matches(secret, raw_body, signature):

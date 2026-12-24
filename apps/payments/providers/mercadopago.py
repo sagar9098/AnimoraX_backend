@@ -9,7 +9,7 @@ from .base import (
     PaymentVerificationResult,
     RefundResult,
 )
-from .helpers import checkout_url, environment_secret
+from .helpers import checkout_url, provider_secret
 from .hosted import JsonHostedAdapter, amount, hosted_url, path_id, payment_reference
 
 
@@ -99,8 +99,8 @@ class MercadoPagoPaymentAdapter(JsonHostedAdapter):
                 raise ValueError
             request_id = headers["x-request-id"]
             manifest = f"id:{data_id};request-id:{request_id};ts:{timestamp};"
-            secret = environment_secret(
-                provider.webhook_secret_env_var, "webhook_secret_unavailable"
+            secret = provider_secret(
+                provider, "webhook_secret", "webhook_secret_unavailable"
             )
             expected = hmac.new(
                 secret.encode(), manifest.encode(), hashlib.sha256

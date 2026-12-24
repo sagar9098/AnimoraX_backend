@@ -8,7 +8,7 @@ from urllib.request import Request
 from apps.common.outbound import urlopen
 
 from .base import BasePaymentProviderAdapter, PaymentProviderError
-from .helpers import environment_secret
+from .helpers import provider_secret
 
 
 def request_json(url, payload=None, headers=None, form=False, method="POST"):
@@ -75,12 +75,10 @@ class RegionalAdapter(BasePaymentProviderAdapter):
     decode_webhook = staticmethod(decode_payload)
 
     def key_id(self, provider):
-        return environment_secret(provider.key_id_env_var, "credentials_unavailable")
+        return provider_secret(provider, "key_id", "credentials_unavailable")
 
     def secret(self, provider):
-        return environment_secret(
-            provider.key_secret_env_var, "credentials_unavailable"
-        )
+        return provider_secret(provider, "key_secret", "credentials_unavailable")
 
     def verify_payment(self, provider, payment, provider_payment_id, signature):
         if provider_payment_id != payment.provider_order_id:

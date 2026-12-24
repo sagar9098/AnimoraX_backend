@@ -1,3 +1,5 @@
+import copy
+import json
 import re
 from decimal import Decimal
 from urllib.parse import urlparse
@@ -171,12 +173,41 @@ class RefundCreateSerializer(serializers.Serializer):
 
 
 class PaymentProviderSerializer(serializers.ModelSerializer):
+    credentials = serializers.DictField(
+        child=serializers.CharField(
+            max_length=8192, allow_blank=True, trim_whitespace=False
+        ),
+        write_only=True,
+        required=False,
+    )
+    credential_status = serializers.SerializerMethodField()
+
+    def get_credential_status(self, provider):
+        from .credentials import credential_status
+
+        return credential_status(provider)
+
+    def create(self, validated_data):
+        validated_data.pop("credentials", None)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        validated_data.pop("credentials", None)
+        return super().update(instance, validated_data)
+
     class Meta:
         model = PaymentProvider
         validators = ()
-        extra_kwargs = {"is_default": {"validators": ()}}
+        extra_kwargs = {
+            "is_default": {"validators": ()},
+            "key_id_env_var": {"required": False},
+            "key_secret_env_var": {"required": False},
+            "webhook_secret_env_var": {"required": False},
+        }
         fields = (
             "id",
+            "credentials",
+            "credential_status",
             "name",
             "code",
             "adapter_code",
@@ -205,6 +236,21 @@ class PaymentProviderSerializer(serializers.ModelSerializer):
             "adapter_code",
             self.instance.adapter_code if self.instance else None,
         )
+        supplied = attrs.get("credentials")
+        if supplied is not None:
+            from .credentials import FIELDS
+
+            if set(supplied) - set(FIELDS):
+                raise serializers.ValidationError(
+                    {"credentials": "Unknown credential field."}
+                )
+            # Keep legacy environment references as an optional fallback.
+            for field in FIELDS.values():
+                attrs.setdefault(
+                    field,
+                    getattr(self.instance, field, "")
+                    or f"{adapter.upper()}_{field.removesuffix('_env_var').upper()}",
+                )
         required = ["webhook_secret_env_var", "key_secret_env_var"]
         if adapter in {
             PaymentProvider.Adapter.RAZORPAY,
@@ -270,4 +316,91 @@ class PaymentProviderSerializer(serializers.ModelSerializer):
                         )
                     }
                 )
+        active = attrs.get(
+            "is_active", self.instance.is_active if self.instance else True
+        )
+        if (
+            supplied is not None
+            or active
+            or (self.instance and self.instance.encrypted_credentials)
+        ):
+            from .credentials import (
+                credential_status,
+                encrypt_credentials,
+                stored_credentials,
+            )
+            from .providers.base import PaymentProviderError
+
+            candidate = copy.copy(self.instance) if self.instance else PaymentProvider()
+            for name, value in attrs.items():
+                if name != "credentials":
+                    setattr(candidate, name, value)
+            try:
+                previous = stored_credentials(candidate)
+            except PaymentProviderError as error:
+                raise serializers.ValidationError(
+                    {
+                        "credentials": (
+                            "Saved credentials cannot be decrypted. "
+                            "Restore the original application SECRET_KEY "
+                            "before updating this provider."
+                        )
+                    }
+                ) from error
+            if self.instance and adapter != self.instance.adapter_code:
+                previous = {}
+            merged = {
+                **previous,
+                **{
+                    name: value
+                    for name, value in (supplied or {}).items()
+                    if value.strip()
+                },
+            }
+            if adapter == "bkash" and merged.get("key_secret"):
+                try:
+                    bundle = json.loads(merged["key_secret"])
+                    if not isinstance(bundle, dict):
+                        raise ValueError
+                    try:
+                        old_bundle = json.loads(previous.get("key_secret", "{}"))
+                    except (ValueError, TypeError):
+                        old_bundle = {}
+                    if isinstance(old_bundle, dict):
+                        bundle = {
+                            **old_bundle,
+                            **{
+                                key: value
+                                for key, value in bundle.items()
+                                if isinstance(value, str) and value.strip()
+                            },
+                        }
+                    merged["key_secret"] = json.dumps(bundle)
+                    if not isinstance(bundle, dict) or not all(
+                        isinstance(bundle.get(key), str) and bundle[key].strip()
+                        for key in ("app_key", "app_secret", "username", "password")
+                    ):
+                        raise ValueError
+                except (ValueError, TypeError) as error:
+                    raise serializers.ValidationError(
+                        {
+                            "credentials": (
+                                "bKash requires app_key, app_secret, "
+                                "username and password in its credentials JSON."
+                            )
+                        }
+                    ) from error
+            candidate.encrypted_credentials = (
+                encrypt_credentials(merged) if merged else b""
+            )
+            if candidate.is_active and not credential_status(candidate)["ready"]:
+                raise serializers.ValidationError(
+                    {
+                        "credentials": (
+                            "Save all required gateway credentials "
+                            "before activating this provider."
+                        )
+                    }
+                )
+            attrs["encrypted_credentials"] = candidate.encrypted_credentials
         return attrs

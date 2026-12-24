@@ -14,7 +14,7 @@ from .base import (
     PaymentVerificationResult,
     RefundResult,
 )
-from .helpers import checkout_url, environment_secret, major_amount, minor_amount
+from .helpers import checkout_url, major_amount, minor_amount, provider_secret
 
 
 class PhonePePaymentAdapter(BasePaymentProviderAdapter):
@@ -37,12 +37,14 @@ class PhonePePaymentAdapter(BasePaymentProviderAdapter):
             raise PaymentProviderError("provider_unavailable") from error
 
     def _token(self, provider):
-        client_id = environment_secret(
-            provider.key_id_env_var,
+        client_id = provider_secret(
+            provider,
+            "key_id",
             "credentials_unavailable",
         )
-        client_secret = environment_secret(
-            provider.key_secret_env_var,
+        client_secret = provider_secret(
+            provider,
+            "key_secret",
             "credentials_unavailable",
         )
         data = urllib.parse.urlencode(
@@ -148,8 +150,9 @@ class PhonePePaymentAdapter(BasePaymentProviderAdapter):
             raise PaymentProviderError("invalid_provider_response") from error
 
     def verify_webhook(self, provider, raw_body, signature, headers=None):
-        credentials = environment_secret(
-            provider.webhook_secret_env_var,
+        credentials = provider_secret(
+            provider,
+            "webhook_secret",
             "webhook_secret_unavailable",
         )
         expected = hashlib.sha256(credentials.encode("utf-8")).hexdigest()

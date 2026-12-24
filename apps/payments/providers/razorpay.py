@@ -14,10 +14,10 @@ from .base import (
     RefundResult,
 )
 from .helpers import (
-    environment_secret,
     hmac_matches,
     major_amount,
     minor_amount,
+    provider_secret,
 )
 
 
@@ -25,12 +25,14 @@ class RazorpayPaymentAdapter(BasePaymentProviderAdapter):
     default_base_url = "https://api.razorpay.com/v1"
 
     def _credentials(self, provider):
-        key_id = environment_secret(
-            provider.key_id_env_var,
+        key_id = provider_secret(
+            provider,
+            "key_id",
             "credentials_unavailable",
         )
-        key_secret = environment_secret(
-            provider.key_secret_env_var,
+        key_secret = provider_secret(
+            provider,
+            "key_secret",
             "credentials_unavailable",
         )
         return key_id, key_secret
@@ -113,8 +115,9 @@ class RazorpayPaymentAdapter(BasePaymentProviderAdapter):
             raise PaymentProviderError("invalid_provider_response") from error
 
     def verify_webhook(self, provider, raw_body, signature, headers=None):
-        secret = environment_secret(
-            provider.webhook_secret_env_var,
+        secret = provider_secret(
+            provider,
+            "webhook_secret",
             "webhook_secret_unavailable",
         )
         if not hmac_matches(secret, raw_body, signature):

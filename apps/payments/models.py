@@ -57,6 +57,7 @@ class PaymentProvider(models.Model):
     name = models.CharField(max_length=120)
     code = models.SlugField(max_length=64, unique=True)
     adapter_code = models.CharField(max_length=32, choices=Adapter.choices)
+    encrypted_credentials = models.BinaryField(default=bytes, editable=False)
     key_id_env_var = models.CharField(max_length=128, blank=True)
     key_secret_env_var = models.CharField(max_length=128, blank=True)
     webhook_secret_env_var = models.CharField(max_length=128)

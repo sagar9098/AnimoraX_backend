@@ -511,7 +511,11 @@ def test_pending_refund_reserves_refundable_balance(payment_setup):
     assert Refund.objects.count() == 1
 
 
-def test_admin_provider_api_rejects_inline_credentials_and_switches_default():
+def test_admin_provider_api_rejects_inline_credentials_and_switches_default(
+    monkeypatch,
+):
+    monkeypatch.setenv("ADMIN_PAYMENT_SECRET", "test-admin-payment-secret")
+    monkeypatch.setenv("ADMIN_PAYMENT_WEBHOOK_SECRET", "test-admin-webhook-secret")
     admin_user = User.objects.create_user(
         email="payment-provider-admin@example.com",
         password="Strong-test-password-123",
